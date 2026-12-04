@@ -12,7 +12,9 @@
  async function kmLoadBanMembers(){
   if(typeof client==='undefined'||!client)return;
   if(!members.length)list.textContent='読み込み中…';
-  const {data,error}=await client.rpc('kimetomo_admin_members');
+  // Supabase は1回に1000行までしか返さないので、1000人ずつ分けて全員ぶん読む
+  let data=[],error=null;const got=new Set();
+  for(let from=0;;from+=1000){const r=await client.rpc('kimetomo_admin_members').range(from,from+999);if(r.error){error=r.error;break}for(const m of r.data||[])if(!got.has(m.user_id)){got.add(m.user_id);data.push(m)}if((r.data||[]).length<1000)break}
   if(error){list.textContent='メンバー一覧を取得できません: '+safeError(error);return}
   const latest=data?.length?await window.kmDisplayNames(data.map(m=>m.user_id)):new Map();
   for(const m of data||[])m.display_name=latest.get(m.user_id)||m.display_name;

@@ -15,7 +15,7 @@ begin
     join auth.users u on u.id = p.user_id
     left join public.kimetomo_bans b on b.user_id = p.user_id
     where p.status = 'approved' or b.user_id is not null
-    order by (b.user_id is not null) desc, p.display_name;
+    order by (b.user_id is not null) desc, p.display_name, p.user_id; -- 1000人ずつ分けて読むので、同じ名前でも順番が変わらないようにする
 end $$;
 revoke all on function public.kimetomo_admin_members() from public, anon;
 grant execute on function public.kimetomo_admin_members() to authenticated;

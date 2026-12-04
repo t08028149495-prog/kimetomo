@@ -256,7 +256,8 @@ async function loadMembers(){
   error('');notice('メンバーを読み込んでいます…');
   // メンバー一覧は端末に10分覚えておく（利用停止の人を除いたあとのもの）
   const mk='members-'+me.id,cached=window.kmDC?.get(mk,600e3);let data=cached,e=null;
-  if(!data)({data,error:e}=await db.rpc('kimetomo_list_members'));
+  // Supabase は1回に1000行までしか返さないので、1000人ずつ分けて全員ぶん読む（1000人を超えたら後ろの人が一覧から消えて、DMを送れなくなっていた）
+  if(!data){data=[];for(let from=0;;from+=1000){const r=await db.rpc('kimetomo_list_members').range(from,from+999);if(r.error){e=r.error;break}data.push(...(r.data||[]));if((r.data||[]).length<1000)break}}
   if(e){notice('');error(e);return;}
   const list=$('member-list');list.replaceChildren();
   if(!data?.length){list.className='empty';list.textContent='ほかのメンバーはまだいません。';notice('');return;}
