@@ -81,9 +81,8 @@
  const ago=v=>window.kmTimeAgo?window.kmTimeAgo(v):new Date(v).toLocaleString('ja-JP');
  async function goPost(id){
   if(!id)return;
-  kmPendingPostId=id;document.querySelector('.km-bottom-nav [data-km-go="timeline"]')?.click();
-  await loadTimeline();kmTryFocusPost();
-  if(kmPendingPostId===id){kmPendingPostId=null;alert('この投稿はタイムラインにありません（消されたか、古い投稿です）')}
+  document.querySelector('.km-bottom-nav [data-km-go="timeline"]')?.click();
+  if(!await window.kmOpenPost?.(id))alert('この投稿はタイムラインにありません（消されたか、非表示にしている人の投稿です）')
  }
  // 🤖 AIの一次仕分け（supabase/report_ai.sql）。最後に決めるのは管理者
  const AI={urgent:'🚨 急ぎ',violation:'⚠️ 違反の疑い',unclear:'🤔 判断が必要',ok:'🙆 問題なさそう'};

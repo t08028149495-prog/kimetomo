@@ -74,6 +74,8 @@ function kmRenderPoll(post,options,votes){
  // タイムラインのタブを押したとき：新着がある・3分以上たった・まだ空のときだけ読み直す（それ以外は今の画面のまま）
  btn.addEventListener('click',()=>{const n=total();show(0);setTimeout(()=>{
   const feed=document.getElementById('timeline-feed'),stale=!window.kmTimelineLoadedAt||Date.now()-window.kmTimelineLoadedAt>180000;
+  // 書きかけのコメントがあるときは、自動では読み直さない（読み直すと消えてしまう）
+  if(feed?.childElementCount&&[...feed.querySelectorAll('textarea,input[type=text]')].some(x=>x.value.trim())){window.kmTimelineMarkSeen?.([]);if(n&&!document.getElementById('km-live-new'))show(n);return}
   if(n||stale||!feed?.childElementCount||document.getElementById('km-live-new'))window.loadTimeline?.();else window.kmTimelineMarkSeen?.([]);
  },0)});
  document.querySelectorAll('.km-bottom-nav [data-km-go]').forEach(b=>b.addEventListener('click',()=>setTimeout(check,300)));

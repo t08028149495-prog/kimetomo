@@ -66,6 +66,8 @@ body.km-nav-ready .brand .muted{display:none}
 
 /* ───── スマホ ───── */
 @media (max-width:899px){
+  /* 「新しい投稿があります」「更新する」の帯が、上のロゴの帯の下に隠れないようにする */
+  body.km-nav-ready .km-live-new,body.km-nav-ready .km-update{top:calc(62px + env(safe-area-inset-top))}
   main{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
 
   /* 上の「自分の名前」の段はやめて、ベルを上の帯の右はしへ（自分のページは下のタブから） */

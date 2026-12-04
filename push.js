@@ -98,15 +98,52 @@
         applicationServerKey: keyToBytes(window.KIMETOMO_VAPID_PUBLIC_KEY)
       }));
 
-    const json = sub.toJSON();
-    const { error } = await sb.from(TABLE).upsert({
-      user_id: user.id,
-      endpoint: json.endpoint,
-      p256dh: json.keys.p256dh,
-      auth: json.keys.auth
-    }, { onConflict: 'endpoint' });
+    const { error } = await saveSub(sb, user.id, sub);
     if (error) throw error;
   }
+
+  // 登録をサーバーに保存する。この端末の登録が前のアカウントのまま残っていると保存できないので、
+  // そのときは1回だけ登録を作り直す（2段階認証の入力前の失敗では作り直さない）
+  async function saveSub(sb, uid, sub) {
+    const save = s => {
+      const json = s.toJSON();
+      return sb.from(TABLE).upsert({
+        user_id: uid,
+        endpoint: json.endpoint,
+        p256dh: json.keys.p256dh,
+        auth: json.keys.auth
+      }, { onConflict: 'endpoint' });
+    };
+    const { error } = await save(sub);
+    const msg = error?.message || '';
+    if (!error || error.code !== '42501' || !/USING expression/i.test(msg) || /mfa/i.test(msg)) return { sub, error };
+    await sub.unsubscribe().catch(() => {});
+    try { localStorage.removeItem('km-push-sync'); } catch {}
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const fresh = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: keyToBytes(window.KIMETOMO_VAPID_PUBLIC_KEY)
+      });
+      return { sub: fresh, error: (await save(fresh)).error };
+    } catch (e) {
+      return { sub: null, error: e };
+    }
+  }
+
+  // ログアウトするとき（js/app.js）：この端末の通知を止める
+  window.kmPushOff = async function () {
+    if (!supported()) return;
+    // ready は Service Worker が無いと終わらないので使わない
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    if (!sub) return;
+    const sb = getClient();
+    if (sb) await sb.from(TABLE).delete().eq('endpoint', sub.endpoint).then(() => {}, () => {});
+    await sub.unsubscribe().catch(() => {});
+    try { localStorage.removeItem('km-push-sync'); } catch {}
+    refresh().catch(() => {}); // 画面の表示も「オフ」にする（待たない）
+  };
 
   async function turnOff() {
     const sub = await currentSubscription();
@@ -159,13 +196,9 @@
       const last = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (last && last.u === uid && last.e === json.endpoint && Date.now() - last.at < 6 * 3600e3) return;
     } catch {}
-    const { error } = await sb.from(TABLE).upsert({
-      user_id: uid,
-      endpoint: json.endpoint,
-      p256dh: json.keys.p256dh,
-      auth: json.keys.auth
-    }, { onConflict: 'endpoint' });
-    if (!error) { try { localStorage.setItem(KEY, JSON.stringify({ u: uid, e: json.endpoint, at: Date.now() })); } catch {} }
+    const { sub: saved, error } = await saveSub(sb, uid, sub);
+    if (!error) { try { localStorage.setItem(KEY, JSON.stringify({ u: uid, e: saved.endpoint, at: Date.now() })); } catch {} }
+    else await refresh().catch(() => {});
   }
 
   // まだ通知をオンにしていない人に、タイムラインの上で「オンにする」をすすめる

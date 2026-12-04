@@ -9,6 +9,8 @@
  let el=null,busy=false,stream=null,video=null,onDone=null,phase='',loadedAt=0;
 
  const stopCam=()=>{try{stream?.getTracks().forEach(t=>t.stop())}catch{}stream=null;video=null};
+ // 撮影の画面のまま別のタブへ移ったら、カメラを止める
+ new MutationObserver(()=>{if(stream&&document.body.dataset.kmTab!=='chat'){stopCam();load()}}).observe(document.body,{attributes:true,attributeFilter:['data-km-tab']});
 
  // 女性だけの部屋のカードから呼ばれる。カードが描き直されても、同じ欄を使い回す（撮影中に消えないように）
  window.kmWroomAi=function(done){
@@ -60,6 +62,7 @@
     if(error)throw error;
     try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:1280}},audio:false})}
     catch{throw new Error('カメラを使えませんでした。カメラの使用を「許可」してから、もう一度お試しください')}
+    if(document.body.dataset.kmTab&&document.body.dataset.kmTab!=='chat'){stopCam();load();return}
     camera(data);
    }catch(e){out.textContent=err(e);go.disabled=!cb.checked}
    finally{busy=false}

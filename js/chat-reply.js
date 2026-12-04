@@ -43,7 +43,7 @@
  window.kmChatReplyDone=cancel;
 
  // ルームを変えたら返信をやめる
- document.addEventListener('change',e=>{if(e.target?.id==='chat-room')cancel()});
+ document.addEventListener('change',e=>{if(e.target?.id==='chat-room')cancel()},true);
 
  // 画面にない返信先を読む（同じルームのメッセージだけ。読めないものは「削除されたメッセージ」）
  window.kmChatReplyParents=async function(msgs){

@@ -171,7 +171,7 @@ function kmAppendChatReactions(bubble,item,map){
   const sel=document.getElementById('chat-room');
   if(!sel||![...sel.options].some(o=>o.value===room)){return false}
   window.kmChatTargetRoom=null;
-  if(sel.value!==room){sel.value=room;sel.onchange?.();return true}
+  if(sel.value!==room){sel.value=room;sel.dispatchEvent(new Event('change'));return true}
   return false;
  };
  btn.addEventListener('click',()=>{show(0);setTimeout(()=>{if(!window.kmOpenChatRoom())window.loadChat?.()},0)});
