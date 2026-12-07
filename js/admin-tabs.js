@@ -83,6 +83,11 @@
   finally{loading=false;if(again)loadTodo()}
  }
  window.kmLoadAdminTodo=loadTodo;
+ window.kmRefreshAdmin=()=>{
+  if(!window.kmIsAdmin)return;
+  for(const item of admin.querySelectorAll(':scope > details[open]:not(.km-admin-off)'))item.dispatchEvent(new Event('toggle'));
+  return loadTodo();
+ };
  // ほかの端末で「気になる投稿」を見たら、こちらの件数も数え直す（js/live.js が端末の印を進めてから知らせる）
  window.addEventListener('km-seen-sync',e=>{if(e.detail?.includes('flag'))loadTodo()});
  // 管理タブを開いたとき：通報などはリアルタイムで数え直しているので、1分以内に読んだばかりなら読み直さない

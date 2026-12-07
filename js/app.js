@@ -883,6 +883,7 @@ window.kmRefreshData=async()=>{
  const jobs=[kmCheckUnread()];
  if(tab==='chat')jobs.push(loadChat({full:true}));
  else if(tab==='profile')jobs.push(loadMyProfile());
+ else if(tab==='admin')jobs.push(window.kmRefreshAdmin?.());
  else jobs.push(loadTimeline());
  await Promise.all(jobs);
 };
@@ -969,7 +970,7 @@ async function kmLoadNotifications(){
         else if(n.ref_id==='wroom_ok'||n.ref_id==='wroom_ng'||n.ref_id==='wroom_ai_free'){
           const room=(n.url||'').match(/room=([0-9a-f-]+)/);
           if(room)window.kmChatTargetRoom=room[1];
-          if(n.ref_id!=='wroom_ai_free')await loadRooms().catch(e=>console.warn('ルームの読み込み:',e));
+          if(n.ref_id!=='wroom_ai_free')await loadRooms({fresh:true}).catch(e=>console.warn('ルームの読み込み:',e));
           document.querySelector('.km-bottom-nav [data-km-go="chat"]')?.click();
         }else if(/^(wpost|wcom|first):/.test(n.ref_id||''))await kmOpenNoticePost(n.ref_id.replace(/^(wpost|wcom|first):/,''),n.ref_id.startsWith('wcom:'));
         kmLoadNotifications();return;
@@ -1201,7 +1202,8 @@ $('timeline-reload').onclick=()=>{if(!kmConfirmTimelineRefresh())return;try{wind
 $('km-poll-toggle').onclick=()=>{const c=$('km-poll-compose');c.classList.toggle('hide');$('km-poll-toggle').textContent=c.classList.contains('hide')?'📊 アンケート':'✕ アンケート'};
 
 let activeRoom='';
-async function loadRooms(){/* 入っているルームは端末に10分覚える（パソコンも同じ）。新しく入った部屋（kmChatTargetRoom）が無ければ読み直す */const kmRk='rooms-'+current.id;let kmRc=window.kmDC?.get(kmRk,600e3);if(kmRc&&window.kmChatTargetRoom&&!kmRc.ids.map(String).includes(String(window.kmChatTargetRoom)))kmRc=null;const {data,error}=kmRc?{data:kmRc.ids.map(room_id=>({room_id})),error:null}:await client.from('circle_room_members').select('room_id').eq('user_id',current.id);if(error){note('ルーム取得エラー: '+safeError(error),'error');return}const select=document.createElement('select');const ids=(data||[]).map(x=>x.room_id);if(!ids.length){const o=document.createElement('option');o.textContent='まだ参加中のルームがありません';o.value='';select.append(o);$('media-send')&&($('media-send').disabled=true);$('chat-send').disabled=true;const c=$('chat-room');c.replaceChildren();const opt=document.createElement('option');opt.textContent='ルームがありません';c.append(opt);$('chat-feed').textContent='共通チャットへの参加状態を確認してください。';await leaveChat();return}const {data:rooms,error:roomError}=kmRc?{data:kmRc.rooms,error:null}:await client.from('circle_rooms').select('id,name,women_only').in('id',ids);if(roomError){note(safeError(roomError),'error');return}if(!kmRc)window.kmDC?.set(kmRk,{ids,rooms:rooms||[]});window.kmWomenRooms=new Set((rooms||[]).filter(r=>r.women_only).map(r=>String(r.id)));roomNames=Object.fromEntries((rooms||[]).map(r=>[r.id,r.name]));{const one=(rooms||[]).length<=1;$('chat-room').style.display=one?'none':'';document.querySelector('label[for="chat-room"]').style.display=one?'none':''}const chatSelect=$('chat-room');chatSelect.replaceChildren();for(const r of rooms||[]){const c=document.createElement('option');c.value=r.id;c.textContent=r.name;chatSelect.append(c);const o=document.createElement('option');o.value=r.id;o.textContent=r.name;select.append(o)}$('media-send')&&($('media-send').disabled=false);if(window.kmChatTargetRoom&&ids.map(String).includes(window.kmChatTargetRoom)){activeRoom=window.kmChatTargetRoom;window.kmChatTargetRoom=null}select.value=ids.map(String).includes(String(activeRoom))?activeRoom:select.options[0]?.value||'';activeRoom=select.value;chatSelect.value=activeRoom;$('chat-send').disabled=false;await loadMedia();await joinChat(activeRoom)}
+let kmRoomsLoadVersion=0;
+async function loadRooms({fresh=false}={}){const uid=current?.id;if(!uid)return;const version=++kmRoomsLoadVersion;/* 入っているルームは端末に10分覚える（パソコンも同じ）。新しく入った部屋（kmChatTargetRoom）が無ければ読み直す */const kmRk='rooms-'+uid;if(fresh)window.kmDC?.del(kmRk);let kmRc=window.kmDC?.get(kmRk,600e3);if(kmRc&&window.kmChatTargetRoom&&!kmRc.ids.map(String).includes(String(window.kmChatTargetRoom)))kmRc=null;const {data,error}=kmRc?{data:kmRc.ids.map(room_id=>({room_id})),error:null}:await client.from('circle_room_members').select('room_id').eq('user_id',uid);if(current?.id!==uid||version!==kmRoomsLoadVersion)return;if(error){note('ルーム取得エラー: '+safeError(error),'error');return}const select=document.createElement('select');const ids=(data||[]).map(x=>x.room_id);if(!ids.length){const o=document.createElement('option');o.textContent='まだ参加中のルームがありません';o.value='';select.append(o);$('media-send')&&($('media-send').disabled=true);$('chat-send').disabled=true;const c=$('chat-room');c.replaceChildren();const opt=document.createElement('option');opt.textContent='ルームがありません';c.append(opt);$('chat-feed').textContent='共通チャットへの参加状態を確認してください。';await leaveChat();return}const {data:rooms,error:roomError}=kmRc?{data:kmRc.rooms,error:null}:await client.from('circle_rooms').select('id,name,women_only').in('id',ids);if(current?.id!==uid||version!==kmRoomsLoadVersion)return;if(roomError){note(safeError(roomError),'error');return}if(!kmRc)window.kmDC?.set(kmRk,{ids,rooms:rooms||[]});window.kmWomenRooms=new Set((rooms||[]).filter(r=>r.women_only).map(r=>String(r.id)));roomNames=Object.fromEntries((rooms||[]).map(r=>[r.id,r.name]));{const one=(rooms||[]).length<=1;$('chat-room').style.display=one?'none':'';document.querySelector('label[for="chat-room"]').style.display=one?'none':''}const chatSelect=$('chat-room');chatSelect.replaceChildren();for(const r of rooms||[]){const c=document.createElement('option');c.value=r.id;c.textContent=r.name;chatSelect.append(c);const o=document.createElement('option');o.value=r.id;o.textContent=r.name;select.append(o)}$('media-send')&&($('media-send').disabled=false);if(window.kmChatTargetRoom&&ids.map(String).includes(window.kmChatTargetRoom)){activeRoom=window.kmChatTargetRoom;window.kmChatTargetRoom=null}select.value=ids.map(String).includes(String(activeRoom))?activeRoom:select.options[0]?.value||'';activeRoom=select.value;chatSelect.value=activeRoom;$('chat-send').disabled=false;await loadMedia();await joinChat(activeRoom)}
 async function loadMedia(){/* チャットの画像共有は廃止したので何もしない */}
 
 async function loadRequests(){
@@ -1486,7 +1488,7 @@ async function setupRoomAdmin() {
       );
 
       await refreshRoomAdmin();
-      await loadRooms();
+      await loadRooms({fresh:true});
 
     } catch (e) {
       note(
@@ -1536,7 +1538,7 @@ async function setupRoomAdmin() {
         'success'
       );
 
-      await loadRooms();
+      await loadRooms({fresh:true});
       await refreshRoomAdmin();
 
     } catch (e) {
@@ -1574,7 +1576,7 @@ async function setupRoomAdmin() {
       if (error) throw error;
       status.textContent = '「' + roomName + '」を削除しました';
       await refreshRoomAdmin();
-      await loadRooms();
+      await loadRooms({fresh:true});
     } catch (e) {
       status.textContent = '削除できませんでした: ' + safeError(e);
     } finally {
