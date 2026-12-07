@@ -1,7 +1,7 @@
 
 /* タブ切替。非ログイン時は非表示。DMは既存のdm.htmlへ */
 (function(){
- const tabs=['timeline','chat','profile','admin'];
+ const tabs=['ai','timeline','chat','profile','admin'];
  function getTab(){const q=new URLSearchParams(location.search).get('tab');return tabs.includes(q)?q:'timeline'}
  window.kmActiveTab=getTab();
  window.kmSetNavReady=function(ready){
@@ -65,6 +65,10 @@
      document.body.appendChild(s);setTimeout(()=>s.remove(),1150);
    }
  };
+ document.getElementById('km-ai-faq-entry')?.addEventListener('click',event=>{
+   if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+   event.preventDefault();switchTo('ai',false);
+ });
  document.querySelectorAll('.km-bottom-nav [data-km-go]').forEach(button=>button.addEventListener('click',()=>{
    window.kmSparkle(button);
    const prev=window.kmActiveTab,next=button.dataset.kmGo;

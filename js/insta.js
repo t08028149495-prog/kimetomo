@@ -5,6 +5,7 @@
  // ── 1. 下のタブのアイコン ──
  // class="f" は選んでいるときに塗りつぶす部分、class="h" は塗りつぶしたときに背景色で見せる線
  const SVG={
+  ai:'<rect class="f" x="3" y="7" width="18" height="13" rx="4"/><path d="M12 3v4"/><path class="h" d="M8.5 13h.01m7 0h.01M9.5 16.5h5" stroke-width="2" stroke-linecap="round"/>',
   timeline:'<path class="f" d="M3.5 10.2 12 3.2l8.5 7V20a1 1 0 0 1-1 1H15v-6.2H9V21H4.5a1 1 0 0 1-1-1z"/>',
   chat:'<path class="f" d="M12 3.3c-4.9 0-8.8 3.6-8.8 8.1 0 2.4 1.1 4.5 2.9 6L5.4 21l3.9-1.7c.9.3 1.8.4 2.7.4 4.9 0 8.8-3.6 8.8-8.2S16.9 3.3 12 3.3z"/><path class="h" d="M8.2 11.6h.01M12 11.6h.01M15.8 11.6h.01" stroke-width="2.6"/>',
   dm:'<path class="f" d="M21.5 2.8 2.6 9.6l7.3 3.5 3.5 7.6z"/><path class="h" d="M21.5 2.8 9.9 13.1"/>',
