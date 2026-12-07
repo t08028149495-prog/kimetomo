@@ -6,6 +6,11 @@
   const log = document.getElementById('km-ai-faq-log');
   const status = document.getElementById('km-ai-faq-status');
   const guideSections = new Set(['install', 'timeline', 'group', 'dm', 'safety', 'profile', 'invite']);
+  const followUp = {
+    unclear: 'どの機能について知りたいですか？「画像付きで投稿するには？」のように、機能名を入れて聞いてください。',
+    multiple: '質問を1つずつ送ってください。たとえば、まず「通知をオンにするには？」と聞いてみてください。',
+    unrelated: 'このチャットでは、キメ友の使い方をご案内しています。投稿やDM、通知などについて質問できます。',
+  };
   let request = 0;
 
   function addMessage(speaker, message, link) {
@@ -60,6 +65,8 @@
       if (error) throw error;
       if (data?.status === 'answered' && typeof data.answer === 'string' && guideSections.has(data.guide)) {
         addMessage('キメ友AI', data.answer, { href: './guide.html#' + data.guide, label: '使い方ガイドで詳しく見る' });
+      } else if (Object.hasOwn(followUp, data?.status)) {
+        addMessage('キメ友AI', followUp[data.status]);
       } else if (data?.status === 'unmatched') {
         addMessage('キメ友AI', 'この質問に合う案内が見つかりませんでした。個別の相談は運営にお問い合わせください。', {
           href: './terms.html#contact', label: '運営に問い合わせる',
