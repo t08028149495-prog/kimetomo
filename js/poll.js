@@ -49,25 +49,29 @@ function kmRenderPoll(post,options,votes){
  const badge=document.createElement('span');badge.className='km-nav-badge hide';btn.append(badge);
  function show(n){badge.textContent=n>99?'99+':String(n);badge.classList.toggle('hide',!n)}
  // タイムラインを開いたら、読み込んだ投稿はすべて「見た」にする（2026-11-26：画面に映った投稿だけを覚える「未読」のしくみは廃止）
- let lastPosts=[];
+ let lastPosts=[],lastUid=null;
  window.kmTimelineMarkSeen=function(posts){
+  if(!current)return;
+  if(lastUid!==current.id){lastUid=current.id;lastPosts=[]}
   if(posts?.length)lastPosts=posts;
-  if(!current||window.kmActiveTab!=='timeline'||document.hidden)return;
+  if(window.kmActiveTab!=='timeline'||document.hidden)return;
   const prev=getSeen()||'';
   const newest=lastPosts.reduce((x,p)=>p.created_at>x?p.created_at:x,'')||new Date().toISOString();
   const now=newest>prev?newest:prev;setSeen(now);
   // ほかの端末（PC とスマホなど）にも「ここまで見た」を伝える（js/live.js。進んだときだけ）
   if(now!==prev)window.kmSeenPush?.('tl',now);
-  base=0;extra.clear();baseAt=Date.now();baseUid=current.id;show(0);
+  ++request;unread.clear();baseAt=Date.now();baseUid=current.id;show(0);
  };
  // 新着の数は端末で数える：一度 Supabase で数えたら、あとはリアルタイムで届いた投稿（js/live.js）を足すだけ。
  // リアルタイムが切れていた間（裏に回したときなど）は、もう一度 Supabase で数え直す
- let base=0,baseAt=0,baseUid=null;const extra=new Set();
- const total=()=>base+extra.size;
+ let baseAt=0,baseUid=null,request=0;
+ const unread=new Map();
+ const total=()=>baseUid===current?.id?unread.size:0;
  window.addEventListener('km-live-post',e=>{
-  const r=e.detail;if(!r||!current||!baseAt||baseUid!==current.id)return;
+  const r=e.detail;if(!r||!current||r.author_id===current.id||window.kmIsBlocked?.(r.author_id)||window.kmIsMuted?.(r.author_id))return;
+  if(baseUid!==current.id){unread.clear();baseUid=current.id;baseAt=0}
   const seen=getSeen();if(seen&&r.created_at<=seen)return;
-  extra.add(String(r.id));if(!(window.kmActiveTab==='timeline'&&!document.hidden))show(total());
+  unread.set(String(r.id),r);if(!(window.kmActiveTab==='timeline'&&!document.hidden))show(total());
  });
  // force：リアルタイムを信用せず必ず数え直す（画面に戻ったとき。iPhone は裏に回すと通信が止まり、
  // つながったままに見えても、その間の投稿が届いていないことがあるため）
@@ -77,9 +81,37 @@ function kmRenderPoll(post,options,votes){
   if(!seen){seen=new Date().toISOString();setSeen(seen)}
   if(window.kmActiveTab==='timeline'&&!document.hidden){show(0);return}
   if(force!==true&&window.kmLiveOk&&baseAt&&baseUid===current.id&&baseAt>=(window.kmLiveSince||Infinity)){show(total());return}
-  const t=Date.now(),uid=current.id;
-  const {count,error}=await client.from('kimetomo_timeline_posts').select('id',{count:'exact',head:true}).gt('created_at',seen).neq('author_id',current.id);
-  if(!error&&current?.id===uid){base=count||0;extra.clear();baseAt=t;baseUid=uid;show(total())}
+  const t=Date.now(),uid=current.id,version=++request;
+  const hidden=window.kmTimelineHiddenIds?.()||new Set();
+  if(baseUid!==uid){unread.clear();baseUid=uid;baseAt=0}
+  const liveDuringRead=new Map(),found=new Map();
+  const capture=e=>{
+   const row=e.detail;
+   if(row&&row.author_id!==uid&&!hidden.has(row.author_id)&&row.created_at>seen)liveDuringRead.set(String(row.id),row);
+  };
+  window.addEventListener('km-live-post',capture);
+  try{
+   // 表示上は99+が最大。隠す相手が多い場合も、可視の100件が見つかるまで必要な分だけ読む。
+   const filterOnServer=hidden.size<=100;
+   let cursor=null;
+   do{
+    let query=client.from('kimetomo_timeline_posts').select('id,author_id,created_at').gt('created_at',seen).neq('author_id',uid);
+    if(filterOnServer&&hidden.size)query=query.not('author_id','in','('+[...hidden].join(',')+')');
+    if(cursor)query=query.or('created_at.lt.'+cursor.created_at+',and(created_at.eq.'+cursor.created_at+',id.lt.'+cursor.id+')');
+    const {data,error}=await query.order('created_at',{ascending:false}).order('id',{ascending:false}).limit(100);
+    if(error||version!==request||current?.id!==uid)return;
+    for(const row of data||[]){
+     if(!hidden.has(row.author_id))found.set(String(row.id),row);
+     if(found.size>=100)break;
+    }
+    cursor=data?.length===100?data.at(-1):null;
+   }while(!filterOnServer&&cursor&&found.size<100);
+   if(seen!==getSeen()||(window.kmActiveTab==='timeline'&&!document.hidden))return;
+   unread.clear();
+   for(const [id,row] of [...found,...liveDuringRead])unread.set(id,row);
+   baseAt=t;show(total());
+  }catch(error){console.warn('タイムラインの新着件数:',error)}
+  finally{window.removeEventListener('km-live-post',capture)}
  }
  // タイムラインのタブを押したとき：新着がある・3分以上たった・まだ空のときだけ読み直す（それ以外は今の画面のまま）
  btn.addEventListener('click',()=>{const n=total();show(0);setTimeout(()=>{
@@ -94,6 +126,12 @@ function kmRenderPoll(post,options,votes){
  setTimeout(check,3000);
  // iPhone は起動が遅く、3 秒後にはまだログイン中のことがある。下のタブが出たらすぐ数える
  window.addEventListener('km-nav-ready',()=>check(true));
+ window.addEventListener('km-timeline-visibility',()=>{
+  baseAt=0;
+  for(const [id,row] of unread)if(window.kmIsBlocked?.(row.author_id)||window.kmIsMuted?.(row.author_id))unread.delete(id);
+  show(window.kmActiveTab==='timeline'&&!document.hidden?0:total());
+  check(true);
+ });
  // iPhone で前の画面に戻ったとき（画面がそのまま戻る）も数え直す
  window.addEventListener('pageshow',e=>{if(e.persisted)check(true)});
  // ほかの端末でタイムラインを見たら、こちらの赤い数字も数え直す（js/live.js が端末の印を進めてから知らせる）

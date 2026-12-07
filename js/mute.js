@@ -5,11 +5,11 @@
  window.kmMuted=new Set();
  window.kmIsMuted=id=>window.kmMuted.has(id);
  window.kmLoadMutes=async()=>{
-  if(!current)return;
+  const uid=current?.id;if(!uid)return;
   // 自分のミュート一覧は端末に30分覚える（変えたら消す。js/device-cache.js）
-  const f=()=>client.from('kimetomo_user_mutes').select('muted_id').eq('muter_id',current.id);
-  const {data,error}=await (window.kmDC?window.kmDC.mine.get('mutes',current.id,1800e3,f):f());
-  if(!error)window.kmMuted=new Set((data||[]).map(r=>r.muted_id));
+  const f=()=>client.from('kimetomo_user_mutes').select('muted_id').eq('muter_id',uid);
+  const {data,error}=await (window.kmDC?window.kmDC.mine.get('mutes',uid,1800e3,f):f());
+  if(!error&&current?.id===uid)window.kmMuted=new Set((data||[]).map(r=>r.muted_id));
  };
  async function toggle(userId,who){
   const on=window.kmMuted.has(userId);
@@ -18,7 +18,7 @@
   const r=on?await client.from('kimetomo_user_mutes').delete().eq('muter_id',current.id).eq('muted_id',userId)
             :await client.from('kimetomo_user_mutes').insert({muter_id:current.id,muted_id:userId});
   if(r.error&&r.error.code!=='23505'){alert('操作できませんでした: '+safeError(r.error));return null}
-  await window.kmLoadMutes();loadTimeline();paintList();return window.kmMuted.has(userId);
+  await window.kmLoadMutes();window.dispatchEvent(new Event('km-timeline-visibility'));loadTimeline();paintList();return window.kmMuted.has(userId);
  }
  // メンバーのプロフィールに出すボタン（whoName はその場の表示名を返す関数）
  window.kmMuteButton=(userId,whoName)=>{
