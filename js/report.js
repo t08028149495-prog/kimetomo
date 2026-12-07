@@ -53,14 +53,20 @@
    card.replaceChildren(mk('h3',null,'✅ 運営に送りました'),mk('p','km-report-lead','教えてくれてありがとうございます。運営が確認したら、ベルでお知らせします。'+(opt.who?opt.who+'さん':'相手')+'には知らされません。'));
    const done=mk('div','km-report-actions');
    const ok=mk('button','ghost','閉じる');ok.type='button';ok.onclick=close;
-   const blocked=typeof kmBlocked!=='undefined'&&kmBlocked?.has?.(opt.userId);
+   const blocked=window.kmIsBlocked?.(opt.userId);
    if(opt.userId&&selfId&&opt.userId!==selfId&&!blocked){
     card.append(mk('p','small','もう関わりたくないときは、ブロックすると、この人の投稿・コメント・チャットが見えなくなり、通知も届かなくなります。'));
     const b=mk('button','danger','🚫 ブロックもする');b.type='button';
-    b.onclick=async()=>{b.disabled=true;window.kmDC?.mine.forget('blocks');const r=await c.from('user_blocks').insert({blocker_id:selfId,blocked_id:opt.userId});
+    b.onclick=async()=>{b.disabled=true;const r=await c.from('user_blocks').insert({blocker_id:selfId,blocked_id:opt.userId});
      if(r.error&&r.error.code!=='23505'){b.disabled=false;b.textContent='ブロックできませんでした';return}
+     window.kmDC?.mine.forget('blocks');
      b.textContent='🚫 ブロックしました';
-     try{if(typeof kmLoadBlocks==='function'){await kmLoadBlocks();if(typeof loadTimeline==='function')loadTimeline();if(typeof loadChat==='function')loadChat()}}catch{}
+     try{
+      if(window.kmLoadBlocks){
+       await window.kmLoadBlocks();
+       await Promise.allSettled([window.loadChat?.(),window.loadTimeline?.()]);
+      }
+     }catch(e){console.warn('ブロック後の表示更新:',e)}
      window.kmAfterReportBlock?.(opt.userId)};
     done.append(ok,b);
    }else done.append(ok);
