@@ -1326,9 +1326,9 @@ async function setupRoomAdmin() {
         <select id="admin-user-select" style="width:100%;padding:13px;border-radius:12px;background:#1c1017;color:white;border:1px solid #5e4350"></select>
         <button id="add-room-member-btn" class="full">メンバーを追加</button>
       </details>
-      <details class="km-subfold danger">
+      <details id="delete-room-fold" class="km-subfold danger hide">
         <summary>チャットルームの削除</summary>
-        <p class="small">削除するとルーム・参加情報・メッセージが消え、元に戻せません。「みんなのチャット」は削除できません。</p>
+        <p class="small">削除するとルーム・参加情報・メッセージが消え、元に戻せません。「みんなのチャット」と女性だけの部屋は削除できません。</p>
         <label for="delete-room-select">削除するルーム</label>
         <select id="delete-room-select" style="width:100%;padding:13px;border-radius:12px;background:#1c1017;color:white;border:1px solid #6c3042"></select>
         <button id="delete-room-btn" class="danger full" type="button">選択したルームを削除</button>
@@ -1482,12 +1482,14 @@ async function refreshRoomAdmin() {
   roomSelect.replaceChildren();
   deleteSelect.replaceChildren();
   userSelect.replaceChildren();
+  show('delete-room-fold',false);
+  $('delete-room-btn').disabled=true;
 
   try {
     const { data: rooms, error: roomError } =
       await client
         .from('circle_rooms')
-        .select('id,name')
+        .select('id,name,women_only')
         .order('name');
 
     if (roomError) throw roomError;
@@ -1497,7 +1499,7 @@ async function refreshRoomAdmin() {
       option.value = room.id;
       option.textContent = room.name;
       roomSelect.append(option);
-      if (room.name !== 'みんなのチャット') {
+      if (room.name !== 'みんなのチャット' && room.women_only === false) {
         const del = document.createElement('option');
         del.value = room.id;
         del.textContent = room.name;
@@ -1505,6 +1507,7 @@ async function refreshRoomAdmin() {
       }
     }
     $('delete-room-btn').disabled = deleteSelect.options.length === 0;
+    show('delete-room-fold',deleteSelect.options.length>0);
     if (previousDeleteRoom && [...deleteSelect.options].some(o => o.value === previousDeleteRoom)) {
       deleteSelect.value = previousDeleteRoom;
     }
