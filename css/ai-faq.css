@@ -1,0 +1,57 @@
+.km-ai-faq-launch {
+  position: fixed;
+  z-index: 905;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid #ffc8e2;
+  border-radius: 999px;
+  background: #f6b3d6;
+  color: #331327;
+  box-shadow: 0 4px 20px #0006;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+body:not(.km-nav-ready) .km-ai-faq-launch { bottom: calc(16px + env(safe-area-inset-bottom)); }
+@media (min-width: 900px) {
+  .km-ai-faq-launch { bottom: calc(22px + env(safe-area-inset-bottom)); }
+}
+.km-ai-faq-launch[hidden], #km-ai-faq [hidden] { display: none; }
+.km-ai-faq-dialog {
+  box-sizing: border-box;
+  width: min(580px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid #8d5874;
+  border-radius: 18px;
+  background: #25151f;
+  color: #fff1f8;
+  overscroll-behavior: contain;
+}
+.km-ai-faq-dialog::backdrop { background: #12070cbf; }
+body:has(.km-ai-faq-dialog[open]) { overflow: hidden; }
+.km-ai-faq-dialog .km-ai-faq-panel { margin: 0; padding: 16px; background: none; border: 0; box-shadow: none; }
+.km-ai-faq-dialog .km-ai-faq-panel a { color: #ffc8e2; }
+.km-ai-faq-dialog .small { font-size: .83rem; }
+.km-ai-faq-dialog label { display: block; }
+.km-ai-faq-dialog input { width: 100%; box-sizing: border-box; margin: 6px 0; padding: 10px; font-size: 16px; }
+.km-ai-faq-dialog #km-ai-faq-send { width: 100%; min-height: 44px; }
+.km-ai-faq-dialog #km-ai-faq-log { max-height: 36dvh; }
+.km-ai-faq-actions,.km-ai-faq-controls,.km-ai-faq-suggestions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.km-ai-faq-actions { justify-content: space-between; }
+.km-ai-faq-suggestions button,.km-ai-faq-controls button { margin: 0; width: auto; min-height: 44px; }
+#km-ai-faq-log { max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; margin: 12px 0; }
+#km-ai-faq-log p { margin: 0; }
+#km-ai-faq-log p+p { margin-top: 8px; }
+.km-ai-faq-message { padding: 10px 14px; margin: 8px 0; border-radius: 12px; background: #33202a; }
+.km-ai-faq-message[data-self] { margin-left: 12%; background: #512b3d; }
+.km-ai-faq-message .km-ai-faq-suggestions { margin: 8px 0; }
+.km-ai-faq-action { display: inline-flex; align-items: center; min-height: 44px; margin: 4px 0 8px; padding: 5px 12px; border: 1px solid #a26382; border-radius: 8px; color: #ffdce9; text-decoration: none; }
