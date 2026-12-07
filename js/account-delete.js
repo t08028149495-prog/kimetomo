@@ -16,6 +16,7 @@
    if(r.error){let m='';try{m=(await r.error.context?.json())?.error||''}catch{}throw new Error(m||'退会できませんでした。時間をおいてもう一度お試しください。')}
    try{await window.kmPresence?.away()}catch{}
    window.kmDC?.clearAll();
+   try{localStorage.removeItem('km-last-username')}catch{}
    try{await client.auth.signOut({scope:'local'})}catch{}
    alert('退会しました。これまでキメ友を使ってくださり、ありがとうございました。');
    location.replace(location.pathname);
