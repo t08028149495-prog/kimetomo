@@ -183,44 +183,102 @@ const FAQ = {
     guide: "install",
   },
   notifications: {
-    topic: "スマホの通知をオン・オフにする方法や、通知の許可を確認する方法",
+    topic: "スマホの通知をオン・オフにする方法や、通知の種類を選ぶ手順。通知が届かないトラブルは別の案内",
     answer: "「プロフィール」で「通知をオンにする」を押し、端末の確認画面で「許可」を選びます。通知の種類は「通知する内容を選ぶ」で変更できます。iPhoneでは、ホーム画面に追加したキメ友のアイコンから開いてください。",
     guide: "install",
+    action: "notifications",
+  },
+  notification_problem: {
+    topic: "スマホやブラウザのプッシュ通知が届かない、鳴らない、表示されないときの確認手順。メール通知の問題は含めない",
+    answer: "プロフィールで通知がオンかどうかと、「通知する内容を選ぶ」で受け取りたい種類がオンになっているかを確認してください。端末によって確認する場所が違います。",
+    guide: "help",
+    action: "notifications",
   },
   email_notifications: {
     topic: "メール通知の登録や確認メールで登録を完了する手順",
     answer: "「プロフィール」の「メール通知」でアドレスを登録し、届いたメールの「登録を完了する」を押してください。コメント・返信やDMをメールでも受け取れます。",
     guide: "install",
+    action: "notifications",
   },
   timeline: {
     topic: "タイムラインで投稿する方法や、画像・アンケートを付ける方法",
     answer: "「タイムライン」の「いま何してる？」に書き、「投稿」を押します。書き始めると「画像」や「アンケート」も選べます。",
     guide: "timeline",
+    action: "timeline",
   },
   group_chat: {
     topic: "グループチャットのルームの選び方と、メッセージの送り方",
     answer: "「グループ」タブでルームを選び、下の欄にメッセージを書いて「送信」を押します。",
     guide: "group",
+    action: "group",
   },
   direct_message: {
     topic: "DM（個人チャット）を始める方法や、送る相手の探し方",
     answer: "「DM」タブで相手の名前を探し、選んでください。相手のアイコンを押して開くプロフィールからもDMを始められます。",
     guide: "dm",
+    action: "dm",
   },
   dm_settings: {
     topic: "知らない人からのDMを受け取らないための設定手順",
     answer: "「プロフィール」→「安心の設定」で、DMを「自分から送った相手からだけ受け取る」に変更できます。",
     guide: "safety",
+    action: "safety",
   },
   profile: {
     topic: "プロフィールの表示名・アイコン・自己紹介を編集する手順",
     answer: "「プロフィール」タブで「編集」を押し、表示名やアイコン、自己紹介を変更してから「プロフィールを保存」を押してください。",
     guide: "profile",
+    action: "profile",
   },
   invite: {
     topic: "友達に渡す招待リンクを作る方法",
     answer: "「プロフィール」→「友達を招待する」→「新しい招待リンクを作る」を押します。「送る」か「コピー」で友達にリンクを渡してください。",
     guide: "invite",
+    action: "invite",
+  },
+  password_reset: {
+    topic: "パスワードを忘れたときにメールで再設定する手順",
+    answer: "ログイン画面の「パスワードを忘れた方」からメールで再設定できます。メール通知にアドレスを登録し、確認を済ませている必要があります。登録していない場合は運営にご相談ください。",
+    guide: "start",
+    action: "contact",
+  },
+  login_name: {
+    topic: "ログインに使うユーザー名の確認方法や、表示名でログインできないときに試すこと",
+    answer: "表示名で入れないときは、登録したときのユーザー名を試してください。ログインできる端末があれば、「プロフィール」→「編集」でログイン用のユーザー名を確認できます。",
+    guide: "start",
+    action: "profile",
+  },
+  block: {
+    topic: "メンバーをブロックする方法や、ブロックした相手を確認・解除する手順",
+    answer: "相手のプロフィールから「ブロック」を選びます。確認や解除は「プロフィール」→「安心の設定」→「ブロックしたユーザーを管理」からできます。",
+    guide: "safety",
+    action: "blocked",
+  },
+  report: {
+    topic: "投稿、DM、コメント、メンバーなどを通報する操作手順だけを知りたいという質問。被害の報告、処分や調査を求める相談は含めない",
+    answer: "相手のプロフィール、または対象の投稿・コメント・チャット・DMから「通報」を選ぶと運営に知らせられます。",
+    guide: "safety",
+    action: "contact",
+  },
+  bug_report: {
+    topic: "不具合の報告欄の場所や、運営に不具合を知らせる操作手順だけを知りたいという質問",
+    answer: "「プロフィール」の「不具合を報告する」から運営に送れます。いつ、どの画面で、何をしたら、どうなったかを書いてください。",
+    guide: "help",
+    action: "bug_report",
+  },
+};
+const FAQ_NOTIFICATION_DEVICES = {
+  iphone: {
+    label: "iPhone・iPad",
+    answer: "ホーム画面に追加したキメ友のアイコンから開いてください。キメ友の「プロフィール」で通知をオンにし、端末の「設定」→「通知」でキメ友SNSの通知が許可されているか確認してください。",
+  },
+  android: {
+    label: "Android",
+    answer: "Chromeでキメ友を開き、「プロフィール」で通知をオンにしてください。端末の「設定」→「通知」でChromeの通知が許可されているか確認します。通知の種類はキメ友の「通知する内容を選ぶ」で変更できます。",
+  },
+  desktop: {
+    label: "パソコン・その他",
+    answer: "キメ友の「プロフィール」で通知をオンにし、ブラウザのサイト設定でキメ友の通知が許可されているか確認してください。受け取りたい種類は「通知する内容を選ぶ」で確認できます。",
   },
 };
 const FAQ_MATCH_MIN = 0.8;
@@ -236,7 +294,7 @@ const FAQ_Q: Record<string, Q> = {
     instructions: "`質問` のすべてに、`案内` の中の一つか二つの回答で答えられますか？ 質問が前の話題を指しているときだけ、`直前の話題` を参照してください。",
     criteria: {
       true: "一つか二つの案内に手順が書かれていて、合わせると質問の全体に答えられる",
-      false: "案内にないことを聞いている、三つ以上の案内が必要、不具合や被害を報告している、個別のアカウントやメッセージの確認、通報、利用停止への異議、削除依頼、金銭に関する対応を求めている、または何の手順を聞いているか分からない",
+      false: "案内にないことを聞いている、三つ以上の案内が必要、被害や不具合の個別調査、個別のアカウントやメッセージの確認、利用停止への異議、削除依頼、金銭に関する対応を求めている、または何の手順を聞いているか分からない。",
     },
   },
   topic: {
@@ -253,6 +311,16 @@ const FAQ_Q: Record<string, Q> = {
     criteria: {
       ...FAQ_TOPICS,
       none: "質問が一つだけ、または二つ目の質問に当てはまる案内がない",
+    },
+  },
+  device: {
+    type: "choice",
+    instructions: "`質問` で、通知を確認したい端末として書かれているものはどれですか？",
+    criteria: {
+      iphone: "iPhone、iPad などiOSまたはiPadOSの端末",
+      android: "Androidのスマートフォンまたはタブレット",
+      desktop: "Windows、Macなどのパソコン",
+      none: "端末が書かれていない、特定できない、または複数書かれている",
     },
   },
   follow_up: {
@@ -397,6 +465,22 @@ async function checkDm(req: Request, convId: string) {
   return json({ warn: dmWarn(a, myReplies), last: last.id });
 }
 
+function faqReply(topic: keyof typeof FAQ, device: Answer | undefined) {
+  const { answer, guide } = FAQ[topic];
+  const item = FAQ[topic];
+  const action = "action" in item ? item.action : undefined;
+  if (topic !== "notification_problem") return { answer, guide, action };
+
+  const choice = device?.choice;
+  if ((choice === "iphone" || choice === "android" || choice === "desktop") &&
+    (device?.probabilities?.[choice] ?? 0) >= FAQ_TOPIC_MIN) {
+    return { answer: FAQ_NOTIFICATION_DEVICES[choice].answer, guide, action };
+  }
+  return { answer: answer + " お使いの端末を選んでください。", guide, action,
+    options: Object.values(FAQ_NOTIFICATION_DEVICES).map((option) => ({ ...option, guide, action })),
+  };
+}
+
 async function answerFaq(req: Request, message: unknown, previousTopic: unknown) {
   if (typeof message !== "string" || !message.trim() || message.length > 300) {
     return json({ error: "質問は300文字以内で入力してください" }, 400);
@@ -431,16 +515,14 @@ async function answerFaq(req: Request, message: unknown, previousTopic: unknown)
   const confidentFollowUp = next && (followUp?.probabilities?.[next] ?? 0) >= FAQ_FOLLOW_UP_MIN;
   if (isFaqTopic(topic) && p(answers, "covered") >= FAQ_MATCH_MIN &&
     (answers.topic?.probabilities?.[topic] ?? 0) >= FAQ_TOPIC_MIN) {
-    const { answer, guide } = FAQ[topic];
+    const reply = faqReply(topic, answers.device);
     if (next === "multiple") {
       if (isFaqTopic(second) && topic !== second &&
         (answers.second_topic?.probabilities?.[second] ?? 0) >= FAQ_TOPIC_MIN) {
-        return json({ status: "answered", answer, guide, topic: second, extra: {
-          answer: FAQ[second].answer, guide: FAQ[second].guide,
-        } });
+        return json({ status: "answered", ...reply, topic: second, extra: faqReply(second, answers.device) });
       }
     } else {
-      return json({ status: "answered", answer, guide, topic });
+      return json({ status: "answered", ...reply, topic });
     }
   }
   if (confidentFollowUp && (next === "unclear" || next === "multiple" || next === "unrelated")) {

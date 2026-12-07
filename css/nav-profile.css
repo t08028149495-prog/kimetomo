@@ -19,6 +19,8 @@ body.km-nav-ready[data-km-tab="ai"] :is(#timeline,#chat,#my-profile,#admin){disp
 #km-ai-faq-log p+p{margin-top:8px}
 .km-ai-faq-message{padding:10px 14px;margin:8px 0;border-radius:12px;background:#33202a}
 .km-ai-faq-message[data-self]{margin-left:12%;background:#512b3d}
+.km-ai-faq-message .km-ai-faq-suggestions{margin:8px 0}
+.km-ai-faq-action{display:inline-flex;align-items:center;min-height:44px;margin:4px 0 8px;padding:5px 12px;border:1px solid #a26382;border-radius:8px;color:#ffdce9;text-decoration:none}
 body.km-nav-ready[data-km-tab="timeline"] #chat,body.km-nav-ready[data-km-tab="timeline"] #my-profile,body.km-nav-ready[data-km-tab="timeline"] #admin{display:none!important}
 body.km-nav-ready[data-km-tab="chat"] #timeline,body.km-nav-ready[data-km-tab="chat"] #my-profile,body.km-nav-ready[data-km-tab="chat"] #admin{display:none!important}
 body.km-nav-ready[data-km-tab="profile"] #timeline,body.km-nav-ready[data-km-tab="profile"] #chat{display:none!important}
