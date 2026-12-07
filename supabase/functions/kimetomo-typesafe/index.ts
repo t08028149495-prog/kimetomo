@@ -194,6 +194,11 @@ const FAQ = {
     guide: "help",
     action: "notifications",
   },
+  notification_dm_problem: {
+    topic: "通知設定を確認済みだがDMのプッシュ通知だけ届かず、次の確認を知りたい",
+    answer: "キメ友のベルに、届いたDMのお知らせは出ていますか？ スマホに出る通知と、キメ友の中のお知らせを分けて確認できます。",
+    guide: "help",
+  },
   email_notifications: {
     topic: "メール通知の登録や確認メールで登録を完了する手順",
     answer: "「プロフィール」の「メール通知」でアドレスを登録し、届いたメールの「登録を完了する」を押してください。コメント・返信やDMをメールでも受け取れます。",
@@ -271,15 +276,24 @@ const FAQ_NOTIFICATION_DEVICES = {
   iphone: {
     label: "iPhone・iPad",
     answer: "ホーム画面に追加したキメ友のアイコンから開いてください。キメ友の「プロフィール」で通知をオンにし、端末の「設定」→「通知」でキメ友SNSの通知が許可されているか確認してください。",
+    setup: "Safariでキメ友をホーム画面に追加し、追加したアイコンから開きます。「プロフィール」で「通知をオンにする」を押し、確認画面で「許可」を選んでください。",
   },
   android: {
     label: "Android",
     answer: "Chromeでキメ友を開き、「プロフィール」で通知をオンにしてください。端末の「設定」→「通知」でChromeの通知が許可されているか確認します。通知の種類はキメ友の「通知する内容を選ぶ」で変更できます。",
+    setup: "Chromeでキメ友を開き、「プロフィール」で「通知をオンにする」を押して、Chromeの確認画面で「許可」を選んでください。",
   },
   desktop: {
     label: "パソコン・その他",
     answer: "キメ友の「プロフィール」で通知をオンにし、ブラウザのサイト設定でキメ友の通知が許可されているか確認してください。受け取りたい種類は「通知する内容を選ぶ」で確認できます。",
+    setup: "ブラウザでキメ友を開き、「プロフィール」で「通知をオンにする」を押します。ブラウザから確認が出たら「許可」を選んでください。",
   },
+};
+const FAQ_NOTIFICATION_REPORT = {
+  label: "まだ解決しない",
+  answer: "不具合報告に、使っている端末とブラウザ、発生した時刻、どの通知が届かなかったか、すでに確認した項目を書いてください。DMの本文は書かなくて大丈夫です。",
+  guide: "help",
+  action: "bug_report",
 };
 const FAQ_MATCH_MIN = 0.8;
 const FAQ_TOPIC_MIN = 0.75;
@@ -288,6 +302,15 @@ const FAQ_TOPICS = Object.fromEntries(Object.entries(FAQ).map(([id, item]) => [i
 function isFaqTopic(value: unknown): value is keyof typeof FAQ {
   return typeof value === "string" && Object.hasOwn(FAQ, value);
 }
+function isFaqDevice(value: unknown): value is keyof typeof FAQ_NOTIFICATION_DEVICES {
+  return typeof value === "string" && Object.hasOwn(FAQ_NOTIFICATION_DEVICES, value);
+}
+// 端末名だけの短い返答は、直前に案内した端末別の話題に結び付ける。
+const FAQ_DEVICE_REPLY = /^(android|iphone|ipad|ios|パソコン|pc|windows|mac)\s*(?:だと|なら|の場合(?:は)?|では|は|です)?\s*[?？。！!]?$/i;
+const FAQ_DEVICE_TOPIC_LABELS = {
+  notifications: "通知をオンにする方法",
+  notification_problem: "通知が届かないときの確認",
+};
 const FAQ_Q: Record<string, Q> = {
   covered: {
     type: "noul",
@@ -321,6 +344,14 @@ const FAQ_Q: Record<string, Q> = {
       android: "Androidのスマートフォンまたはタブレット",
       desktop: "Windows、Macなどのパソコン",
       none: "端末が書かれていない、特定できない、または複数書かれている",
+    },
+  },
+  dm_notification_checks: {
+    type: "noul",
+    instructions: "`質問` の書き手は、通知をオンにしてもDMの通知だけ届かないと伝えていますか？",
+    criteria: {
+      true: "通知をオンにした、全部オン、設定を確認したなどと明言し、DMの通知が届かず次に何を確認するか知りたい",
+      false: "通知が届かない種類か設定の確認状況が書かれていない、DMの本文自体が受信できない、またはアカウントやメッセージの調査や他の対応も求めている",
     },
   },
   follow_up: {
@@ -465,23 +496,36 @@ async function checkDm(req: Request, convId: string) {
   return json({ warn: dmWarn(a, myReplies), last: last.id });
 }
 
-function faqReply(topic: keyof typeof FAQ, device: Answer | undefined) {
+function faqReply(topic: keyof typeof FAQ, device?: keyof typeof FAQ_NOTIFICATION_DEVICES) {
   const { answer, guide } = FAQ[topic];
   const item = FAQ[topic];
   const action = "action" in item ? item.action : undefined;
+  if (topic === "notification_dm_problem") {
+    return { answer, guide, device, options: [
+      { ...FAQ_NOTIFICATION_REPORT, label: "ベルには出る", answer:
+        "DMは届いているので、スマホに出る通知の問題として報告できます。端末とブラウザ、発生時刻、ベルには表示されたこと、すでに確認した設定を添えてください。" },
+      { ...FAQ_NOTIFICATION_REPORT, label: "ベルにも出ない", answer:
+        "まずDMタブで新しいメッセージが届いているか確認してください。届いているのにベルにも出ない場合は、端末と発生時刻、DMには届いたこと、ベルにもスマホにも通知が出なかったことを添えて報告してください。" },
+    ] };
+  }
+  if (topic === "notifications" && device) {
+    return { answer: FAQ_NOTIFICATION_DEVICES[device].setup, guide, action, device };
+  }
   if (topic !== "notification_problem") return { answer, guide, action };
 
-  const choice = device?.choice;
-  if ((choice === "iphone" || choice === "android" || choice === "desktop") &&
-    (device?.probabilities?.[choice] ?? 0) >= FAQ_TOPIC_MIN) {
-    return { answer: FAQ_NOTIFICATION_DEVICES[choice].answer, guide, action };
+  if (device) {
+    return { answer: FAQ_NOTIFICATION_DEVICES[device].answer, guide, action, device, options: [FAQ_NOTIFICATION_REPORT] };
   }
   return { answer: answer + " お使いの端末を選んでください。", guide, action,
-    options: Object.values(FAQ_NOTIFICATION_DEVICES).map((option) => ({ ...option, guide, action })),
+    options: Object.entries(FAQ_NOTIFICATION_DEVICES).map(([key, { label, answer }]) => ({
+      label, answer, guide, action, topic, device: key, options: [FAQ_NOTIFICATION_REPORT],
+    })),
   };
 }
 
-async function answerFaq(req: Request, message: unknown, previousTopic: unknown) {
+async function answerFaq(req: Request, message: unknown, context: {
+  previous_topic?: unknown; previous_topics?: unknown; previous_device?: unknown;
+}) {
   if (typeof message !== "string" || !message.trim() || message.length > 300) {
     return json({ error: "質問は300文字以内で入力してください" }, 400);
   }
@@ -503,11 +547,42 @@ async function answerFaq(req: Request, message: unknown, previousTopic: unknown)
   if (limitError) throw new Error("faq claim " + limitError.code);
   if (admitted !== true) return json({ status: "rate_limited" });
 
+  const question = message.trim();
+  const fallback = isFaqTopic(context.previous_topic) ? [context.previous_topic] : [];
+  const previous = Array.isArray(context.previous_topics)
+    ? [...new Set(context.previous_topics.slice(0, 2).filter(isFaqTopic))]
+    : fallback;
+  const previousDevice = isFaqDevice(context.previous_device) ? context.previous_device : undefined;
+  const shortDevice = question.normalize("NFKC").match(FAQ_DEVICE_REPLY)?.[1].toLowerCase();
+  if (shortDevice) {
+    const device = shortDevice === "android" ? "android"
+      : /^(iphone|ipad|ios)$/.test(shortDevice) ? "iphone" : "desktop";
+    const candidates = previous.filter((topic) => topic === "notifications" || topic === "notification_problem");
+    if (candidates.length === 1) {
+      const topic = candidates[0];
+      return json({ status: "answered", ...faqReply(topic, device), topic, topics: [topic] });
+    }
+    if (candidates.length > 1) {
+      return json({ status: "answered", answer: "どちらの通知について知りたいですか？", guide: "install",
+        topics: candidates, options: candidates.map((topic) => ({
+          label: FAQ_DEVICE_TOPIC_LABELS[topic], ...faqReply(topic, device), topic,
+        })),
+      });
+    }
+  }
   const answers = await ask({
-    質問: message.trim(),
-    直前の話題: isFaqTopic(previousTopic) ? FAQ[previousTopic].topic : null,
+    質問: question,
+    直前の話題: previous.map((topic) => FAQ[topic].topic),
+    確認中の端末: previousDevice ? FAQ_NOTIFICATION_DEVICES[previousDevice].label : null,
     案内: Object.fromEntries(Object.entries(FAQ).map(([id, item]) => [id, item.answer])),
   }, FAQ_Q);
+  const deviceChoice = answers.device?.choice;
+  const device = isFaqDevice(deviceChoice) &&
+    (answers.device?.probabilities?.[deviceChoice] ?? 0) >= FAQ_TOPIC_MIN ? deviceChoice : undefined;
+  if (p(answers, "dm_notification_checks") >= FAQ_MATCH_MIN) {
+    const topic = "notification_dm_problem";
+    return json({ status: "answered", ...faqReply(topic, device ?? previousDevice), topic, topics: [topic] });
+  }
   const topic = answers.topic?.choice;
   const second = answers.second_topic?.choice;
   const followUp = answers.follow_up;
@@ -515,14 +590,16 @@ async function answerFaq(req: Request, message: unknown, previousTopic: unknown)
   const confidentFollowUp = next && (followUp?.probabilities?.[next] ?? 0) >= FAQ_FOLLOW_UP_MIN;
   if (isFaqTopic(topic) && p(answers, "covered") >= FAQ_MATCH_MIN &&
     (answers.topic?.probabilities?.[topic] ?? 0) >= FAQ_TOPIC_MIN) {
-    const reply = faqReply(topic, answers.device);
+    const reply = faqReply(topic, device ?? (previous.includes(topic) ? previousDevice : undefined));
     if (next === "multiple") {
       if (isFaqTopic(second) && topic !== second &&
         (answers.second_topic?.probabilities?.[second] ?? 0) >= FAQ_TOPIC_MIN) {
-        return json({ status: "answered", ...reply, topic: second, extra: faqReply(second, answers.device) });
+        return json({ status: "answered", ...reply, topic: second, topics: [topic, second],
+          extra: faqReply(second, device ?? (previous.includes(second) ? previousDevice : undefined)),
+        });
       }
     } else {
-      return json({ status: "answered", ...reply, topic });
+      return json({ status: "answered", ...reply, topic, topics: [topic] });
     }
   }
   if (confidentFollowUp && (next === "unclear" || next === "multiple" || next === "unrelated")) {
@@ -535,7 +612,8 @@ async function answerFaq(req: Request, message: unknown, previousTopic: unknown)
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST だけ使えます" }, 405);
-  let body: { mode?: string; table?: string; id?: string; conversation_id?: string; message?: unknown; previous_topic?: unknown };
+  let body: { mode?: string; table?: string; id?: string; conversation_id?: string; message?: unknown;
+    previous_topic?: unknown; previous_topics?: unknown; previous_device?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -543,7 +621,7 @@ Deno.serve(async (req) => {
   }
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "形がちがいます" }, 400);
   try {
-    if (body.mode === "faq") return await answerFaq(req, body.message, body.previous_topic);
+    if (body.mode === "faq") return await answerFaq(req, body.message, body);
     if (!KEY) return json({ skipped: "no key", warn: null });
     if (body.mode === "dm" && body.conversation_id) return await checkDm(req, String(body.conversation_id));
     if (body.mode === "post" && body.id) {
