@@ -297,7 +297,7 @@ async function loadMembers(){
   }
 }
 let kmOpenSeq=0,kmDraftConv=null;
-async function openChat(){if(!db||!me||!member)return;const seq=++kmOpenSeq,who=member;error('');$('profile-chat').disabled=true;try{const [user_a,user_b]=[me.id,who.user_id].sort();let {data,error:e}=await db.from('kimetomo_direct_conversations').select('id').eq('user_a',user_a).eq('user_b',user_b).maybeSingle();if(e)throw e;if(!data){const created=await db.from('kimetomo_direct_conversations').insert({user_a,user_b}).select('id').single();if(created.error){if(created.error.code!=='23505')throw created.error;const existing=await db.from('kimetomo_direct_conversations').select('id').eq('user_a',user_a).eq('user_b',user_b).single();if(existing.error)throw existing.error;data=existing.data;}else data=created.data;}if(seq!==kmOpenSeq)return;await stopChannel();const admins=await kimetomoFetchAdmins(db);if(seq!==kmOpenSeq)return;/* 別の会話を開くときは、書きかけと前の相手の画面を消す */kmSendError('');if(kmDraftConv!==data.id){kmDraftConv=data.id;$('message-input').value='';$('message-list').replaceChildren()}conversation=data.id;$('chat-title').textContent=escapeName(who.display_name);$('chat-avatar').replaceWith(Object.assign(makeMemberAvatar(escapeName(who.display_name),kmPhotoCache.get(who.user_id)?.url,who.user_id),{id:'chat-avatar'}));$('chat-title').dataset.kmUid=who.user_id;$('km-chat-av-wrap').dataset.kmPresence=who.user_id;{const kmB=kimetomoBadge(who.user_id,admins);if(kmB)$('chat-title').append(kmB)}show('chat');await loadMessages();if(seq!==kmOpenSeq)return;startRealtime(conversation);db.from('kimetomo_bell_notifications').update({read_at:new Date().toISOString()}).eq('recipient_id',me.id).eq('kind','dm').eq('actor_id',who.user_id).is('read_at',null).then(()=>{});$('chat-section').scrollIntoView({behavior:'smooth',block:'start'});}catch(e){error(e)}finally{$('profile-chat').disabled=false}}
+async function openChat(){if(!db||!me||!member)return;const seq=++kmOpenSeq,who=member;error('');$('profile-chat').disabled=true;try{const [user_a,user_b]=[me.id,who.user_id].sort();let {data,error:e}=await db.from('kimetomo_direct_conversations').select('id').eq('user_a',user_a).eq('user_b',user_b).maybeSingle();if(e)throw e;if(!data){const created=await db.from('kimetomo_direct_conversations').insert({user_a,user_b}).select('id').single();if(created.error){if(created.error.code!=='23505')throw created.error;const existing=await db.from('kimetomo_direct_conversations').select('id').eq('user_a',user_a).eq('user_b',user_b).single();if(existing.error)throw existing.error;data=existing.data;}else data=created.data;}if(seq!==kmOpenSeq)return;await stopChannel();const admins=await kimetomoFetchAdmins(db);if(seq!==kmOpenSeq)return;/* 別の会話を開くときは、書きかけと前の相手の画面を消す */kmSendError('');if(kmDraftConv!==data.id){kmDraftConv=data.id;$('message-input').value='';$('message-list').replaceChildren()}conversation=data.id;$('chat-title').textContent=escapeName(who.display_name);$('chat-avatar').replaceWith(Object.assign(makeMemberAvatar(escapeName(who.display_name),kmPhotoCache.get(who.user_id)?.url,who.user_id),{id:'chat-avatar'}));$('chat-title').dataset.kmUid=who.user_id;$('km-chat-av-wrap').dataset.kmPresence=who.user_id;{const kmB=kimetomoBadge(who.user_id,admins);if(kmB)$('chat-title').append(kmB)}show('chat');await loadMessages();if(seq!==kmOpenSeq)return;startRealtime(conversation);kmDmMarkRead(true);$('chat-section').scrollIntoView({behavior:'smooth',block:'start'});}catch(e){error(e)}finally{$('profile-chat').disabled=false}}
 let kmDmIds=new Set(),kmDmMineAt=0,kmDmLive=false;
 /* 会話の中：最初は新しい100件だけ。いちばん上までスクロールするか「前のメッセージを見る」で、その前の100件ずつ読む（前の分は端末に覚えない） */
 let kmDmOldest=null,kmDmOlderBusy=false,kmDmOlderWired=false;
@@ -312,8 +312,33 @@ async function loadMessages(){if(!conversation||!me)return;const id=conversation
 /* 新しいメッセージは、リアルタイムで届いた中身をそのまま下に足す（毎回100件を読み直さない） */
 function kmDmAppend(row,id){if(conversation!==id)return;if(!row||String(row.conversation_id)!==String(id)){loadMessages();return}if(kmDmIds.has(row.id))return;kmDmIds.add(row.id);kmDmCacheAdd(id,[row]);if(row.sender_id===me.id)kmDmMineAt=Date.now();const list=$('message-list');list.querySelector(':scope > .empty')?.remove();const near=row.sender_id===me.id||list.scrollHeight-list.scrollTop-list.clientHeight<120;list.append(kmDmBubble(row));if(near)list.scrollTop=list.scrollHeight;if(row.sender_id!==me.id&&$('message-input').disabled)kmDmGate(id,[row]);if(row.sender_id!==me.id){kmDmSafe(id,[row],1500);kmDmMarkRead()}}
 /* 会話を開いている間に届いたメッセージも「読んだ」にする（ほかの端末〔iPhone・パソコン〕の未読の数とそろえるため。続けて届いたら 1.5 秒にまとめる。画面を隠している間は読んでいないので、表に戻ったときに読む） */
-let kmDmReadTimer=null;
-function kmDmMarkRead(){clearTimeout(kmDmReadTimer);kmDmReadTimer=setTimeout(()=>{if(document.hidden||!db||!me||!member||!conversation)return;db.from('kimetomo_bell_notifications').update({read_at:new Date().toISOString()}).eq('recipient_id',me.id).eq('kind','dm').eq('actor_id',member.user_id).is('read_at',null).then(()=>{})},1500)}
+let kmDmReadTimer=null,kmDmPendingRead=null,kmDmReadWrite=null;
+function kmDmFlushRead(){
+  clearTimeout(kmDmReadTimer);kmDmReadTimer=null;
+  const pending=kmDmPendingRead;kmDmPendingRead=null;
+  if(pending&&!document.hidden&&conversation===pending.room&&me?.id===pending.recipient&&member?.user_id===pending.actor){
+    const request=db.from('kimetomo_bell_notifications').update({read_at:new Date().toISOString()})
+      .eq('recipient_id',pending.recipient).eq('kind','dm').eq('actor_id',pending.actor).is('read_at',null);
+    const write=Promise.resolve(request).then(({error:e})=>{if(e)console.warn('DM の既読を保存できませんでした',e)})
+      .catch(e=>console.warn('DM の既読を保存できませんでした',e))
+      .finally(()=>{if(kmDmReadWrite===write)kmDmReadWrite=null});
+    kmDmReadWrite=write;
+  }
+  return kmDmReadWrite;
+}
+function kmDmMarkRead(immediate=false){
+  if(document.hidden||!db||!me||!member||!conversation)return;
+  kmDmPendingRead={room:conversation,recipient:me.id,actor:member.user_id};
+  if(immediate)return kmDmFlushRead();
+  clearTimeout(kmDmReadTimer);kmDmReadTimer=setTimeout(kmDmFlushRead,1500);
+}
+async function kmDmCloseChat(){
+  if(!conversation)return;
+  const seq=++kmOpenSeq,read=kmDmFlushRead(),closed=stopChannel();
+  conversation=null;show('list');
+  await Promise.all([read,closed]);
+  if(seq===kmOpenSeq)await loadMembers();
+}
 /* 画面に戻ったとき（5秒以上隠れていたら）：ほかの端末で読んだ分・届いた分をそろえる。会話を開いていれば新しいメッセージを読んで「読んだ」に、一覧なら「最近のやりとり」の未読を数え直す */
 {let kmDmHiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){kmDmHiddenAt=Date.now();return}const away=kmDmHiddenAt&&Date.now()-kmDmHiddenAt>5000;kmDmHiddenAt=0;if(!away||!db||!me)return;if(conversation){loadMessages();kmDmMarkRead()}else if(kmAllMembers?.length)kmRenderRecent(kmAllMembers,kmPhotoCache,kmEnsurePhotos).catch(()=>{})})}
 /* 🤖 受け取ったメッセージの注意（js/dm-safety.js） */
@@ -429,7 +454,7 @@ async function kmShowDmProfile(){
   }catch(err){bio.textContent='プロフィールを読み込めませんでした。';console.warn(err)}
 }
 $('chat-who').onclick=kmShowDmProfile;$('chat-who').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();kmShowDmProfile()}};
-$('pending-refresh').onclick=checkSession;$('refresh-members').onclick=()=>{if(me)window.kmDC?.del('members-'+me.id);loadMembers()};let kmSearchTimer=null;$('km-member-search').addEventListener('input',()=>{clearTimeout(kmSearchTimer);kmSearchTimer=setTimeout(()=>kmRenderMembers(true),250)});$('profile-close').onclick=()=>show('list');$('profile-chat').onclick=openChat;$('chat-close').onclick=async()=>{++kmOpenSeq;await stopChannel();conversation=null;show('list');loadMembers()};$('message-form').addEventListener('submit',sendMessage);window.kmDmSend=text=>sendMessage(null,text);$('reload-messages').onclick=loadMessages;
+$('pending-refresh').onclick=checkSession;$('refresh-members').onclick=()=>{if(me)window.kmDC?.del('members-'+me.id);loadMembers()};let kmSearchTimer=null;$('km-member-search').addEventListener('input',()=>{clearTimeout(kmSearchTimer);kmSearchTimer=setTimeout(()=>kmRenderMembers(true),250)});$('profile-close').onclick=()=>show('list');$('profile-chat').onclick=openChat;$('chat-close').onclick=kmDmCloseChat;$('message-form').addEventListener('submit',sendMessage);window.kmDmSend=text=>sendMessage(null,text);$('reload-messages').onclick=loadMessages;
 (async()=>{if(await window.kmMaintenanceCheck)return;const c=config()||{url:'https://hazcwbczsswjptvblpwt.supabase.co',key:'sb_publishable_48ekGbMoWNgl7Wx9ehUYGQ_INqlWzv4'};try{createClient(c);await checkSession();}catch(e){error(e)}})();
 })();
 </script>
