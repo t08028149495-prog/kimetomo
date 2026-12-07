@@ -618,7 +618,7 @@ async function kmRenderDiscussion(post,card,comments,reactions,profiles,adminIds
           if(mine){for(let i=reactions.length-1;i>=0;i--){const r=reactions[i];if(r.post_id===post.id&&r.user_id===current.id&&r.emoji===emoji)reactions.splice(i,1)}}
           else reactions.push({post_id:post.id,user_id:current.id,emoji});
           pickerOpen=false;refreshEmoji(mine?null:emoji); // 付けたときは、その絵文字をぽんっと弾ませる（js/tap.js）
-        }catch(e){timelineStatus('リアクションに失敗: '+safeError(e));b.disabled=false}
+        }catch(e){kmTimelineActionError('リアクションに失敗: '+safeError(e));b.disabled=false}
       },'km-react'+(mine?' mine':''));
       const ic=document.createElement('span');ic.textContent=emoji;b.append(ic);if(pop===emoji&&mine)window.kmPop?.(ic);
       if(matching.length){const n=document.createElement('span');n.className='km-react-n';n.textContent=matching.length;b.append(n)}
@@ -636,7 +636,7 @@ async function kmRenderDiscussion(post,card,comments,reactions,profiles,adminIds
   const closed=!!post.comments_off&&post.author_id!==current.id;
   // 自分の匿名の相談には、名前を出さずにコメントする
   const anonMe=!!post.anonymous&&!!window.kmAnon?.mine.has(post.id);
-  async function removeComment(c){const anonymous=!!post.anonymous&&(!window.kmAnon?.carrier||c.author_id===window.kmAnon.carrier);const mine=anonymous&&window.kmAnon?.mine.has(c.id);const byAdmin=c.author_id!==current.id&&!mine;const reason=kmConfirmDeletion('コメント',byAdmin,anonymous);if(reason===null)return;const q=await client.from('kimetomo_timeline_comments').delete().eq('id',c.id).match(adminIds.has(current.id)?{}:{author_id:current.id});if(q.error){timelineStatus(safeError(q.error));return}const done=await kmDeletionNotice(byAdmin,anonymous,c.author_id,'コメント',reason,c.body);await kmReloadDiscussion();if(done)timelineStatus(done)}
+  async function removeComment(c){const anonymous=!!post.anonymous&&(!window.kmAnon?.carrier||c.author_id===window.kmAnon.carrier);const mine=anonymous&&window.kmAnon?.mine.has(c.id);const byAdmin=c.author_id!==current.id&&!mine;const reason=kmConfirmDeletion('コメント',byAdmin,anonymous);if(reason===null)return;const q=await client.from('kimetomo_timeline_comments').delete().eq('id',c.id).match(adminIds.has(current.id)?{}:{author_id:current.id});if(q.error){kmTimelineActionError('コメントを削除できません: '+safeError(q.error));return}const done=await kmDeletionNotice(byAdmin,anonymous,c.author_id,'コメント',reason,c.body);await kmReloadDiscussion();if(done)timelineStatus(done)}
   function addComment(c,depth,top){
     const item=document.createElement('div');item.className='km-comment'+(depth?' reply':'');
     item.id='km-comment-'+c.id;
@@ -651,7 +651,7 @@ async function kmRenderDiscussion(post,card,comments,reactions,profiles,adminIds
     const actions=document.createElement('div');actions.className='km-comment-actions';
     // 返信にも「返信する」。段は 1 段のまま（いちばん上のコメントの下に並べる）、書き始めに「@名前 」を入れ、相手にも通知（supabase/comment_reply_to.sql）
     if(!closed)actions.append(kmBtn('返信する',()=>depth===0?makeForm(c.id,item):makeForm(top,item,{id:c.id,name:name.textContent}), 'ghost'));
-    if(anonC&&window.kmAnon.mine.has(c.id)&&!adminIds.has(current.id))actions.append(kmBtn('削除',async()=>{if(!confirm('このコメントを削除しますか？（返信も削除されます）'))return;const {error}=await client.rpc('kimetomo_anon_delete',{p_kind:'comment',p_id:c.id});if(error){timelineStatus(safeError(error));return}await loadTimeline()},'ghost'));
+    if(anonC&&window.kmAnon.mine.has(c.id)&&!adminIds.has(current.id))actions.append(kmBtn('削除',async()=>{if(!confirm('このコメントを削除しますか？（返信も削除されます）'))return;const {error}=await client.rpc('kimetomo_anon_delete',{p_kind:'comment',p_id:c.id});if(error){kmTimelineActionError('コメントを削除できません: '+safeError(error));return}await loadTimeline()},'ghost'));
     if(c.author_id===current.id||adminIds.has(current.id))actions.append(kmBtn(c.author_id===current.id||(anonC&&window.kmAnon.mine.has(c.id))?'削除':'🛡 削除',()=>removeComment(c),'ghost'));
     else if(window.kmReportButton&&!(anonC&&window.kmAnon.mine.has(c.id)))actions.append(window.kmReportButton({kind:'comment',id:c.id,userId:anonC?null:c.author_id,who:anonC?null:(profiles.get(c.author_id)?.name||null)}));
     window.kmCommentReactUI?.(c,post,actions,kmReadNoticesForPost); // 💬 コメント・返信へのリアクション（js/comment-reactions.js）
@@ -663,9 +663,9 @@ async function kmRenderDiscussion(post,card,comments,reactions,profiles,adminIds
     const wrap=document.createElement('div');wrap.className='km-comment-form';
     const input=document.createElement('textarea');input.rows=2;input.maxLength=500;input.placeholder=anonMe?'名前を出さずに書きます（「🌷 相談した人」と出ます）':parentId?'返信を書く（500文字まで）':'コメントを書く（500文字まで）';
     const send=kmBtn('送信',async()=>{
-      const body=input.value.trim();if(!body){timelineStatus('コメントを入力してください');return}
+      const body=input.value.trim();if(!body){kmTimelineActionError('コメントを入力してください');return}
       if(!window.kmWarnOk?.(body))return;
-      send.disabled=true;try{const {error}=anonMe?await client.rpc('kimetomo_anon_comment',{p_post:post.id,p_parent:parentId,p_body:body}):await client.from('kimetomo_timeline_comments').insert({post_id:post.id,parent_id:parentId,author_id:current.id,body,...(replyTo?{reply_to_id:replyTo.id}:{})});if(error)throw error;kmReadNoticesForPost(post.id);await kmReloadDiscussion()}catch(e){timelineStatus('コメントの送信に失敗: '+safeError(e));send.disabled=false}
+      send.disabled=true;try{const {error}=anonMe?await client.rpc('kimetomo_anon_comment',{p_post:post.id,p_parent:parentId,p_body:body}):await client.from('kimetomo_timeline_comments').insert({post_id:post.id,parent_id:parentId,author_id:current.id,body,...(replyTo?{reply_to_id:replyTo.id}:{})});if(error)throw error;kmReadNoticesForPost(post.id);await kmReloadDiscussion()}catch(e){kmTimelineActionError('コメントの送信に失敗: '+safeError(e));send.disabled=false}
     });wrap.append(input,send);mount.append(wrap);
     if(replyTo){input.value='@'+replyTo.name+' ';input.focus();input.setSelectionRange(input.value.length,input.value.length)}else input.focus();
   }
@@ -687,16 +687,24 @@ function kmEditPost(post,bodyEl,btn){
   const row=document.createElement('div');row.className='km-compose-actions';
   const cancel=kmBtn('やめる',()=>{wrap.remove();bodyEl.classList.remove('hide');bodyEl.parentElement?.querySelector(':scope > .km-readmore')?.classList.remove('hide');btn.disabled=false},'ghost');
   const save=kmBtn('保存する',async()=>{
-    const text=input.value.trim();if(!text){timelineStatus('本文を入力してください');return}
+    const text=input.value.trim();if(!text){kmTimelineActionError('本文を入力してください');return}
     if(text===post.body.trim()){cancel.click();return}
     if(!window.kmWarnOk?.(text))return;
-    save.disabled=true;try{const {data,error}=await client.from('kimetomo_timeline_posts').update({body:text}).eq('id',post.id).eq('author_id',current.id).select('id');if(error)throw error;if(!data?.length)throw Error('この投稿は直せませんでした');await loadTimeline();timelineStatus('投稿を直しました')}catch(e){timelineStatus('直せませんでした: '+safeError(e));save.disabled=false}
+    save.disabled=true;try{const {data,error}=await client.from('kimetomo_timeline_posts').update({body:text}).eq('id',post.id).eq('author_id',current.id).select('id');if(error)throw error;if(!data?.length)throw Error('この投稿は直せませんでした');await loadTimeline();timelineStatus('投稿を直しました')}catch(e){kmTimelineActionError('直せませんでした: '+safeError(e));save.disabled=false}
   });
   row.append(cancel,save);wrap.append(input,row);bodyEl.classList.add('hide');bodyEl.parentElement.querySelector(':scope > .km-readmore')?.classList.add('hide');bodyEl.after(wrap);btn.disabled=true;input.focus();
 }
 // タイムライン（テーブルとRLSは同梱SQLで作成）
 let timelineLoading=false,kmTimelineLimit=20;
 const timelineStatus=message=>{$('timeline-status').textContent=message||''};
+let kmActionErrorTimer=null;
+function kmTimelineActionError(message){
+ const box=$('km-timeline-action-error');
+ clearTimeout(kmActionErrorTimer);
+ box.classList.remove('hide');box.textContent=message;
+ kmActionErrorTimer=setTimeout(()=>{box.classList.add('hide');box.textContent=''},7000);
+}
+window.kmTimelineActionError=kmTimelineActionError;
 function kmConfirmTimelineRefresh(){
  const drafts=$('timeline-feed')?.querySelectorAll('textarea,input[type="text"]')||[];
  return ![...drafts].some(input=>input.value.trim())||confirm('入力中の内容が消えますが、更新しますか？');

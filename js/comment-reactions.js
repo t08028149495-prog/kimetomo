@@ -21,7 +21,7 @@ window.kmCommentReactLoad=async postIds=>{
   }catch(e){console.warn('コメントのリアクションを読めません',e)}
 };
 
-function say(msg){try{window.timelineStatus?.(msg)}catch{}}
+function say(msg){window.kmTimelineActionError?.(msg)}
 
 // コメント 1 つぶんのリアクション欄を作って、actions（返信する・削除などの行）に入れる
 window.kmCommentReactUI=(c,post,actions,readNotices)=>{

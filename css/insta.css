@@ -285,3 +285,15 @@ body>header strong{font-family:'Zen Maru Gothic',sans-serif}
 .km-comment-actions .km-creact-btn.mine .km-creact-n{color:var(--ig-accent,#ed83b8)}
 .km-comment-actions .km-creact-more{font-size:12px!important;color:var(--ig-sub,#c4abb7)!important}
 .km-comment-actions .km-creact-btn:active{transform:scale(1.15)}
+
+#km-timeline-action-error{
+  position:fixed;z-index:1400;left:50%;bottom:24px;transform:translateX(-50%);
+  width:max-content;max-width:min(480px,calc(100% - 32px));margin:0;padding:12px 16px;
+  border:1px solid #a65b76;border-radius:12px;background:var(--ig-bg2);color:#ffe2ed;
+  box-shadow:0 8px 25px #0008;overflow-wrap:anywhere;pointer-events:none;
+}
+@media (max-width:899px){
+  #km-timeline-action-error{bottom:calc(86px + env(safe-area-inset-bottom))}
+  .km-comment-actions{gap:6px 12px}
+  .km-comment-actions button,.km-more-btn,#km-pin-close,#km-img-compose .km-opt,#km-poll-toggle{min-width:44px;min-height:44px}
+}

@@ -3,6 +3,7 @@
 function kmRenderPoll(post,options,votes){
  if(!options||!options.length)return null;
  const box=document.createElement('div');box.className='km-poll';
+ let saving=false;
  const total=votes.length,mine=votes.find(v=>v.user_id===current?.id);
  options.forEach((text,i)=>{
   const count=votes.filter(v=>v.option_index===i).length,pct=total?Math.round(count*100/total):0;
@@ -12,15 +13,24 @@ function kmRenderPoll(post,options,votes){
   const num=document.createElement('span');num.className='km-poll-count';num.textContent=total?pct+'%（'+count+'）':'';
   b.append(bar,label,num);
   b.onclick=async()=>{
-   b.disabled=true;
-   const r=(mine&&mine.option_index===i)
-     ?await client.from('kimetomo_timeline_poll_votes').delete().eq('post_id',post.id).eq('user_id',current.id)
-     :await client.from('kimetomo_timeline_poll_votes').upsert({post_id:post.id,user_id:current.id,option_index:i},{onConflict:'post_id,user_id'});
-   if(r.error){timelineStatus('投票できません: '+safeError(r.error));b.disabled=false;return}
-   // タイムライン全体は読み直さず、このアンケートの票だけ読み直して描き直す
-   const nv=await client.from('kimetomo_timeline_poll_votes').select('post_id,user_id,option_index').eq('post_id',post.id);
-   if(nv.error){await loadTimeline();return}
-   const nb=kmRenderPoll(post,options,nv.data||[]);if(nb)box.replaceWith(nb);
+   if(saving||!current)return;
+   saving=true;b.disabled=true;
+   const uid=current.id,remove=mine?.option_index===i;
+   try{
+    const r=remove
+      ?await client.from('kimetomo_timeline_poll_votes').delete().eq('post_id',post.id).eq('user_id',uid)
+      :await client.from('kimetomo_timeline_poll_votes').upsert({post_id:post.id,user_id:uid,option_index:i},{onConflict:'post_id,user_id'});
+    if(r.error)throw r.error;
+   }catch(error){window.kmTimelineActionError?.('投票できません: '+safeError(error));saving=false;b.disabled=false;return}
+   // 票の再取得に失敗した場合も、保存済みの変更を反映し、タイムラインの下書きは残す。
+   const local=votes.filter(v=>v.user_id!==uid);
+   if(!remove)local.push({post_id:post.id,user_id:uid,option_index:i});
+   let updated=local;
+   try{
+    const r=await client.from('kimetomo_timeline_poll_votes').select('post_id,user_id,option_index').eq('post_id',post.id);
+    if(!r.error)updated=r.data||local;
+   }catch{}
+   if(current?.id===uid){const nb=kmRenderPoll(post,options,updated);if(nb)box.replaceWith(nb)}
   };
   box.append(b);
  });
