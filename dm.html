@@ -76,7 +76,7 @@ body.km-nav-ready[data-km-tab="profile"] #admin:not(.hide){display:block!importa
 <main class="shell">
 <div class="topline"><div><div class="eyebrow">PRIVATE MESSAGES</div><h1 style="font-size:24px;margin:6px 0 14px">個人チャット</h1></div></div>
 
-<section id="auth-section" class="card hidden"><h2>ログインしてください</h2><p class="muted">個人チャットを使うには、キメ友SNSのトップページでログインしてください。</p><p class="muted">キメ友のアドレスが <b>https://kimetomo.com</b> に変わりました。前のアドレスで使っていた人も、一度だけログインし直してください。ホーム画面に追加している人は、古いアイコンを消して kimetomo.com から追加し直すと、通知からもすぐ開けるようになります。</p><a href="./" class="primary full" style="display:block;text-align:center;text-decoration:none;padding:12px;border-radius:12px">ログイン画面へ</a><button id="login-submit" class="hidden" type="button"></button></section>
+<section id="auth-section" class="card hidden"><h2>ログインしてください</h2><p class="muted">個人チャットを使うには、キメ友SNSのトップページでログインしてください。</p><a href="./" class="primary full" style="display:block;text-align:center;text-decoration:none;padding:12px;border-radius:12px">ログイン画面へ</a></section>
 <section id="pending-section" class="card hidden"><h2>利用できません</h2><p class="muted">このアカウントでは個人チャットを利用できません。詳しくは管理者に確認してください。</p><button id="pending-refresh" class="secondary full">もう一度確認する</button></section>
 <div id="app-section" class="hidden"><section id="recent-section" class="card hidden"><h2 style="margin:0 0 4px">最近のやりとり</h2><div id="recent-list"></div></section><section class="card"><div class="topline"><div><h2 style="margin:0">メンバー</h2><p id="km-member-count" class="muted" style="margin:6px 0 0"></p></div><button id="refresh-members" class="secondary mini">更新</button></div><input id="km-member-search" type="search" placeholder="🔍 名前で探す" autocomplete="off" style="margin-top:10px"><div id="member-list" class="empty">読み込み中…</div></section><section id="profile-section" class="card hidden"><button id="profile-close" class="secondary">← 戻る</button><div class="profile"><span id="km-profile-av-wrap" class="km-presence-wrap"><div id="profile-avatar" class="avatar"></div></span><div><h2 id="profile-name"></h2><div class="muted">メンバー</div></div></div><button id="profile-chat" class="primary full">この人と個人チャット</button></section><section id="chat-section" class="card hidden"><div class="chat-head"><button id="chat-close" class="secondary">←</button><div id="chat-who" class="km-chat-who" role="button" tabindex="0" aria-label="相手のプロフィールを見る"><span id="km-chat-av-wrap" class="km-presence-wrap sm"><span id="chat-avatar" class="avatar"></span></span><div><h2 id="chat-title">個人チャット</h2><span class="muted">プロフィールを見る ›</span></div></div></div><div id="message-list" class="messages"></div><p id="km-dm-closed" class="muted hidden" style="margin:10px 0;line-height:1.6">🔕 この人は「自分から送った相手からだけ受け取る」設定にしているため、個人チャットを送れません。</p><form id="message-form" class="compose"><input id="message-input" maxlength="4000" placeholder="メッセージを入力" autocomplete="off"><button id="message-send" class="primary" type="submit">送信</button></form><button id="reload-messages" class="secondary full hidden" style="margin-top:10px">メッセージを再取得</button></section></div>
 <p id="notice" class="status" role="status"></p><p id="error" class="error" role="alert"></p><footer>キメ友SNS · Private Space</footer>
@@ -88,50 +88,9 @@ body.km-nav-ready[data-km-tab="profile"] #admin:not(.hide){display:block!importa
 <a href="./?tab=profile"><span class="km-icon" aria-hidden="true">◉</span><span>プロフィール</span></a>
 <a href="./?tab=admin" id="km-nav-admin" class="hidden"><span class="km-icon" aria-hidden="true">♛</span><span>管理</span></a>
 </nav>
-<script id="km-maintenance">
-/* メンテナンス表示：maintenance.txt があれば、その文字だけを表示してデータベースには接続しない */
-window.kmMaintenanceCheck=(async()=>{
- if(!/^https?:/.test(location.protocol))return false;
- try{
-  const ctl=new AbortController();setTimeout(()=>ctl.abort(),2500);
-  const r=await fetch('./maintenance.txt?t='+Date.now(),{cache:'no-store',signal:ctl.signal});
-  if(!r.ok)return false;
-  const msg=(await r.text()).trim();if(!msg||msg.startsWith('<'))return false;
-  const show=()=>{
-   const o=document.createElement('div');o.id='km-maint';
-   o.style.cssText='position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;background:#1b1016;color:#fff1f8;text-align:center;font-family:inherit';
-   const t=document.createElement('p');t.style.cssText='margin:0;font-size:20px;font-weight:800;line-height:1.7;white-space:pre-wrap';t.textContent=msg;
-   const b=document.createElement('button');b.type='button';b.textContent='もう一度読み込む';b.style.cssText='padding:12px 20px;border:0;border-radius:12px;background:#ed83b8;color:#24111a;font-size:15px;font-weight:700';b.onclick=()=>location.reload();
-   o.append(t,b);document.body.append(o);
-  };
-  if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});
-  // 1分ごとに確認し、メンテナンスが終わったら自動で開き直す
-  setInterval(async()=>{try{const r2=await fetch('./maintenance.txt?t='+Date.now(),{cache:'no-store'});const m2=r2.ok?(await r2.text()).trim():'';if(!m2||m2.startsWith('<'))location.reload()}catch{}},60000);
-  return true;
- }catch{return false}
-})();
-</script>
-<script id="km-monitoring">
-/* エラーの自動報告（Sentry）とアクセス解析（Cloudflare Web Analytics）。キーが空なら何もしない */
-(function(){
- if(!/^https:/.test(location.protocol))return;
- const KM_SENTRY_DSN='https://d11ef51ac18bb9e2fbc81ff1864987f6@o4512366327627776.ingest.us.sentry.io/4512366354169856';
- const KM_CF_ANALYTICS_TOKEN='4428e2544147443e9db9f812db78a2a4';
- if(KM_SENTRY_DSN){
-  const key=(KM_SENTRY_DSN.match(/^https:\/\/([0-9a-f]+)@/)||[])[1];
-  if(key){
-   window.sentryOnLoad=function(){Sentry.init({dsn:KM_SENTRY_DSN,sendDefaultPii:false,tracesSampleRate:0,environment:'production',
-     // 個人の文章が送られないよう、エラー以外の情報は送らない
-     beforeBreadcrumb:b=>(b.category==='ui.input'||b.category==='console')?null:b})};
-   const sc=document.createElement('script');sc.src='https://js.sentry-cdn.com/'+key+'.min.js';sc.crossOrigin='anonymous';document.head.append(sc);
-  }
- }
- if(KM_CF_ANALYTICS_TOKEN){
-  const sc=document.createElement('script');sc.defer=true;sc.src='https://static.cloudflareinsights.com/beacon.min.js';sc.setAttribute('data-cf-beacon',JSON.stringify({token:KM_CF_ANALYTICS_TOKEN}));document.head.append(sc);
- }
-})();
-</script>
-<script src="./js/close-control.js?v=1de0cdd4"></script><script src="./js/device-cache.js?v=0cdfa5fd"></script><script src="./js/manager.js?v=7e107565"></script><script src="./js/dm-extras.js?v=c60f5248"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+<script id="km-maintenance" src="./js/maintenance.js?v=73b01e5f"></script>
+<script id="km-monitoring" src="./js/monitoring.js?v=36c4152e"></script>
+<script src="./js/soft-filter.js?v=f913459a"></script><script src="./js/close-control.js?v=1de0cdd4"></script><script src="./js/device-cache.js?v=0cdfa5fd"></script><script src="./js/manager.js?v=7e107565"></script><script src="./js/dm-extras.js?v=c60f5248"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script>
 (()=>{'use strict';
 const kmDmTarget=new URLSearchParams(location.search).get('to');let kmDmTargetHandled=false;
@@ -447,10 +406,11 @@ function kmDmWarnOk(text){
   // 売り買いを思わせる言葉は送れない（js/trade-guard.js）
   const trade=window.kmTradeHit?.(text);
   if(trade){alert(window.kmTradeMessage(trade));return false}
-  const warn=['闇バイト','裏バイト','ホワイト案件','高額案件','受け子','出し子','掛け子','運び屋','叩き案件','手押し','売人','野菜売','草売','冷たいの','ネタ売','名義貸し','口座売','口座買','口座譲','携帯売','飛ばし携帯','偽造','リスト売','援交','円光','パパ活','ママ活','売春','買春','拳銃','チャカ'];
-  const t=(text||'').normalize('NFKC').replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60)).replace(/[\s・･.\-_*~〜ー―‐/\\|,、。!！?？☆★♪♡❤]+/g,'');
-  const kata=w=>w.normalize('NFKC').replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
-  const hit=warn.find(w=>t.includes(kata(w)));
+  if(!window.kmWarnHit){
+   kmSendError('送信の準備が整いませんでした。ページを開き直してお試しください。');
+   return false;
+  }
+  const hit=window.kmWarnHit(text);
   if(!hit)return true;
   return confirm('「'+hit+'」のような言葉は、違法な取引や勧誘につながるおそれがあります。\nキメ友では、違法なやりとりは禁止です。\n\nこのまま送りますか？');
 }
@@ -458,7 +418,6 @@ function kmDmWarnOk(text){
 function kmSendError(text){let p=$('km-send-error');if(!p){if(!text)return;p=document.createElement('p');p.id='km-send-error';p.className='error';p.setAttribute('role','alert');$('message-form').before(p)}p.textContent=text;p.classList.toggle('hidden',!text);if(text)p.scrollIntoView({block:'nearest'})}
 async function sendMessage(ev,stamp){ev?.preventDefault();const body=stamp||$('message-input').value.trim(),id=conversation;if(!body||!id||!me||$('message-input').disabled)return;if(!stamp&&!kmDmWarnOk(body))return;$('message-send').disabled=true;error('');kmSendError('');try{const {error:e}=await db.from('kimetomo_direct_messages').insert({conversation_id:id,sender_id:me.id,body});if(e)throw e;if(conversation===id&&!stamp)$('message-input').value='';const sentAt=Date.now();if(!kmDmLive)await loadMessages();else setTimeout(()=>{if(conversation===id&&kmDmMineAt<sentAt)loadMessages()},3000);}catch(e){const why=e?.code==='42501'?(kmDmIsBlocked(member?.user_id)?'あなたがブロックしているため、この人には送れません。':'相手の設定で、この人には個人チャットを送れません。'):(e?.message||String(e));error(why);if(conversation===id)kmSendError('送れませんでした：'+why)}finally{$('message-send').disabled=$('message-input').disabled}}
 
-$('login-submit').onclick=async()=>{if(!db)return;error('');$('login-submit').disabled=true;try{const {error:e}=await db.auth.signInWithPassword({email:$('login-email').value.trim(),password:$('login-password').value});if(e)throw e;await checkSession();}catch(e){error(e)}finally{$('login-submit').disabled=false}};
 /* DMの相手の名前を押すと、その場でプロフィールを開く（チャットは閉じない） */
 const KM_AGE={'18-25':'18〜25歳','26-30':'26〜30歳','31-37':'31〜37歳','38-43':'38〜43歳','44-50':'44〜50歳','51+':'51歳以上'};
 let kmCloseDmProfile=null;
