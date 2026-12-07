@@ -354,6 +354,14 @@ const FAQ_Q: Record<string, Q> = {
       false: "通知が届かない種類か設定の確認状況が書かれていない、DMの本文自体が受信できない、またはアカウントやメッセージの調査や他の対応も求めている",
     },
   },
+  notification_trouble: {
+    type: "noul",
+    instructions: "`質問` は、キメ友のスマホやブラウザの通知が届かないときの一般的な確認手順を知りたい、という一つの相談ですか？",
+    criteria: {
+      true: "スマホやパソコンに出るキメ友の通知が来ない・鳴らない・表示されないと伝えている。端末名が書かれていても、書かれていなくても当てはまる",
+      false: "通知をオンにする一般手順だけを聞いている、メール通知やメッセージの受信そのものが問題、別の機能についても聞いている、または運営による個別調査などを求めている",
+    },
+  },
   follow_up: {
     type: "choice",
     instructions: "`質問` の文面だけから分かる、書き手が知りたいことや相談の種類はどれですか？",
@@ -582,6 +590,11 @@ async function answerFaq(req: Request, message: unknown, context: {
   if (p(answers, "dm_notification_checks") >= FAQ_MATCH_MIN) {
     const topic = "notification_dm_problem";
     return json({ status: "answered", ...faqReply(topic, device ?? previousDevice), topic, topics: [topic] });
+  }
+  if (p(answers, "notification_trouble") >= FAQ_MATCH_MIN && answers.follow_up?.choice !== "multiple") {
+    const topic = "notification_problem";
+    const recentDevice = previous.includes(topic) ? previousDevice : undefined;
+    return json({ status: "answered", ...faqReply(topic, device ?? recentDevice), topic, topics: [topic] });
   }
   const topic = answers.topic?.choice;
   const second = answers.second_topic?.choice;
