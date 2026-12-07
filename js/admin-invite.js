@@ -42,14 +42,19 @@
  const fold=document.getElementById('km-waitlist-fold'),box=document.getElementById('km-waitlist-box'),state=document.getElementById('km-waitlist-state');
  if(!fold)return;
  const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
- async function send(ids,btn,label){
+ let processing=false;
+ async function send(ids,btn){
+  if(processing)return;
+  processing=true;
+  const label=btn.textContent;
   btn.disabled=true;btn.textContent='送っています…';
   try{
    const r=await client.functions.invoke('kimetomo-email',{body:{action:'waitlist_send',ids}});
    if(r.error){let m=r.error.message||'送信に失敗しました';try{const j=await r.error.context.json();if(j?.error)m=j.error}catch{}throw new Error(m)}
    const d=r.data||{};
-   render((d.sent?'✅ '+d.sent+' 人に招待リンクを送りました（アドレスは消しました）。':'送る相手がいませんでした。')+(d.failed?' ⚠️ '+d.failed+' 人は送れませんでした: '+(d.error||''):''));
+   await render((d.sent?'✅ '+d.sent+' 人に招待リンクを送りました（アドレスは消しました）。':'送る相手がいませんでした。')+(d.failed?' ⚠️ '+d.failed+' 人は送れませんでした: '+(d.error||''):''));
   }catch(e){alert('送れませんでした: '+safeError(e));btn.disabled=false;btn.textContent=label}
+  finally{processing=false}
  }
  async function render(note){
   box.replaceChildren(mk('p','small','読み込み中…'));
@@ -60,14 +65,23 @@
   if(note)box.append(mk('p','small',note));
   if(!rows.length){box.append(mk('p','small','いま順番待ちの人はいません。'));return}
   const all=mk('button','full','📨 古い順に '+Math.min(rows.length,20)+' 人へ招待を送る');all.type='button';
-  all.onclick=()=>{if(confirm('古い順に '+Math.min(rows.length,20)+' 人へ、招待リンクをメールで送りますか？'))send(null,all,all.textContent)};
+  all.onclick=()=>{if(!processing&&confirm('古い順に '+Math.min(rows.length,20)+' 人へ、招待リンクをメールで送りますか？'))send(null,all)};
   box.append(all);
   for(const r of rows){
    const it=mk('div','km-waitlist-item');
-   const one=mk('button','ghost','送る');one.type='button';one.onclick=()=>send([r.id],one,'送る');
+   const one=mk('button','ghost','送る');one.type='button';one.onclick=()=>{if(!processing&&confirm(r.email_hint+' に招待メールを送りますか？'))send([r.id],one)};
    const del=mk('button','ghost','消す');del.type='button';
-   del.onclick=async()=>{if(!confirm(r.email_hint+' を順番待ちから消しますか？（メールは送りません）'))return;const {error:e}=await client.rpc('kimetomo_admin_waitlist_delete',{p_id:r.id});if(e){alert(safeError(e));return}render()};
-   const acts=mk('span');acts.append(one,del);
+   del.onclick=async()=>{
+    if(processing||!confirm(r.email_hint+' を順番待ちから消しますか？（メールは送りません）'))return;
+    processing=true;del.disabled=true;
+    try{
+     const {error:e}=await client.rpc('kimetomo_admin_waitlist_delete',{p_id:r.id});
+     if(e)throw e;
+     await render();
+    }catch(e){alert(safeError(e))}
+    finally{processing=false;del.disabled=false}
+   };
+   const acts=mk('span','km-waitlist-actions');acts.append(one,del);
    it.append(mk('span','',r.email_hint+'（'+window.kmTimeAgo(r.created_at)+'）'),acts);box.append(it);
   }
  }
