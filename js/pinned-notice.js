@@ -18,15 +18,18 @@
   if(live){fill(text,v)}
   box.classList.toggle('hide',!live||closed===stamp);
   if(state){if(live){const h=Math.ceil((until-Date.now())/3600000);state.textContent='📌 表示中・あと'+(h>=24?Math.floor(h/24)+'日'+(h%24?h%24+'時間':''):h+'時間')}else state.textContent=v?'⚪ 期限切れ（非表示）':'⚪ なし'}
-  if(input&&document.activeElement!==input&&!input.dataset.touched)input.value=v||'キメ友SNSのアドレスが https://kimetomo.com に変わりました！一度だけログインし直してください。ホーム画面に追加している人は追加し直し、通知を使っている人はもう一度オンにしてね。';
+  if(input&&document.activeElement!==input&&!input.dataset.touched)input.value=v;
  }
  body.onclick=()=>{const o=box.classList.toggle('open');body.setAttribute('aria-expanded',String(o))};
  close.onclick=()=>{try{localStorage.setItem(closedKey(),stamp)}catch{}box.classList.add('hide')};
  input&&input.addEventListener('input',()=>{input.dataset.touched='1'});
  save&&(save.onclick=async()=>{const v=input.value.trim();if(!v){msg.textContent='お知らせの文を入力してください';return}
+  if(!confirm('この内容を全員のタイムラインに3日間表示しますか？'))return;
   save.disabled=true;const {error}=await client.rpc('kimetomo_admin_set_setting',{p_key:'pinned_notice',p_value:v});save.disabled=false;
   msg.textContent=error?'保存できません（pinned_notice.sql を実行してください）: '+safeError(error):'固定しました。今から3日間、タイムラインの一番上に表示されます。';
-  delete input.dataset.touched;window.kmDC?.del('set-pinned_notice');load()});
+  if(error)return;
+  if(input.value.trim()===v)delete input.dataset.touched;
+  window.kmDC?.del('set-pinned_notice');load()});
  remove&&(remove.onclick=async()=>{if(!confirm('固定しているお知らせを外しますか？'))return;remove.disabled=true;
   const {error}=await client.rpc('kimetomo_admin_set_setting',{p_key:'pinned_notice',p_value:''});remove.disabled=false;
   msg.textContent=error?'外せません: '+safeError(error):'お知らせを外しました。';delete input.dataset.touched;window.kmDC?.del('set-pinned_notice');load()});

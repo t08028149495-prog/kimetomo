@@ -66,6 +66,9 @@ body.km-nav-ready .brand .muted{display:none}
 
 /* ───── スマホ ───── */
 @media (max-width:899px){
+  /* スクロール先の見出しが、画面上部に固定されたロゴの帯に隠れないようにする。 */
+  html:has(body.km-nav-ready .brand){scroll-padding-top:calc(62px + env(safe-area-inset-top))}
+  body.km-nav-ready .timeline-post,body.km-nav-ready .km-highlight{scroll-margin-top:0}
   /* 「新しい投稿があります」「更新する」の帯が、上のロゴの帯の下に隠れないようにする */
   body.km-nav-ready .km-live-new,body.km-nav-ready .km-update{top:calc(62px + env(safe-area-inset-top))}
   main{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
@@ -207,6 +210,7 @@ body.km-nav-ready .brand .muted{display:none}
 
 /* ───── DM の画面（dm.html） ───── */
 .card{background:transparent!important;border:0!important;border-bottom:1px solid var(--ig-line)!important;border-radius:0!important;box-shadow:none!important;padding:16px 0!important;margin:0!important}
+.card.km-pf-card{background:var(--ig-bg2)!important;border-radius:16px!important;padding:18px!important}
 body>header{background:var(--ig-bg)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border-bottom:1px solid var(--ig-line)!important}
 body>header strong{font-family:'Zen Maru Gothic',sans-serif}
 .person{background:transparent!important;border:0!important;border-radius:10px!important;margin:0!important;padding:10px 4px!important}

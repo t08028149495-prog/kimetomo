@@ -344,7 +344,9 @@ async function timelineReadAuthors(userIds){
   return profiles;
 }
 let kmProfileOverlay=null;
+function kmCloseMemberProfileOnKey(event){if(event.key==='Escape')kmCloseMemberProfile()}
 function kmCloseMemberProfile(){
+  document.removeEventListener('keydown',kmCloseMemberProfileOnKey);
   if(kmProfileOverlay){kmProfileOverlay.remove();kmProfileOverlay=null;}
 }
 async function kmOpenMemberProfile(userId,initialProfile,admin){
@@ -392,8 +394,7 @@ async function kmOpenMemberProfile(userId,initialProfile,admin){
   window.kmAfterReportBlock=async()=>{await kmLoadBlocks();paintBlock()};
   card.append(top,avatarRow,bio,dmButton,...(muteButton?[muteButton]:[]),blockButton,...(reportButton?[reportButton]:[]));overlay.append(card);document.body.append(overlay);kmProfileOverlay=overlay;
   overlay.addEventListener('click',event=>{if(event.target===overlay)kmCloseMemberProfile()});
-  const onKey=event=>{if(event.key==='Escape'){kmCloseMemberProfile();document.removeEventListener('keydown',onKey)}};
-  document.addEventListener('keydown',onKey);
+  document.addEventListener('keydown',kmCloseMemberProfileOnKey);
   close.focus();
   try{
     let {data,error}=await kmWithGender(await client.from('kimetomo_user_profiles')
