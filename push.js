@@ -139,9 +139,9 @@
     const sub = await reg?.pushManager.getSubscription();
     if (!sub) return;
     const sb = getClient();
-    if (sb) await sb.from(TABLE).delete().eq('endpoint', sub.endpoint).then(() => {}, () => {});
-    await sub.unsubscribe().catch(() => {});
     try { localStorage.removeItem('km-push-sync'); } catch {}
+    const revoke = sb?.from(TABLE).delete().eq('endpoint', sub.endpoint).then(() => {}, () => {});
+    await Promise.all([revoke, sub.unsubscribe().catch(() => {})]);
     refresh().catch(() => {}); // 画面の表示も「オフ」にする（待たない）
   };
 

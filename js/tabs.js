@@ -25,6 +25,7 @@
  let profileScroll=0;
  function editingProfile(){const form=document.getElementById('km-profile-edit');return !!form&&!form.classList.contains('hide')}
  function switchTo(next,animated){
+   if(!document.body.classList.contains('km-nav-ready'))return;
    const previous=window.kmActiveTab;
    if(previous==='profile'&&next!=='profile')profileScroll=editingProfile()?window.scrollY:0;
    window.kmActiveTab=next;
