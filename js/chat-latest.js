@@ -26,18 +26,20 @@
 
  // チャット欄の高さを画面に合わせる（入力欄が画面の下にはみ出さないように）
  const chat=document.getElementById('chat'),compose=document.querySelector('#chat .chat-compose'),nav=document.querySelector('.km-bottom-nav');
- let lastH=0;
+ let lastH=0,wasVisible=false;
  function fit(){
-  if(!chat||chat.classList.contains('hide')||!chat.offsetParent)return;
+  if(!chat||chat.classList.contains('hide')||!chat.offsetParent){wasVisible=false;return}
+  const justShown=!wasVisible;wasVisible=true;
   const nr=nav?.getBoundingClientRect();
   const bottomBar=nr&&nr.height>0&&nr.width>innerWidth/2; // スマホは下のメニュー、パソコンは左のメニュー
   const avail=bottomBar?nr.top:innerHeight;
   const top=feed.getBoundingClientRect().top+scrollY;
   const pad=parseFloat(getComputedStyle(chat).paddingBottom)||20;
   const rb=document.getElementById('km-chat-replybar'),rbH=rb&&!rb.classList.contains('hide')?rb.offsetHeight+8:0; // 返信の帯が出ている分も引く
-  const h=Math.max(240,Math.floor(avail-top-(compose?compose.offsetHeight+10:60)-rbH-pad-12));
+  const notice=document.getElementById('km-chat-notice'),noticeH=notice&&!notice.classList.contains('hide')?notice.offsetHeight+8:0;
+  const h=Math.max(240,Math.floor(avail-top-(compose?compose.offsetHeight+10:60)-rbH-noticeH-pad-12));
   // 隠れている間に読み込まれると一番上のままになるので、見えたときに最新へ
-  if(feed.scrollTop===0&&feed.scrollHeight>feed.clientHeight+10){feed.scrollTop=feed.scrollHeight;paint()}
+  if(justShown&&feed.scrollTop===0&&feed.scrollHeight>feed.clientHeight+10){feed.scrollTop=feed.scrollHeight;paint()}
   if(h===lastH)return;
   const stick=atBottom();lastH=h;feed.style.height=h+'px';
   if(stick)feed.scrollTop=feed.scrollHeight;

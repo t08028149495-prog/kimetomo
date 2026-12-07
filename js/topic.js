@@ -134,15 +134,39 @@ function kmAppendChatReactions(bubble,item,map){
  if(!btn)return;
  const badge=document.createElement('span');badge.className='km-nav-badge hide';btn.append(badge);
  function show(n){badge.textContent=n>99?'99+':String(n);badge.classList.toggle('hide',!n)}
- window.kmChatMarkSeen=function(items){
+ const pendingReads=new Map(),sendingReads=new Map(),savedReads=new Map();
+ let readTimer=null;
+ function scheduleChatRead(){
+  if(readTimer!==null||!pendingReads.size)return;
+  readTimer=setTimeout(()=>{
+   readTimer=null;
+   for(const [key,entry] of pendingReads){
+    if(sendingReads.has(key))continue;
+    pendingReads.delete(key);
+    if(current?.id!==entry.uid)continue;
+    sendingReads.set(key,entry.latest);
+    client.from('kimetomo_bell_notifications').update({read_at:new Date().toISOString()})
+     .eq('recipient_id',entry.uid).eq('kind','chat').eq('ref_id',entry.room)
+     .is('read_at',null).lte('created_at',entry.latest).then(
+      result=>{if(!result.error)savedReads.set(key,entry.latest)},()=>{}
+     ).then(()=>{sendingReads.delete(key);scheduleChatRead()});
+   }
+  },1500);
+ }
+ window.kmChatMarkSeen=function(items,room){
   if(!current||window.kmActiveTab!=='chat'||document.hidden)return;
   const prev=getSeen()||'';
   const newest=(items||[]).reduce((m,p)=>p.created_at>m?p.created_at:m,prev)||new Date().toISOString();
   setSeen(newest);show(0);
   // ほかの端末（PC とスマホなど）にも「ここまで見た」を伝える（js/live.js。進んだときだけ）
   if(newest!==prev)window.kmSeenPush?.('chat',newest);
-  // チャットを見たら、チャットの通知を既読にする（次の新着でまた1回だけ通知される）
-  client.from('kimetomo_bell_notifications').update({read_at:new Date().toISOString()}).eq('recipient_id',current.id).eq('kind','chat').is('read_at',null).then(r=>{if(!r.error)window.kmCheckUnread?.()});
+  // 相手から届いたメッセージだけ、開いたルーム単位でまとめて既読にする。
+  if(!room)return;
+  const uid=current.id,key=uid+':'+room;
+  const latest=(items||[]).reduce((at,p)=>p.type==='text'&&p.sender_id!==uid&&p.created_at>at?p.created_at:at,'');
+  const last=pendingReads.get(key)?.latest||sendingReads.get(key)||savedReads.get(key)||'';
+  if(latest<=last)return;
+  pendingReads.set(key,{uid,room,latest});scheduleChatRead();
  };
  // 入っているルームは、端末に10分覚えておく（毎回 Supabase に聞かない）
  let roomCache=null,roomAt=0,roomUid=null,lastAt=0,tick=0;

@@ -1213,7 +1213,7 @@ async function joinChat(room) {
   let kmChatCache={room:null,msgs:[],reacts:new Map(),at:0};
   async function loadChat(opts){
     const room=$('chat-room').value,target=$('chat-feed');if(!room||!current)return;kmPaintChatPhoto();
-    const kmPrevTop=target.scrollTop,kmNearBottom=window.kmChatForceBottom||!target.childElementCount||target.scrollHeight-target.scrollTop-target.clientHeight<80;window.kmChatForceBottom=false;
+    const kmForceBottom=window.kmChatForceBottom;window.kmChatForceBottom=false;
     let kmInc=!!opts?.inc&&kmChatCache.room===room&&kmChatCache.msgs.length>0&&Date.now()-kmChatCache.at<5*60000;
     // 端末に覚えたこのルームのメッセージ（10分以内に全部読んだもの）があれば、それを土台に新しい分だけ読む（パソコンも同じ）
     // スタンプを押したときなどは opts.full で全部読み直す
@@ -1251,8 +1251,15 @@ async function joinChat(room) {
     const kmAll=items.slice(); // 「どこまで見たか」はブロック中の人の分も含めて進める（含めないと赤い数字が消えない）
     for(let i=items.length-1;i>=0;i--)if(kmBlocked.has(items[i].sender_id))items.splice(i,1);
     if(!current)return;
+    const kmSameRoom=target.dataset.kmRoom===room;
+    const kmOpenPickers=kmSameRoom?new Set([...target.querySelectorAll('.km-chat-picker:not(.hide)')]
+      .map(picker=>picker.closest('[data-km-msg]')?.dataset.kmMsg).filter(Boolean)):new Set();
+    const kmPrevTop=target.scrollTop;
+    const kmNearBottom=kmForceBottom||!kmSameRoom||!target.childElementCount||
+      (!kmOpenPickers.size&&target.scrollHeight-kmPrevTop-target.clientHeight<80);
+    target.dataset.kmRoom=room;
     target.replaceChildren();
-    window.kmChatMarkSeen?.(kmAll);
+    window.kmChatMarkSeen?.(kmAll,room);
     if(!items.length){target.textContent='まだメッセージはありません。';return}
     let lastDate='';
     for(const item of items){
@@ -1269,12 +1276,16 @@ async function joinChat(room) {
       if(!mine){const name=document.createElement('div');name.className='chat-sender';name.textContent=profile.name||'メンバー';name.dataset.kmUid=item.sender_id;{const kmB=kimetomoBadge(item.sender_id,kmRoomAdmins);if(kmB)name.append(kmB)}content.append(name);
         // アイコンや名前を押すと、プロフィール（個人チャットへのボタン付き）を開く
         const openProfile=async()=>{const admins=await kimetomoFetchAdmins(client);kmOpenMemberProfile(item.sender_id,profile,admins.has(item.sender_id))};
-        for(const el of [avatar,name]){el.setAttribute('role','button');el.tabIndex=0;el.setAttribute('aria-label',(profile.name||'メンバー')+'のプロフィールを開く');el.classList.add('km-tappable');el.onclick=openProfile}}
+        for(const el of [avatar,name]){
+          el.setAttribute('role','button');el.tabIndex=0;el.setAttribute('aria-label',(profile.name||'メンバー')+'のプロフィールを開く');el.classList.add('km-tappable');el.onclick=openProfile;
+          el.onkeydown=event=>{if(event.key!=='Enter'&&event.key!==' ')return;event.preventDefault();if(!event.repeat)el.click()};
+        }}
       const bubble=document.createElement('div');bubble.className='chat-bubble';
       if(item.type==='text'){
         const kmQ=window.kmChatReplyQuote?.(item,kmParents,profiles,kmBlocked,current.id);if(kmQ)bubble.append(kmQ);
         const body=document.createElement('div');kmLinkify(body,item.body);bubble.append(body);
         kmAppendChatReactions(bubble,item,kmReacts);
+        if(kmOpenPickers.has(String(item.id)))bubble.querySelector('.km-chat-picker')?.classList.remove('hide');
       }else{
         const url=await kmChatMediaUrl(item.object_path);if(!url)continue;
         const el=document.createElement('img');el.src=url;el.alt='送られた写真';el.className='km-chat-photo';el.title='押すと大きく表示';
@@ -1298,6 +1309,7 @@ function kmChatNotice(message,kind=''){
  const status=$('km-chat-notice');
  status.textContent=message;
  status.className=message?'notice '+kind:'hide';
+ window.kmChatFit?.();
 }
 window.kmChatNotice=kmChatNotice;
 async function kmDeleteChatPhoto(item){if(!confirm('この写真を削除しますか？（元に戻せません）'))return;try{const {data,error}=await client.from('circle_media').delete().eq('id',item.id).select('id');if(error)throw error;if(!data?.length)throw Error('削除できる権限がありません');await client.storage.from('circle-private-media').remove([item.object_path]);kmChatMediaUrls.delete(item.object_path);await loadChat()}catch(e){note('写真を削除できませんでした: '+safeError(e),'error')}}
