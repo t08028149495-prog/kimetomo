@@ -18,11 +18,13 @@
  window.kmReportReasons=REASONS;
  const WHAT={post:'この投稿',comment:'このコメント',dm:'このメッセージ',chat:'このメッセージ',user:'このメンバー'};
 
+ let closeReport=null;
  // 通報の画面を開く。opt = {kind, id, userId, who}
  window.kmReport=opt=>{
   // 自分の id：index.html は current、dm.html は opt.selfId
   const selfId=opt.selfId||(typeof current!=='undefined'&&current?current.id:null);
-  document.querySelector('.km-report-overlay')?.remove();
+  closeReport?.();
+  const origin=document.activeElement?.closest('.km-more-menu')?.previousElementSibling||document.activeElement;
   const ov=mk('div','km-report-overlay');ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','通報する');
   const card=mk('div','km-report-card');
   card.append(mk('h3',null,'🚩 '+(WHAT[opt.kind]||'これ')+'を通報'));
@@ -36,8 +38,11 @@
   const send=mk('button','danger','運営に送る');send.type='button';
   row.append(cancel,send);
   card.append(list,note,msg,row);ov.append(card);document.body.append(ov);
-  const close=()=>{ov.remove();document.removeEventListener('keydown',onKey)};
-  const onKey=e=>{if(e.key==='Escape')close()};document.addEventListener('keydown',onKey);
+  const close=closeReport=window.kmCloseControl(()=>{
+   ov.remove();closeReport=null;
+   origin?.focus?.({preventScroll:true});
+  });
+  cancel.focus({preventScroll:true});
   ov.addEventListener('click',e=>{if(e.target===ov)close()});
   cancel.onclick=close;
   send.onclick=async()=>{

@@ -3,18 +3,18 @@
 // もう一度タップ・「×」・Esc キーで閉じる。見た目は css/tweaks.css の最後（.km-avatar-zoom）。
 (()=>{
   const SEL='#my-avatar-preview,img.km-profile-large-avatar';
-  let box=null;
-  const close=()=>{if(!box)return;box.remove();box=null;window.removeEventListener('keydown',onKey,true)};
-  const onKey=e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();close()}};
+  let closeZoom=null;
   const open=img=>{
     if(!img.src||img.naturalWidth===0)return;
-    close();
-    box=document.createElement('div');box.className='km-avatar-zoom';
+    closeZoom?.();
+    const box=document.createElement('div');box.className='km-avatar-zoom';
     box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-label',img.alt||'プロフィール写真');
     const big=document.createElement('img');big.src=img.src;big.alt=img.alt||'プロフィール写真';
     const x=document.createElement('button');x.type='button';x.className='km-avatar-zoom-close';x.setAttribute('aria-label','閉じる');x.textContent='×';
-    box.append(big,x);box.addEventListener('click',e=>{e.stopPropagation();close()});
-    document.body.append(box);window.addEventListener('keydown',onKey,true);x.focus({preventScroll:true});
+    box.append(big,x);
+    const close=closeZoom=window.kmCloseControl(()=>{box.remove();closeZoom=null;img.focus({preventScroll:true})});
+    box.addEventListener('click',e=>{e.stopPropagation();close()});
+    document.body.append(box);x.focus({preventScroll:true});
   };
   // あとから作られる写真にも効くよう、画面全体で見張る
   document.addEventListener('click',e=>{

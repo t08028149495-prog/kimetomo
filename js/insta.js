@@ -31,11 +31,7 @@
  // ── 2. 投稿の「⋯」メニュー ──
  const feed=document.getElementById('timeline-feed');
  if(!feed)return;
- function closeAll(except){
-  document.querySelectorAll('.km-more-menu:not([hidden])').forEach(m=>{
-   if(m===except)return;m.hidden=true;m.previousElementSibling?.setAttribute('aria-expanded','false');
-  });
- }
+ let activeMenu=null,closeMenu=null;
  function wrap(meta){
   meta.dataset.kmMore='1';
   const btns=[...meta.querySelectorAll(':scope > button')];
@@ -45,15 +41,26 @@
   t.setAttribute('aria-label','その他の操作（編集・削除・通報など）');t.setAttribute('aria-expanded','false');
   const menu=document.createElement('div');menu.className='km-more-menu';menu.hidden=true;menu.setAttribute('role','menu');
   menu.append(...btns);
-  t.addEventListener('click',e=>{e.stopPropagation();const open=menu.hidden;closeAll(menu);menu.hidden=!open;t.setAttribute('aria-expanded',String(open))});
+  t.addEventListener('click',e=>{
+   e.stopPropagation();
+   const open=menu.hidden;
+   closeMenu?.();
+   if(!open)return;
+   activeMenu=menu;menu.hidden=false;t.setAttribute('aria-expanded','true');
+   closeMenu=window.kmCloseControl(()=>{
+    menu.hidden=true;t.setAttribute('aria-expanded','false');activeMenu=null;closeMenu=null;
+   });
+  });
   // 中のボタンを押したら（それぞれの動きのあとで）メニューを閉じる
-  menu.addEventListener('click',()=>setTimeout(()=>{menu.hidden=true;t.setAttribute('aria-expanded','false')},0));
+  menu.addEventListener('click',()=>{const close=closeMenu;setTimeout(()=>close?.(),0)},true);
   box.append(t,menu);meta.append(box);
  }
- function scan(){feed.querySelectorAll('.km-post-meta:not([data-km-more])').forEach(wrap)}
+ function scan(){
+  if(activeMenu&&!activeMenu.isConnected)closeMenu?.();
+  feed.querySelectorAll('.km-post-meta:not([data-km-more])').forEach(wrap);
+ }
  new MutationObserver(scan).observe(feed,{childList:true,subtree:true});
  scan();
  // メニューの外（スマホでは、うしろの暗いところ＝.km-more の ::before。css/tap.css）を押したら閉じる
- document.addEventListener('click',e=>{if(!e.target.closest?.('.km-more-btn,.km-more-menu'))closeAll()});
- document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAll()});
+ document.addEventListener('click',e=>{if(!e.target.closest?.('.km-more-btn,.km-more-menu'))closeMenu?.()});
 })();

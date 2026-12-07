@@ -423,12 +423,8 @@ async function timelineReadAuthors(userIds){
   for(const p of profiles.values())if(p.path&&urls.get(p.path))p.url=urls.get(p.path);
   return profiles;
 }
-let kmProfileOverlay=null;
-function kmCloseMemberProfileOnKey(event){if(event.key==='Escape')kmCloseMemberProfile()}
-function kmCloseMemberProfile(){
-  document.removeEventListener('keydown',kmCloseMemberProfileOnKey);
-  if(kmProfileOverlay){kmProfileOverlay.remove();kmProfileOverlay=null;}
-}
+let kmCloseProfile=null;
+function kmCloseMemberProfile(){kmCloseProfile?.()}
 async function kmOpenMemberProfile(userId,initialProfile,admin){
   if(!current||!userId)return;
   if(userId===current.id){
@@ -472,9 +468,13 @@ async function kmOpenMemberProfile(userId,initialProfile,admin){
   const muteButton=window.kmMuteButton?.(userId,()=>name.textContent.replace(/管理者$/,''));if(muteButton)muteButton.style.cssText='width:100%;margin:8px 0 0;min-height:44px';
   const reportButton=userId!==current?.id&&!window.kmIsAdmin&&window.kmReportButton?window.kmReportButton(()=>({kind:'user',id:userId,userId,who:name.textContent.replace(/管理者$/,'')})):null;if(reportButton){reportButton.textContent='🚩 このメンバーを通報する';reportButton.style.cssText='width:100%;margin:10px 0 0;min-height:40px'}
   window.kmAfterReportBlock=async()=>{await kmLoadBlocks();paintBlock()};
-  card.append(top,avatarRow,bio,dmButton,...(muteButton?[muteButton]:[]),blockButton,...(reportButton?[reportButton]:[]));overlay.append(card);document.body.append(overlay);kmProfileOverlay=overlay;
+  card.append(top,avatarRow,bio,dmButton,...(muteButton?[muteButton]:[]),blockButton,...(reportButton?[reportButton]:[]));overlay.append(card);document.body.append(overlay);
+  const origin=document.activeElement;
+  kmCloseProfile=window.kmCloseControl(()=>{
+    overlay.remove();kmCloseProfile=null;
+    origin?.focus?.({preventScroll:true});
+  });
   overlay.addEventListener('click',event=>{if(event.target===overlay)kmCloseMemberProfile()});
-  document.addEventListener('keydown',kmCloseMemberProfileOnKey);
   close.focus();
   try{
     let {data,error}=await kmWithGender(await client.from('kimetomo_user_profiles')
@@ -482,7 +482,7 @@ async function kmOpenMemberProfile(userId,initialProfile,admin){
     if(error&&/gender_hidden|prefecture/.test(error.message||''))({data,error}=await client.from('kimetomo_user_profiles').select('display_name,bio,avatar_path,gender,age_range').eq('user_id',userId).maybeSingle());
     if(error&&/gender|age_range/.test(error.message||''))({data,error}=await client.from('kimetomo_user_profiles').select('display_name,bio,avatar_path').eq('user_id',userId).maybeSingle());
     if(error)throw error;
-    if(kmProfileOverlay!==overlay)return;
+    if(!overlay.isConnected)return;
     if(data?.display_name)window.kmDC?.authors.write([[userId,{n:data.display_name,p:data.avatar_path||null}]]);
     const shownName=data?.display_name||initialProfile?.name||'メンバー';
     name.textContent=shownName;bio.textContent=data?.bio?.trim()||'自己紹介はまだ設定されていません。';
@@ -490,10 +490,10 @@ async function kmOpenMemberProfile(userId,initialProfile,admin){
     const tags=window.kmProfileTags?.(data)||[];if(tags.length){const t=document.createElement('p');t.className='km-tags';t.append(...tags);bio.before(t)}
     if(data?.avatar_path){
       try{const url=await getAvatarUrl(data.avatar_path);
-        if(url&&kmProfileOverlay===overlay){const img=document.createElement('img');img.className='km-profile-large-avatar';img.alt=shownName+'のプロフィール写真';img.src=url;img.onerror=()=>{img.replaceWith(avatar)};avatar.replaceWith(img)}
+        if(url&&overlay.isConnected){const img=document.createElement('img');img.className='km-profile-large-avatar';img.alt=shownName+'のプロフィール写真';img.src=url;img.onerror=()=>{img.replaceWith(avatar)};avatar.replaceWith(img)}
       }catch(err){console.warn('プロフィール画像の取得失敗',err)}
     }
-  }catch(err){if(kmProfileOverlay===overlay)bio.textContent='プロフィールを読み込めません: '+safeError(err)}
+  }catch(err){if(overlay.isConnected)bio.textContent='プロフィールを読み込めません: '+safeError(err)}
 }
 function timelineMakeAvatar(profile){
   const name=profile?.name||'メンバー';
