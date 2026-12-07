@@ -7,20 +7,9 @@ body.km-nav-ready .km-bottom-nav{display:flex}
 .km-bottom-nav .km-icon{font-size:22px;line-height:1.1}
 .km-bottom-nav .km-current{color:#ffdce9;background:#512b3d;font-weight:700}
 body.km-nav-ready #approved{display:none!important}
-#km-ai-faq{display:none}
-body.km-nav-ready[data-km-tab="ai"] #km-ai-faq{display:block}
+#km-ai-faq-home{display:none}
+body.km-nav-ready[data-km-tab="ai"] #km-ai-faq-home{display:block}
 body.km-nav-ready[data-km-tab="ai"] :is(#timeline,#chat,#my-profile,#admin){display:none!important}
-.km-ai-faq-actions,.km-ai-faq-suggestions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.km-ai-faq-actions{justify-content:space-between}
-.km-ai-faq-suggestions button{margin:0;width:auto;min-height:44px}
-#km-ai-faq [hidden]{display:none}
-#km-ai-faq-log{max-height:50vh;overflow-y:auto;overflow-wrap:anywhere;margin:12px 0}
-#km-ai-faq-log p{margin:0}
-#km-ai-faq-log p+p{margin-top:8px}
-.km-ai-faq-message{padding:10px 14px;margin:8px 0;border-radius:12px;background:#33202a}
-.km-ai-faq-message[data-self]{margin-left:12%;background:#512b3d}
-.km-ai-faq-message .km-ai-faq-suggestions{margin:8px 0}
-.km-ai-faq-action{display:inline-flex;align-items:center;min-height:44px;margin:4px 0 8px;padding:5px 12px;border:1px solid #a26382;border-radius:8px;color:#ffdce9;text-decoration:none}
 body.km-nav-ready[data-km-tab="timeline"] #chat,body.km-nav-ready[data-km-tab="timeline"] #my-profile,body.km-nav-ready[data-km-tab="timeline"] #admin{display:none!important}
 body.km-nav-ready[data-km-tab="chat"] #timeline,body.km-nav-ready[data-km-tab="chat"] #my-profile,body.km-nav-ready[data-km-tab="chat"] #admin{display:none!important}
 body.km-nav-ready[data-km-tab="profile"] #timeline,body.km-nav-ready[data-km-tab="profile"] #chat{display:none!important}

@@ -1,12 +1,57 @@
 (function () {
+  const home = document.getElementById('km-ai-faq-home');
+  const dialog = document.createElement('dialog');
+  dialog.className = 'km-ai-faq-dialog';
+  dialog.setAttribute('aria-labelledby', 'km-ai-faq-title');
+  const template = document.createElement('template');
+  template.innerHTML = `
+<section id="km-ai-faq" class="panel km-ai-faq-panel" aria-labelledby="km-ai-faq-title">
+  <div class="km-ai-faq-actions">
+    <h2 id="km-ai-faq-title">キメ友AI</h2>
+    <div class="km-ai-faq-controls"><button id="km-ai-faq-reset" type="button" class="ghost" hidden>会話をリセット</button><button id="km-ai-faq-close" type="button" class="ghost" autofocus hidden>閉じる</button></div>
+  </div>
+  <div id="km-ai-faq-suggestions" class="km-ai-faq-suggestions" role="group" aria-label="よくある質問">
+    <button class="ghost" type="button">通知をオンにするには？</button>
+    <button class="ghost" type="button">通知が届かない</button>
+    <button class="ghost" type="button">画像付きで投稿するには？</button>
+    <button class="ghost" type="button">友だちを招待するには？</button>
+    <button class="ghost" type="button">知らない人からのDMを止めるには？</button>
+  </div>
+  <div id="km-ai-faq-log" role="log" aria-label="AIとのやりとり"></div>
+  <form id="km-ai-faq-form">
+    <label for="km-ai-faq-question">キメ友の使い方について質問する</label>
+    <input id="km-ai-faq-question" type="text" maxlength="300" required autocomplete="off" placeholder="例：通知をオンにするには？">
+    <button id="km-ai-faq-send" class="full" type="submit">質問する</button>
+  </form>
+  <p id="km-ai-faq-status" class="small" role="status"></p>
+  <p class="small">質問はAIサービスに送られます。パスワードや個人情報は入力しないでください。</p>
+  <p class="small"><a href="./guide.html">使い方ガイド</a> · <a href="./terms.html#contact">運営に問い合わせる</a></p>
+</section>
+  `;
+  const panel = template.content.firstElementChild;
+  (home || dialog).append(panel);
+  document.body.append(dialog);
+  const launcher = document.createElement('button');
+  launcher.type = 'button';
+  launcher.className = 'km-ai-faq-launch';
+  launcher.textContent = '🤖 AIに聞く';
+  launcher.setAttribute('aria-haspopup', 'dialog');
+  launcher.hidden = true;
+  document.body.append(launcher);
   const form = document.getElementById('km-ai-faq-form');
-  if (!form) return;
   const input = document.getElementById('km-ai-faq-question');
   const send = document.getElementById('km-ai-faq-send');
   const log = document.getElementById('km-ai-faq-log');
   const status = document.getElementById('km-ai-faq-status');
   const reset = document.getElementById('km-ai-faq-reset');
   const suggestions = document.getElementById('km-ai-faq-suggestions');
+  const close = document.getElementById('km-ai-faq-close');
+  const session = () => window.kmFaqSession?.() ?? {
+    client: window.client ?? window.kmDb,
+    user: window.current ?? window.kmMe,
+  };
+  const available = () => document.body.matches('.km-nav-ready, .km-faq-auth-ready') && !!session().user;
+  let sessionUser = null;
   const guideSections = new Set(['install', 'timeline', 'group', 'dm', 'safety', 'profile', 'invite', 'start', 'help']);
   const actions = {
     notifications: { label: '通知の設定を開く', href: './?tab=profile#push-settings', tab: 'profile', target: 'push-settings' },
@@ -29,6 +74,42 @@
   let previousTopics = [];
   let previousDevice = null;
 
+  function syncLauncher() {
+    const enabled = available();
+    const nextUser = enabled ? session().user.id : null;
+    if (sessionUser !== nextUser) {
+      clearConversation();
+      sessionUser = nextUser;
+      if (dialog.open) dialog.close();
+    }
+    launcher.hidden = !enabled || document.body.dataset.kmTab === 'ai';
+  }
+  new MutationObserver(syncLauncher).observe(document.body, {
+    attributes: true, attributeFilter: ['class', 'data-km-tab'],
+  });
+  window.addEventListener('km-nav-ready', syncLauncher);
+  syncLauncher();
+
+  launcher.addEventListener('click', () => {
+    if (!available() || dialog.open) return;
+    close.hidden = false;
+    dialog.append(panel);
+    dialog.showModal();
+    log.scrollTop = log.scrollHeight;
+  });
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    close.hidden = true;
+    if (home) home.append(panel);
+    if (!launcher.hidden && (document.activeElement === document.body || dialog.contains(document.activeElement))) {
+      launcher.focus({ preventScroll: true });
+    }
+  });
+
   function addLine(entry, message, link, actionId, options) {
     const line = document.createElement('p');
     line.textContent = message;
@@ -50,6 +131,7 @@
         const tab = document.querySelector('.km-bottom-nav [data-km-go="' + action.tab + '"]');
         if (!tab || !document.body.classList.contains('km-nav-ready')) return;
         event.preventDefault();
+        if (dialog.open) dialog.close();
         tab.click();
         if (!action.target) return;
         const target = document.getElementById(action.target);
@@ -73,7 +155,7 @@
       button.className = 'ghost';
       button.textContent = option.label;
       button.addEventListener('click', () => {
-        if (send.disabled || !window.current?.id || entry !== log.lastElementChild) return;
+        if (send.disabled || !available() || entry !== log.lastElementChild) return;
         addQuestion(option.label);
         if (typeof option.topic === 'string') previousTopics = [option.topic];
         if (typeof option.device === 'string') previousDevice = option.device;
@@ -128,7 +210,6 @@
     reset.hidden = true;
     suggestions.hidden = false;
   }
-  window.addEventListener('km-nav-ready', clearConversation);
   reset.addEventListener('click', () => {
     clearConversation();
     input.focus();
@@ -143,23 +224,24 @@
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const userId = window.current?.id;
+    const { client, user } = session();
+    const userId = user?.id;
     const question = input.value.trim();
-    if (!userId || !window.client || send.disabled) return;
+    if (!available() || !userId || !client || send.disabled) return;
     if (!question) {
       status.textContent = '質問を入力してください。';
       input.focus();
       return;
     }
     const turn = ++request;
-    const isCurrent = () => turn === request && window.current?.id === userId;
+    const isCurrent = () => turn === request && available() && session().user?.id === userId;
     addQuestion(question);
     input.value = '';
     send.disabled = true;
     status.textContent = '回答を探しています…';
 
     try {
-      const { data, error } = await window.client.functions.invoke('kimetomo-typesafe', {
+      const { data, error } = await client.functions.invoke('kimetomo-typesafe', {
         body: {
           mode: 'faq', message: question, previous_topic: previousTopics.at(-1),
           previous_topics: previousTopics, previous_device: previousDevice,
