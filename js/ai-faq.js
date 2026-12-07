@@ -7,7 +7,7 @@
   template.innerHTML = `
 <section id="km-ai-faq" class="panel km-ai-faq-panel" aria-labelledby="km-ai-faq-title">
   <div class="km-ai-faq-actions">
-    <h2 id="km-ai-faq-title">キメ友AI</h2>
+    <h2 id="km-ai-faq-title" class="km-ai-faq-identity"><img class="km-ai-avatar" src="./kimetomo-ai-avatar.png" width="36" height="36" alt="">キメ友AI</h2>
     <div class="km-ai-faq-controls"><button id="km-ai-faq-reset" type="button" class="ghost" hidden>会話をリセット</button><button id="km-ai-faq-close" type="button" class="ghost" autofocus hidden>閉じる</button></div>
   </div>
   <details id="km-ai-faq-prompt-list" open>
@@ -31,7 +31,7 @@
   const launcher = document.createElement('button');
   launcher.type = 'button';
   launcher.className = 'km-ai-faq-launch';
-  launcher.textContent = '🤖 AIに聞く';
+  launcher.append(aiAvatar(26), 'AIに聞く');
   launcher.setAttribute('aria-haspopup', 'dialog');
   launcher.hidden = true;
   document.body.append(launcher);
@@ -116,6 +116,16 @@
   let request = 0;
   let previousTopics = [];
   let previousDevice = null;
+
+  function aiAvatar(size) {
+    const avatar = document.createElement('img');
+    avatar.className = 'km-ai-avatar';
+    avatar.src = './kimetomo-ai-avatar.png';
+    avatar.alt = '';
+    avatar.width = size;
+    avatar.height = size;
+    return avatar;
+  }
 
   function currentScreen() {
     if (location.pathname.endsWith('/dm.html')) return 'dm';
@@ -291,7 +301,11 @@
     entry.className = 'km-ai-faq-message';
     entry.toggleAttribute('data-self', speaker === 'あなた');
     const label = document.createElement('strong');
-    label.textContent = speaker;
+    if (speaker === 'キメ友AI') {
+      label.className = 'km-ai-faq-identity';
+      label.append(aiAvatar(22));
+    }
+    label.append(speaker);
     entry.append(label);
     addLine(entry, message, link, action, options);
     if (extra) addLine(entry, extra.answer, guideLink(extra.guide), extra.action, extra.options);
