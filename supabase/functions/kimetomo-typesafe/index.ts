@@ -6,6 +6,8 @@
 //     ③ 不具合の報告 → 種類と急ぎを付ける
 //   mode "dm"（受け取った人の画面から呼ばれる。ログインが必要）
 //     ② 個人チャット → 注意を出すかどうかを返すだけ。記録しない・管理者に知らせない
+//   mode "faq"（プロフィールのAIチャットから呼ばれる。ログインが必要）
+//     ④ 使い方の質問 → ガイドに沿った定型回答を選ぶ
 //   名前は送らない。ログにも中身は出さない。
 // Supabase の Secrets に TYPESAFE_API_KEY を登録しておくこと。鍵がないあいだは何もしない。
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -173,6 +175,75 @@ const BUG_Q: Record<string, Q> = {
   },
 };
 
+// ④ AIチャット。回答は guide.html の案内に合わせる。
+const FAQ = {
+  install: {
+    topic: "ホーム画面への追加やアプリとしてのインストールの手順",
+    answer: "iPhoneはSafariの共有メニューから「ホーム画面に追加」を選びます。AndroidはChromeの︙メニューから「アプリをインストール」か「ホーム画面に追加」を選びます。",
+    guide: "install",
+  },
+  notifications: {
+    topic: "スマホの通知をオン・オフにする方法や、通知の許可を確認する方法",
+    answer: "「プロフィール」で「通知をオンにする」を押し、端末の確認画面で「許可」を選びます。通知の種類は「通知する内容を選ぶ」で変更できます。iPhoneでは、ホーム画面に追加したキメ友のアイコンから開いてください。",
+    guide: "install",
+  },
+  email_notifications: {
+    topic: "メール通知の登録や確認メールで登録を完了する手順",
+    answer: "「プロフィール」の「メール通知」でアドレスを登録し、届いたメールの「登録を完了する」を押してください。コメント・返信やDMをメールでも受け取れます。",
+    guide: "install",
+  },
+  timeline: {
+    topic: "タイムラインで投稿する方法や、画像・アンケートを付ける方法",
+    answer: "「タイムライン」の「いま何してる？」に書き、「投稿」を押します。書き始めると「画像」や「アンケート」も選べます。",
+    guide: "timeline",
+  },
+  group_chat: {
+    topic: "グループチャットのルームの選び方と、メッセージの送り方",
+    answer: "「グループ」タブでルームを選び、下の欄にメッセージを書いて「送信」を押します。",
+    guide: "group",
+  },
+  direct_message: {
+    topic: "DM（個人チャット）を始める方法や、送る相手の探し方",
+    answer: "「DM」タブで相手の名前を探し、選んでください。相手のアイコンを押して開くプロフィールからもDMを始められます。",
+    guide: "dm",
+  },
+  dm_settings: {
+    topic: "知らない人からのDMを受け取らないための設定手順",
+    answer: "「プロフィール」→「安心の設定」で、DMを「自分から送った相手からだけ受け取る」に変更できます。",
+    guide: "safety",
+  },
+  profile: {
+    topic: "プロフィールの表示名・アイコン・自己紹介を編集する手順",
+    answer: "「プロフィール」タブで「編集」を押し、表示名やアイコン、自己紹介を変更してから「プロフィールを保存」を押してください。",
+    guide: "profile",
+  },
+  invite: {
+    topic: "友達に渡す招待リンクを作る方法",
+    answer: "「プロフィール」→「友達を招待する」→「新しい招待リンクを作る」を押します。「送る」か「コピー」で友達にリンクを渡してください。",
+    guide: "invite",
+  },
+};
+const FAQ_MATCH_MIN = 0.8;
+const FAQ_TOPIC_MIN = 0.75;
+const FAQ_Q: Record<string, Q> = {
+  covered: {
+    type: "noul",
+    instructions: "`質問` に書かれた依頼は、`案内` の中の一つの回答だけで全体に答えられる、キメ友の一般的な使い方の質問ですか？",
+    criteria: {
+      true: "一つの案内に手順が書かれていて、その手順を説明すれば質問の全体に答えられる",
+      false: "案内にないことを聞いている、複数の手順を聞いている、不具合や被害を報告している、個別のアカウントやメッセージの確認、通報、利用停止への異議、削除依頼、金銭に関する対応を求めている、または何の手順を聞いているか分からない",
+    },
+  },
+  topic: {
+    type: "choice",
+    instructions: "`質問` に書かれた内容の全体に答えられる案内は、`案内` の中のどれですか？",
+    criteria: {
+      ...Object.fromEntries(Object.entries(FAQ).map(([id, item]) => [id, item.topic])),
+      none: "当てはまる案内がない、または質問の一部にしか答えられない",
+    },
+  },
+};
+
 // ===================== TypeSafe を呼ぶ =====================
 type Answer = { type: string; noul?: number; choice?: string; probabilities?: Record<string, number> };
 
@@ -303,18 +374,55 @@ async function checkDm(req: Request, convId: string) {
   return json({ warn: dmWarn(a, myReplies), last: last.id });
 }
 
+async function answerFaq(req: Request, message: unknown) {
+  if (typeof message !== "string" || !message.trim() || message.length > 300) {
+    return json({ error: "質問は300文字以内で入力してください" }, 400);
+  }
+  const jwt = req.headers.get("Authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (!jwt) return json({ error: "ログインしてください" }, 401);
+  const { data: who, error: authError } = await db.auth.getUser(jwt);
+  if (authError || !who?.user || who.user.is_anonymous) {
+    return json({ error: "ログインしてください" }, 401);
+  }
+  const { data: profile, error: profileError } = await db.from("circle_profiles")
+    .select("status").eq("user_id", who.user.id).maybeSingle();
+  if (profileError) throw new Error("faq profile " + profileError.code);
+  if (profile?.status !== "approved") return json({ error: "承認されたメンバーだけが使えます" }, 403);
+  if (!KEY) return json({ status: "unavailable" });
+
+  const { data: admitted, error: limitError } = await db.rpc("kimetomo_ai_faq_claim", {
+    p_user: who.user.id,
+  });
+  if (limitError) throw new Error("faq claim " + limitError.code);
+  if (admitted !== true) return json({ status: "rate_limited" });
+
+  const answers = await ask({
+    質問: message.trim(),
+    案内: Object.fromEntries(Object.entries(FAQ).map(([id, item]) => [id, item.answer])),
+  }, FAQ_Q);
+  const topic = answers.topic?.choice;
+  if (topic && Object.hasOwn(FAQ, topic) && p(answers, "covered") >= FAQ_MATCH_MIN &&
+    (answers.topic?.probabilities?.[topic] ?? 0) >= FAQ_TOPIC_MIN) {
+    const { answer, guide } = FAQ[topic as keyof typeof FAQ];
+    return json({ status: "answered", answer, guide });
+  }
+  return json({ status: "unmatched" });
+}
+
 // ===================== 入口 =====================
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST だけ使えます" }, 405);
-  let body: { mode?: string; table?: string; id?: string; conversation_id?: string };
+  let body: { mode?: string; table?: string; id?: string; conversation_id?: string; message?: unknown };
   try {
     body = await req.json();
   } catch {
     return json({ error: "形がちがいます" }, 400);
   }
-  if (!KEY) return json({ skipped: "no key", warn: null });
+  if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "形がちがいます" }, 400);
   try {
+    if (body.mode === "faq") return await answerFaq(req, body.message);
+    if (!KEY) return json({ skipped: "no key", warn: null });
     if (body.mode === "dm" && body.conversation_id) return await checkDm(req, String(body.conversation_id));
     if (body.mode === "post" && body.id) {
       const id = String(body.id);
