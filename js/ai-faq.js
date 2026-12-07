@@ -45,12 +45,14 @@
   const promptTitle = document.getElementById('km-ai-faq-prompt-title');
   const suggestions = document.getElementById('km-ai-faq-suggestions');
   const close = document.getElementById('km-ai-faq-close');
+  const intro = document.getElementById('km-ai-faq-intro');
   const session = () => window.kmFaqSession?.() ?? {
     client: window.client ?? window.kmDb,
     user: window.current ?? window.kmMe,
   };
   const available = () => document.body.matches('.km-nav-ready, .km-faq-auth-ready') && !!session().user;
   let sessionUser = null;
+  let seenIntroFor = null;
   const guideSections = new Set(['install', 'timeline', 'group', 'dm', 'safety', 'profile', 'invite', 'start', 'help']);
   const actions = {
     notifications: { label: '通知の設定を開く', href: './?tab=profile#push-settings', tab: 'profile', target: 'push-settings' },
@@ -158,7 +160,22 @@
       if (dialog.open) dialog.close();
     }
     launcher.hidden = !enabled || document.body.dataset.kmTab === 'ai';
+    if (intro) intro.hidden = !enabled || hasSeenIntro(nextUser);
     refreshPrompts();
+  }
+
+  function hasSeenIntro(userId) {
+    if (seenIntroFor === userId) return true;
+    try { return localStorage.getItem('km-ai-faq-intro:' + userId) === '1'; }
+    catch { return false; }
+  }
+
+  function finishIntro() {
+    if (!sessionUser || seenIntroFor === sessionUser) return;
+    seenIntroFor = sessionUser;
+    try { localStorage.setItem('km-ai-faq-intro:' + sessionUser, '1'); }
+    catch { /* 保存できない場合も、このページでは閉じたままにする。 */ }
+    if (intro) intro.hidden = true;
   }
   new MutationObserver(syncLauncher).observe(document.body, {
     attributes: true, attributeFilter: ['class', 'data-km-tab'],
@@ -166,13 +183,28 @@
   window.addEventListener('km-nav-ready', syncLauncher);
   syncLauncher();
 
-  launcher.addEventListener('click', () => {
-    if (!available() || dialog.open) return;
+  function openChat() {
+    if (!available() || dialog.open) return false;
     close.hidden = false;
     refreshPrompts();
     dialog.append(panel);
     dialog.showModal();
     log.scrollTop = log.scrollHeight;
+    return true;
+  }
+  launcher.addEventListener('click', openChat);
+  intro?.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button || !available()) return;
+    if (button.hasAttribute('data-km-faq-dismiss')) {
+      finishIntro();
+      launcher.focus({ preventScroll: true });
+      return;
+    }
+    const topic = button.dataset.kmFaqQuestion;
+    if (topic && !send.disabled && openChat()) {
+      sendQuestion(button.textContent.trim(), 'timeline', topic);
+    }
   });
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (event) => {
@@ -202,9 +234,15 @@
       const route = document.createElement('a');
       route.className = 'km-ai-faq-action';
       route.href = action.href;
-      route.textContent = action.label;
+      route.textContent = actionId === 'dm' && currentScreen() === 'dm' ? 'DM画面に戻る' : action.label;
       route.addEventListener('click', (event) => {
-        if (!action.tab || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (dialog.open && !action.target && (action.tab ?? actionId) === currentScreen()) {
+          event.preventDefault();
+          dialog.close();
+          return;
+        }
+        if (!action.tab) return;
         const tab = document.querySelector('.km-bottom-nav [data-km-go="' + action.tab + '"]');
         if (!tab || !document.body.classList.contains('km-nav-ready')) return;
         event.preventDefault();
@@ -324,6 +362,7 @@
       if (!isCurrent()) return;
       if (error) throw error;
       if (data?.status === 'answered' && isGuideAnswer(data)) {
+        finishIntro();
         const extra = isGuideAnswer(data.extra) ? data.extra : null;
         previousTopics = Array.isArray(data.topics) ? data.topics.filter(topic => typeof topic === 'string').slice(0, 2)
           : typeof data.topic === 'string' ? [data.topic] : [];
