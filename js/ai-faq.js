@@ -26,7 +26,8 @@
     unrelated: 'このチャットでは、キメ友の使い方をご案内しています。投稿やDM、通知などについて質問できます。',
   };
   let request = 0;
-  let previousTopic = null;
+  let previousTopics = [];
+  let previousDevice = null;
 
   function addLine(entry, message, link, actionId, options) {
     const line = document.createElement('p');
@@ -57,14 +58,14 @@
       });
       entry.append(route);
     }
-    if (Array.isArray(options)) addDeviceOptions(entry, options);
+    if (Array.isArray(options)) addReplyOptions(entry, options);
   }
 
-  function addDeviceOptions(entry, options) {
+  function addReplyOptions(entry, options) {
     const group = document.createElement('div');
     group.className = 'km-ai-faq-suggestions';
     group.setAttribute('role', 'group');
-    group.setAttribute('aria-label', 'お使いの端末');
+    group.setAttribute('aria-label', '次の確認');
     for (const option of options) {
       if (!isGuideAnswer(option) || typeof option.label !== 'string') continue;
       const button = document.createElement('button');
@@ -74,8 +75,9 @@
       button.addEventListener('click', () => {
         if (send.disabled || !window.current?.id || entry !== log.lastElementChild) return;
         addQuestion(option.label);
-        previousTopic = 'notification_problem';
-        addMessage('キメ友AI', option.answer, guideLink(option.guide), option.action);
+        if (typeof option.topic === 'string') previousTopics = [option.topic];
+        if (typeof option.device === 'string') previousDevice = option.device;
+        addMessage('キメ友AI', option.answer, guideLink(option.guide), option.action, option.options);
         input.focus({ preventScroll: true });
       });
       group.append(button);
@@ -117,7 +119,8 @@
 
   function clearConversation() {
     request++;
-    previousTopic = null;
+    previousTopics = [];
+    previousDevice = null;
     input.value = '';
     send.disabled = false;
     status.textContent = '';
@@ -157,19 +160,28 @@
 
     try {
       const { data, error } = await window.client.functions.invoke('kimetomo-typesafe', {
-        body: { mode: 'faq', message: question, previous_topic: previousTopic },
+        body: {
+          mode: 'faq', message: question, previous_topic: previousTopics.at(-1),
+          previous_topics: previousTopics, previous_device: previousDevice,
+        },
       });
       if (!isCurrent()) return;
       if (error) throw error;
       if (data?.status === 'answered' && isGuideAnswer(data)) {
-        previousTopic = typeof data.topic === 'string' ? data.topic : null;
         const extra = isGuideAnswer(data.extra) ? data.extra : null;
+        previousTopics = Array.isArray(data.topics) ? data.topics.filter(topic => typeof topic === 'string').slice(0, 2)
+          : typeof data.topic === 'string' ? [data.topic] : [];
+        previousDevice = typeof (extra?.device ?? data.device) === 'string' ? extra?.device ?? data.device : null;
         addMessage('キメ友AI', data.answer, guideLink(data.guide), data.action, data.options, extra);
       } else if (Object.hasOwn(followUp, data?.status)) {
-        if (data.status === 'unrelated') previousTopic = null;
+        if (data.status === 'unrelated') {
+          previousTopics = [];
+          previousDevice = null;
+        }
         addMessage('キメ友AI', followUp[data.status]);
       } else if (data?.status === 'unmatched') {
-        previousTopic = null;
+        previousTopics = [];
+        previousDevice = null;
         addMessage('キメ友AI', 'この質問に合う案内が見つかりませんでした。個別の相談は運営にお問い合わせください。', {
           href: './terms.html#contact', label: '運営に問い合わせる',
         });
