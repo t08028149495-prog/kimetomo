@@ -72,7 +72,7 @@
   }
   q.append(who,text);
   q.setAttribute('aria-label','元のメッセージへ移動');
-  q.onclick=e=>{e.stopPropagation();if(!focus(item.reply_to))window.kmChatNotice?.('元のメッセージは、古いため表示されていません。')};
+  q.onclick=e=>{e.stopPropagation();if(!focus(item.reply_to))window.kmChatNotice?.('元のメッセージは今の画面にありません。「前のメッセージを見る」から探せます。')};
   return q;
  };
 

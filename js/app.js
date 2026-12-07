@@ -1210,63 +1210,121 @@ async function joinChat(room) {
     return kmChatProfiles;
   }
   // 新着メッセージのときは、増えた分だけ読み込む（毎回50件を読み直さない＝通信量を減らす）
-  let kmChatCache={room:null,msgs:[],reacts:new Map(),at:0};
+  const KM_CHAT_PAGE=50;
+  let kmChatCache={room:null,uid:null,msgs:[],reacts:new Map(),at:0},kmChatHistory=null,kmChatRenderSequence=0;
+  const kmCompareChatMessages=(a,b)=>a.created_at.localeCompare(b.created_at)||String(a.id).localeCompare(String(b.id));
+  async function kmLoadOlderChat(history,cursor,button){
+    if(history.loading||history!==kmChatHistory||history.uid!==current?.id||$('chat-room').value!==history.room)return;
+    history.loading=true;button.disabled=true;button.textContent='読み込み中…';
+    try{
+      const {data,error}=await client.from('circle_messages').select('id,sender_id,body,created_at,reply_to').eq('room_id',history.room)
+        .or('created_at.lt.'+cursor.created_at+',and(created_at.eq.'+cursor.created_at+',id.lt.'+cursor.id+')')
+        .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(KM_CHAT_PAGE);
+      if(error)throw error;
+      const earlier=data||[];
+      const reacts=await kmFetchChatReactions(earlier.map(m=>m.id));
+      if(history!==kmChatHistory||history.uid!==current?.id||$('chat-room').value!==history.room)return;
+      for(const row of earlier)history.rows.set(row.id,row);
+      for(const [id,list] of reacts)history.reacts.set(id,list);
+      history.more=earlier.length===KM_CHAT_PAGE;
+      history.cursor=earlier[earlier.length-1]||cursor;
+      history.loading=false;
+      await loadChat({inc:true,keepPosition:true});
+    }catch(e){if(history===kmChatHistory)kmChatNotice('前のメッセージを読み込めませんでした: '+safeError(e),'error')}
+    finally{history.loading=false;button.disabled=false;button.textContent='↑ 前のメッセージを見る'}
+  }
   async function loadChat(opts){
     const room=$('chat-room').value,target=$('chat-feed');if(!room||!current)return;kmPaintChatPhoto();
+    const uid=current.id;
+    if(kmChatHistory?.room!==room||kmChatHistory.uid!==uid)kmChatHistory={room,uid,rows:new Map(),reacts:new Map(),liveRows:new Map(),cursor:null,more:true,loading:false};
+    const history=kmChatHistory;
+    const renderSequence=++kmChatRenderSequence;
+    const canRender=()=>renderSequence===kmChatRenderSequence&&history===kmChatHistory&&current?.id===uid&&$('chat-room').value===room;
+    const sameCache=kmChatCache.room===room&&kmChatCache.uid===uid;
+    const previous=sameCache?kmChatCache:null;
     const kmForceBottom=window.kmChatForceBottom;window.kmChatForceBottom=false;
-    let kmInc=!!opts?.inc&&kmChatCache.room===room&&kmChatCache.msgs.length>0&&Date.now()-kmChatCache.at<5*60000;
+    let kmInc=!!opts?.inc&&sameCache&&kmChatCache.msgs.length>0&&Date.now()-kmChatCache.at<5*60000;
     // 端末に覚えたこのルームのメッセージ（10分以内に全部読んだもの）があれば、それを土台に新しい分だけ読む（パソコンも同じ）
     // スタンプを押したときなどは opts.full で全部読み直す
-    const kmDcKey='chat-'+current.id+'-'+room;
-    if(!kmInc&&!opts?.full){const c=window.kmDC?.get(kmDcKey,600e3);if(c?.msgs?.length&&Date.now()-c.full<600e3){kmChatCache={room,msgs:c.msgs,reacts:new Map(c.reacts||[]),at:c.full,since:c.since};kmInc=true}}
+    const kmDcKey='chat-'+uid+'-'+room;
+    if(!kmInc&&!opts?.full){const c=window.kmDC?.get(kmDcKey,600e3);if(c?.msgs?.length&&Date.now()-c.full<600e3){kmChatCache={room,uid,msgs:c.msgs,reacts:new Map(c.reacts||[]),at:c.full,since:c.since};kmInc=true}}
+    const base=kmChatCache;
     // since＝Supabase から読んだ中でいちばん新しい時刻（リアルタイムで届いた分では進めない＝取りこぼしを次に拾う）
     const kmLast=kmInc?(kmChatCache.since||kmChatCache.msgs.reduce((m,x)=>x.created_at>m?x.created_at:m,'')):'';
     // リアルタイムで届いた中身があれば、それをそのまま使う（新しいメッセージにはまだリアクションがないので、それも聞かない）
-    const kmRows=kmInc&&Array.isArray(opts?.rows)&&opts.rows.length&&opts.rows.every(r=>r?.id&&r.created_at&&String(r.room_id)===String(room))?opts.rows.map(r=>({id:r.id,sender_id:r.sender_id,body:r.body,created_at:r.created_at,reply_to:r.reply_to||null})):null;
+    if(kmInc&&Array.isArray(opts?.rows))for(const row of opts.rows){
+      if(row?.id&&row.created_at&&String(row.room_id)===room){
+        const {id,sender_id,body,created_at,reply_to}=row;
+        history.liveRows.set(id,{id,sender_id,body,created_at,reply_to:reply_to||null});
+      }
+    }
+    const kmRows=kmInc&&Array.isArray(opts?.rows)&&history.liveRows.size?[...history.liveRows.values()]:null;
     const [messages,media]=await Promise.all([
-      kmRows?Promise.resolve({data:kmRows,error:null}):kmInc?client.from('circle_messages').select('id,sender_id,body,created_at,reply_to').eq('room_id',room).gt('created_at',kmLast).order('created_at',{ascending:true}).limit(50)
-           :client.from('circle_messages').select('id,sender_id,body,created_at,reply_to').eq('room_id',room).order('created_at',{ascending:false}).limit(50),
+      kmRows?Promise.resolve({data:kmRows,error:null}):kmInc?client.from('circle_messages').select('id,sender_id,body,created_at,reply_to').eq('room_id',room).gt('created_at',kmLast).order('created_at',{ascending:true}).limit(KM_CHAT_PAGE)
+           :client.from('circle_messages').select('id,sender_id,body,created_at,reply_to').eq('room_id',room).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(KM_CHAT_PAGE),
       window.kmWomenRooms?.has(String(room))?client.from('circle_media').select('id,sender_id,object_path,created_at').eq('room_id',room).order('created_at',{ascending:false}).limit(30):Promise.resolve({data:[],error:null})
     ]);
+    if(!canRender())return;
     if(messages.error){kmChatNotice('チャット取得失敗: '+safeError(messages.error),'error');return}
     if(kmInc){
-      const seen=new Set(kmChatCache.msgs.map(m=>m.id));const fresh=(messages.data||[]).filter(m=>!seen.has(m.id));
+      const seen=new Set(base.msgs.map(m=>m.id));const fresh=(messages.data||[]).filter(m=>!seen.has(m.id));
       const freshReacts=fresh.length&&!kmRows?await kmFetchChatReactions(fresh.map(m=>m.id)):new Map();
-      for(const [k,v] of freshReacts)kmChatCache.reacts.set(k,v);
-      messages.data=[...kmChatCache.msgs,...fresh].sort((a,b)=>a.created_at<b.created_at?1:-1).slice(0,50);
+      for(const [k,v] of freshReacts)base.reacts.set(k,v);
+      messages.data=[...base.msgs,...fresh].sort((a,b)=>kmCompareChatMessages(b,a)).slice(0,KM_CHAT_PAGE);
     }
-    if((messages.data||[]).length>=50&&media.data?.length){const oldest=messages.data.reduce((m,x)=>x.created_at<m?x.created_at:m,messages.data[0].created_at);media.data=media.data.filter(x=>x.created_at>=oldest)}
-    const items=[...(messages.data||[]).map(x=>({...x,type:'text'})),...(media.error?[]:(media.data||[])).map(x=>({...x,type:'media'}))].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+    if(!canRender())return;
+    const recent=messages.data||[],oldest=recent[recent.length-1];
+    if(!oldest){history.rows.clear();history.reacts.clear();history.cursor=null;history.more=true}
+    if(history.cursor&&oldest){
+      // 新着で最新50件から外れた、すでに表示していた文も過去の履歴へつなぐ。
+      for(const row of previous?.msgs||[])if(kmCompareChatMessages(row,oldest)<0){
+        history.rows.set(row.id,row);
+        if(previous.reacts.has(String(row.id)))history.reacts.set(String(row.id),previous.reacts.get(String(row.id)));
+      }
+    }
+    if(recent.length>=KM_CHAT_PAGE&&media.data?.length)media.data=media.data.filter(x=>x.created_at>=oldest.created_at);
+    const latestItems=[...recent.map(x=>({...x,type:'text'})),...(media.error?[]:(media.data||[])).map(x=>({...x,type:'media'}))];
+    const recentIds=new Set(recent.map(row=>row.id));
+    const older=[...history.rows.values()].filter(row=>!recentIds.has(row.id));
+    const items=[...older.map(x=>({...x,type:'text'})),...latestItems].sort(kmCompareChatMessages);
     // 返信の元のメッセージ（画面にないものだけ読む。js/chat-reply.js）
-    const kmParents=window.kmChatReplyParents?await window.kmChatReplyParents(messages.data||[]).catch(()=>new Map()):new Map();
-    const [kmReacts,profiles]=await Promise.all([
-      kmInc?Promise.resolve(kmChatCache.reacts):kmFetchChatReactions((messages.data||[]).map(m=>m.id)),
+    const kmParents=window.kmChatReplyParents?await window.kmChatReplyParents([...older,...recent]).catch(()=>new Map()):new Map();
+    const [recentReacts,profiles]=await Promise.all([
+      kmInc?Promise.resolve(base.reacts):kmFetchChatReactions(recent.map(m=>m.id)),
       kmChatAuthors([...new Set([...items.map(i=>i.sender_id),...[...kmParents.values()].filter(Boolean).map(p=>p.sender_id)])])
     ]);
     // 女性だけの部屋では、管理者の名前の横に👑を出す
     const kmRoomAdmins=window.kmWomenRooms?.has(String(room))?await kimetomoFetchAdmins(client):null;
-    if($('chat-room').value!==room)return;
-    kmChatCache={room,msgs:[...(messages.data||[])],reacts:kmReacts,at:kmInc?kmChatCache.at:Date.now(),since:kmRows?kmChatCache.since:(messages.data||[]).reduce((m,x)=>x.created_at>m?x.created_at:m,kmChatCache.since||'')};
-    window.kmDC?.set(kmDcKey,{msgs:kmChatCache.msgs,reacts:[...kmChatCache.reacts],full:kmChatCache.at,since:kmChatCache.since});
-    const kmAll=items.slice(); // 「どこまで見たか」はブロック中の人の分も含めて進める（含めないと赤い数字が消えない）
+    if(!canRender())return;
+    const recentMap=new Map([...recentReacts].filter(([id])=>recentIds.has(id)));
+    const kmReacts=new Map([...history.reacts,...recentMap]);
+    kmChatCache={room,uid,msgs:recent,reacts:recentMap,at:kmInc?base.at:Date.now(),since:kmRows?base.since:recent.reduce((m,x)=>x.created_at>m?x.created_at:m,kmInc?base.since||'':'')};
+    for(const row of kmRows||recent)history.liveRows.delete(row.id);
+    window.kmDC?.set(kmDcKey,{msgs:recent,reacts:[...recentMap],full:kmChatCache.at,since:kmChatCache.since});
     for(let i=items.length-1;i>=0;i--)if(kmBlocked.has(items[i].sender_id))items.splice(i,1);
     if(!current)return;
     const kmSameRoom=target.dataset.kmRoom===room;
     const kmOpenPickers=kmSameRoom?new Set([...target.querySelectorAll('.km-chat-picker:not(.hide)')]
       .map(picker=>picker.closest('[data-km-msg]')?.dataset.kmMsg).filter(Boolean)):new Set();
     const kmPrevTop=target.scrollTop;
-    const kmNearBottom=kmForceBottom||!kmSameRoom||!target.childElementCount||
-      (!kmOpenPickers.size&&target.scrollHeight-kmPrevTop-target.clientHeight<80);
-    target.dataset.kmRoom=room;
-    target.replaceChildren();
-    window.kmChatMarkSeen?.(kmAll,room);
-    if(!items.length){target.textContent='まだメッセージはありません。';return}
+    const kmNearBottom=!opts?.keepPosition&&(kmForceBottom||!kmSameRoom||!target.childElementCount||
+      (!kmOpenPickers.size&&target.scrollHeight-kmPrevTop-target.clientHeight<80));
+    const kmTop=target.getBoundingClientRect().top;
+    const kmAnchor=kmSameRoom&&!kmNearBottom?[...target.querySelectorAll('[data-km-msg]')].find(el=>el.getBoundingClientRect().bottom>kmTop):null;
+    const kmAnchorY=kmAnchor?.getBoundingClientRect().top;
+    const view=document.createDocumentFragment();
+    const cursor=history.cursor||oldest;
+    if(cursor&&history.more&&(history.cursor||recent.length===KM_CHAT_PAGE)){
+      const more=kmBtn(history.loading?'読み込み中…':'↑ 前のメッセージを見る',()=>kmLoadOlderChat(history,cursor,more),'ghost full');
+      more.disabled=history.loading;view.append(more);
+    }
+    if(!items.length){const empty=document.createElement('p');empty.textContent='表示できるメッセージはありません。';view.append(empty)}
     let lastDate='';
     for(const item of items){
       const at=new Date(item.created_at);
       const day=at.toLocaleDateString('ja-JP',{year:'numeric',month:'long',day:'numeric'});
-      if(day!==lastDate){const d=document.createElement('div');d.className='chat-date';d.textContent=day;target.append(d);lastDate=day}
-      const mine=item.sender_id===current.id;
+      if(day!==lastDate){const d=document.createElement('div');d.className='chat-date';d.textContent=day;view.append(d);lastDate=day}
+      const mine=item.sender_id===uid;
       const profile=profiles.get(item.sender_id)||{name:mine?'自分':'メンバー'};
       const row=document.createElement('div');row.className='chat-message'+(mine?' mine':'');if(item.type==='text'){row.dataset.kmMsg=item.id;row.dataset.kmName=mine?'自分':(profile.name||'メンバー')}
       const avatar=document.createElement('div');avatar.className='chat-avatar'+(window.kmRingClass?window.kmRingClass(item.sender_id,kmIsAdminId(item.sender_id)):(kmIsAdminId(item.sender_id)?' km-admin-ring':''));if(!mine)avatar.dataset.kmPresence=item.sender_id;
@@ -1282,24 +1340,29 @@ async function joinChat(room) {
         }}
       const bubble=document.createElement('div');bubble.className='chat-bubble';
       if(item.type==='text'){
-        const kmQ=window.kmChatReplyQuote?.(item,kmParents,profiles,kmBlocked,current.id);if(kmQ)bubble.append(kmQ);
+        const kmQ=window.kmChatReplyQuote?.(item,kmParents,profiles,kmBlocked,uid);if(kmQ)bubble.append(kmQ);
         const body=document.createElement('div');kmLinkify(body,item.body);bubble.append(body);
         kmAppendChatReactions(bubble,item,kmReacts);
         if(kmOpenPickers.has(String(item.id)))bubble.querySelector('.km-chat-picker')?.classList.remove('hide');
       }else{
-        const url=await kmChatMediaUrl(item.object_path);if(!url)continue;
+        const url=await kmChatMediaUrl(item.object_path);if(!canRender())return;if(!url)continue;
         const el=document.createElement('img');el.src=url;el.alt='送られた写真';el.className='km-chat-photo';el.title='押すと大きく表示';
-        const t0=Date.now();el.onload=()=>{if(kmNearBottom&&Date.now()-t0<4000)target.scrollTop=target.scrollHeight};
+        const t0=Date.now();el.onload=()=>{if(el.isConnected&&kmNearBottom&&Date.now()-t0<4000)target.scrollTop=target.scrollHeight};
         el.onclick=()=>window.open(url,'_blank','noopener');bubble.append(el);
         if(mine||window.kmIsAdmin)bubble.append(kmBtn(mine?'🗑 削除':'🛡 削除',()=>kmDeleteChatPhoto(item),'ghost km-chat-photo-del'));
       }
       const time=document.createElement('div');time.className='chat-time';time.textContent=at.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
-      content.append(bubble,time);row.append(avatar,content);target.append(row);
+      content.append(bubble,time);row.append(avatar,content);view.append(row);
     }
+    if(!canRender())return;
+    target.dataset.kmRoom=room;target.replaceChildren(view);
+    // 保存する既読には、新しい50件の範囲だけを使う。
+    window.kmChatMarkSeen?.(latestItems,room);
     window.kmDecorateMoods?.();
     target.scrollTop=kmNearBottom?target.scrollHeight:kmPrevTop;
-    window.kmChatAfterRender?.(items,kmNearBottom);
-    if(window.kmChatFocusMsg){if(window.kmChatFocusMessage?.(window.kmChatFocusMsg))window.kmChatFocusMsg=null;else if(!window.kmChatTargetRoom||String(window.kmChatTargetRoom)===String(room)){window.kmChatFocusMsg=null;note('その返信は、今の画面には表示されていません（古いメッセージは出ません）。')}}
+    if(kmAnchor){const next=target.querySelector('[data-km-msg="'+CSS.escape(kmAnchor.dataset.kmMsg)+'"]');if(next)target.scrollTop+=next.getBoundingClientRect().top-kmAnchorY}
+    window.kmChatAfterRender?.(latestItems.filter(item=>!kmBlocked.has(item.sender_id)),kmNearBottom);
+    if(window.kmChatFocusMsg){if(window.kmChatFocusMessage?.(window.kmChatFocusMsg))window.kmChatFocusMsg=null;else if(!window.kmChatTargetRoom||String(window.kmChatTargetRoom)===String(room)){window.kmChatFocusMsg=null;kmChatNotice('その返信は、今の画面にありません。「前のメッセージを見る」から探せます。')}}
   }
 // 女性だけの部屋のチャットでだけ、写真を送れる（DB 側も同じ制限：supabase/women_room_chat_images.sql）
 const kmChatMediaUrls=new Map();
