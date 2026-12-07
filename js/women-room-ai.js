@@ -6,11 +6,26 @@
  const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
  const btn=(text,cls,fn)=>{const b=mk('button',cls,text);b.type='button';b.onclick=fn;return b};
  const err=e=>typeof safeError==='function'?safeError(e):(e?.message||String(e));
+ const captureLimit=5*60000;
  let el=null,busy=false,stream=null,video=null,onDone=null,phase='',loadedAt=0;
+ let expiryTimer=null,shutterTimer=null;
 
- const stopCam=()=>{try{stream?.getTracks().forEach(t=>t.stop())}catch{}stream=null;video=null};
- // 撮影の画面のまま別のタブへ移ったら、カメラを止める
- new MutationObserver(()=>{if(stream&&document.body.dataset.kmTab!=='chat'){stopCam();load()}}).observe(document.body,{attributes:true,attributeFilter:['data-km-tab']});
+ const stopTracks=media=>media?.getTracks().forEach(track=>track.stop());
+ function stopCam(){
+  clearTimeout(expiryTimer);expiryTimer=null;
+  clearInterval(shutterTimer);shutterTimer=null;
+  stopTracks(stream);stream=null;video=null;
+ }
+ function cancelCapture(){
+  if(!['starting','camera','check'].includes(phase))return;
+  stopCam();el.replaceChildren();load();
+ }
+ const canCapture=()=>!document.hidden&&document.body.dataset.kmTab==='chat';
+ // タブ移動・アプリ切り替え・ページ移動では、許可待ちの撮影も中止する
+ const cancelWhenHidden=()=>{if(!canCapture())cancelCapture()};
+ new MutationObserver(cancelWhenHidden).observe(document.body,{attributes:true,attributeFilter:['data-km-tab']});
+ document.addEventListener('visibilitychange',cancelWhenHidden);
+ window.addEventListener('pagehide',cancelCapture);
 
  // 女性だけの部屋のカードから呼ばれる。カードが描き直されても、同じ欄を使い回す（撮影中に消えないように）
  window.kmWroomAi=function(done){
@@ -55,36 +70,43 @@
   const go=btn('📷 同意して始める','full',start);go.disabled=true;cb.onchange=()=>{go.disabled=!cb.checked;phase=cb.checked?'agree':'intro'};
   el.append(ul,tips(false),lab,go,out);
   async function start(){
-   if(busy)return;busy=true;go.disabled=true;out.textContent='準備しています…';
+   if(busy||!canCapture())return;
+   busy=true;phase='starting';cb.disabled=true;go.disabled=true;out.textContent='準備しています…';
    try{
     if(!navigator.mediaDevices?.getUserMedia)throw new Error('この画面ではカメラが使えません。Safari や Chrome でキメ友を開いてお試しください');
     const {data,error}=await client.rpc('kimetomo_wroom_ai_start');
     if(error)throw error;
-    try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:1280}},audio:false})}
+    if(phase!=='starting'||!canCapture()){cancelCapture();return}
+    const expiresAt=Date.now()+captureLimit;
+    expiryTimer=setTimeout(cancelCapture,captureLimit);
+    let media;
+    try{media=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:1280}},audio:false})}
     catch{throw new Error('カメラを使えませんでした。カメラの使用を「許可」してから、もう一度お試しください')}
-    if(document.body.dataset.kmTab&&document.body.dataset.kmTab!=='chat'){stopCam();load();return}
-    camera(data);
-   }catch(e){out.textContent=err(e);go.disabled=!cb.checked}
-   finally{busy=false}
+    if(phase!=='starting'||!canCapture()||Date.now()>=expiresAt){stopTracks(media);cancelCapture();return}
+    stream=media;
+    camera({...data,expiresAt});
+   }catch(e){
+    if(phase==='starting'){stopCam();phase='agree';out.textContent=err(e);go.disabled=!cb.checked}
+   }
+   finally{busy=false;cb.disabled=false}
   }
  }
 
  function camera(t){
   phase='camera';
-  if(!t.at)t.at=Date.now();
   el.replaceChildren(mk('p','km-wroom-title','📷 お題のポーズで撮ってください'),mk('p','km-wroom-ai-pose',t.pose),
    mk('p','small','スマホは片手で持ったままで大丈夫です。ボタンを押すと3秒後に撮れるので、その間にポーズしてください。撮ったあと、送る前に写真を確かめられます。お題は5分で使えなくなります。'),tips(true));
   video=mk('video');video.playsInline=true;video.muted=true;video.autoplay=true;video.srcObject=stream;
   // 片手はスマホを持っているので、ボタンを押してから3秒待って撮る（その間に手を顔の横に出せる）
   const wrap=mk('div','km-wroom-ai-cam'),count=mk('div','km-wroom-ai-count');count.hidden=true;wrap.append(video,count);
-  const out=mk('p','small');let timer=null;
-  const stop=btn('やめる','ghost',()=>{clearInterval(timer);stopCam();load()});
+  const out=mk('p','small');
+  const stop=btn('やめる','ghost',cancelCapture);
   const shoot=btn('📸 3秒後に撮る','',()=>{
-   if(busy||timer||!video?.videoWidth){if(!video?.videoWidth)out.textContent='カメラの準備ができるまで、少し待ってください';return}
+   if(busy||shutterTimer||!video?.videoWidth){if(!video?.videoWidth)out.textContent='カメラの準備ができるまで、少し待ってください';return}
    shoot.disabled=true;let n=3;count.textContent=n;count.hidden=false;
-   timer=setInterval(()=>{
+   shutterTimer=setInterval(()=>{
     n--;if(n>0){count.textContent=n;return}
-    clearInterval(timer);timer=null;count.hidden=true;
+    clearInterval(shutterTimer);shutterTimer=null;count.hidden=true;
     if(video)check(t);
    },1000);
   });
@@ -109,6 +131,7 @@
  // 撮った写真を見て確かめる → 送る か 撮り直す（写真は送るまでこの画面の中だけ。どこにも残さない）
  function check(t){
   if(busy||!video?.videoWidth)return;
+  if(!canCapture()||Date.now()>=t.expiresAt){cancelCapture();return}
   phase='check';
   // 長い辺を 1024px に縮めて JPEG にする（画面は鏡のように見せているが、送るのは元の向き）
   const w=video.videoWidth,h=video.videoHeight,k=Math.min(1,1024/Math.max(w,h));
@@ -122,9 +145,9 @@
    'お題の顔のしぐさが分かる',
    '写っているのは自分1人だけ'])ul.append(mk('li','','☐ '+s));
   const out=mk('p','small');
-  const left=()=>Math.max(0,Math.ceil((t.at+5*60000-Date.now())/60000));
-  const again=btn('🔄 撮り直す','ghost',()=>{url='';img.src='';if(left()<=0){stopCam();load();return}camera(t)});
-  const go=btn('✅ この写真で送る','',()=>{const image=url.split(',')[1]||'';url='';img.src='';send(t.id,image)});
+  const left=()=>Math.max(0,Math.ceil((t.expiresAt-Date.now())/60000));
+  const again=btn('🔄 撮り直す','ghost',()=>{url='';img.src='';if(!canCapture()||left()<=0){cancelCapture();return}camera(t)});
+  const go=btn('✅ この写真で送る','',()=>{const image=url.split(',')[1]||'';url='';img.src='';if(!canCapture()||left()<=0){cancelCapture();return}send(t.id,image)});
   const row=mk('div','km-wroom-ai-row');row.append(again,go);
   el.replaceChildren(mk('p','km-wroom-title','📷 この写真でいいですか？'),mk('p','km-wroom-ai-pose',t.pose),img,
    mk('p','small','送る前に、下のことを確かめてください。うまく写っていなければ、何度でも撮り直せます（撮り直しは回数に数えません。お題はあと約'+left()+'分使えます）。'),ul,row,out);
