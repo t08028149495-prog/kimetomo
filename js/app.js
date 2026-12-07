@@ -2,10 +2,46 @@
 (()=>{'use strict';const $=id=>document.getElementById(id);let client=null,mode='login',current=null,chatChannel=null,roomNames={};Object.defineProperty(window,'client',{get:()=>client,configurable:true});Object.defineProperty(window,'current',{get:()=>current,configurable:true});window.loadTimeline=(...a)=>loadTimeline(...a);window.loadChat=(...a)=>loadChat(...a);window.loadRooms=(...a)=>loadRooms(...a);window.kmPaintImagePicker=(...a)=>kmPaintImagePicker(...a);window.kmPaintChatPhoto=(...a)=>kmPaintChatPhoto(...a);window.safeError=(...a)=>safeError(...a);window.note=(...a)=>note(...a);window.timelineStatus=(...a)=>timelineStatus(...a);window.kmLoadNotifications=(...a)=>kmLoadNotifications(...a);window.kmOpenMemberProfile=(...a)=>kmOpenMemberProfile(...a);window.timelineReadAuthors=(...a)=>timelineReadAuthors(...a);window.kmFetchAdminsOnly=(...a)=>kmFetchAdminsOnly(...a);window.kimetomoFetchAdmins=(...a)=>kimetomoFetchAdmins(...a);
 // Cloudflare Turnstile（ロボット対策）。サイトキーが空なら何もしない
 const KM_TURNSTILE_SITEKEY='0x4AAAAAAFxjUI3RtokAXDU_';
-const kmCaptcha=(()=>{let token=null,widget=null;
- const render=()=>{if(!KM_TURNSTILE_SITEKEY||widget!==null||!window.turnstile)return;widget=window.turnstile.render('#km-captcha',{sitekey:KM_TURNSTILE_SITEKEY,theme:'dark',language:'ja',callback:t=>{token=t},'expired-callback':()=>{token=null},'error-callback':()=>{token=null}})};
- let loaded=false;const load=()=>{if(loaded||!KM_TURNSTILE_SITEKEY)return;loaded=true;window.kmTurnstileLoaded=render;const sc=document.createElement('script');sc.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=kmTurnstileLoaded';sc.async=true;sc.defer=true;document.head.append(sc)};
- return{load,ready:()=>!KM_TURNSTILE_SITEKEY||!!token,token:()=>token||undefined,reset:()=>{if(widget!==null&&window.turnstile){token=null;window.turnstile.reset(widget)}}};
+const kmCaptcha=(()=>{
+ let token=null,widget=null,script=null,loadTimer=null;
+ const status=$('km-captcha-status'),message=$('km-captcha-error');
+ const failed='ロボット確認ができませんでした。Safari や Chrome で開き、通信が戻ってからもう一度お試しください。';
+ function setStatus(text){message.textContent=text;status.classList.toggle('hide',!text)}
+ function fail(text=failed){clearTimeout(loadTimer);token=null;setStatus(text)}
+ function render(){
+  if(widget!==null||!window.turnstile)return;
+  clearTimeout(loadTimer);setStatus('');
+  try{
+   widget=window.turnstile.render('#km-captcha',{
+    sitekey:KM_TURNSTILE_SITEKEY,theme:'dark',language:'ja',
+    callback:t=>{token=t;setStatus('')},
+    'expired-callback':()=>fail('ロボット確認の有効期限が切れました。もう一度確認してください。'),
+    'timeout-callback':()=>fail('ロボット確認の時間が過ぎました。もう一度確認してください。'),
+    'error-callback':()=>fail()
+   });
+  }catch{fail()}
+ }
+ function load(){
+  if(!KM_TURNSTILE_SITEKEY||widget!==null||script)return;
+  if(window.turnstile){render();return}
+  window.kmTurnstileLoaded=render;
+  const sc=document.createElement('script');script=sc;
+  sc.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=kmTurnstileLoaded';
+  sc.async=true;
+  sc.onerror=()=>{if(script===sc)fail()};
+  loadTimer=setTimeout(()=>{if(script===sc&&widget===null)fail()},10000);
+  document.head.append(sc);
+ }
+ function reset(){
+  token=null;setStatus('');
+  if(widget!==null&&window.turnstile){try{window.turnstile.reset(widget)}catch{fail()}}
+ }
+ $('km-captcha-retry').onclick=()=>{
+  if(widget!==null){reset();return}
+  clearTimeout(loadTimer);script?.remove();script=null;setStatus('');load();
+ };
+ return{load,ready:()=>!KM_TURNSTILE_SITEKEY||!!token,token:()=>token||undefined,reset,
+  message:()=>message.textContent||'ロボットでないことの確認中です。少し待ってから、もう一度押してください。'};
 })();
 const kmTimeAgo=v=>{const d=new Date(v),diff=(Date.now()-d.getTime())/1000;if(diff<60)return 'たった今';if(diff<3600)return Math.floor(diff/60)+'分前';if(diff<86400&&d.getDate()===new Date().getDate())return Math.floor(diff/3600)+'時間前';const y=new Date(Date.now()-86400000);const hm=d.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});if(d.toDateString()===y.toDateString())return '昨日 '+hm;if(d.getFullYear()===new Date().getFullYear())return (d.getMonth()+1)+'/'+d.getDate()+' '+hm;return d.getFullYear()+'/'+(d.getMonth()+1)+'/'+d.getDate()};window.kmTimeAgo=kmTimeAgo;window.kmDisplayNames=async ids=>{const m=new Map();if(!ids.length)return m;/* 端末に覚えた名前を使い、知らない人だけ聞く（kmReadAuthorRows） */const p=await kmReadAuthorRows(ids);for(const [id,v] of p)if(v.name)m.set(id,v.name);return m};const show=(id,on)=>$(id).classList.toggle('hide',!on);/* 性別は表から直接読まず、関数で受け取る（「表示しない」にした人の性別は、本人以外には空で届く。supabase/gender_private.sql）。関数がまだ無いときは前の読み方 */const kmWithGender=async(r,uid)=>{if(r?.error||!r?.data)return r;const t=await client.rpc('kimetomo_profile_tags',{p_ids:[uid]});if(!t.error){r.data.gender=t.data?.[0]?.gender??null;return r}const g=await client.from('kimetomo_user_profiles').select('gender').eq('user_id',uid).maybeSingle();r.data.gender=g.error?null:(g.data?.gender??null);return r};/* プロフィールの保存：書き換え→行が無ければ作る（上書き保存 upsert は、性別の列を読めないと断られるので使わない） */const kmSaveProfileRow=async row=>{const {user_id,...rest}=row;const u=await client.from('kimetomo_user_profiles').update(rest).eq('user_id',user_id).select('user_id');if(u.error||u.data?.length)return u;return await client.from('kimetomo_user_profiles').insert(row)};const note=(msg,kind='')=>{/* ログイン画面が出ているときは「ログインする」のすぐ下に出す（下の #notice は見えない場所なので） */const a=$('km-auth-msg'),onAuth=!!a&&!$('auth')?.classList.contains('hide');if(a){a.textContent=onAuth?msg:'';a.className=onAuth&&msg?'notice '+kind:'hide';if(onAuth&&msg)a.scrollIntoView?.({block:'nearest',behavior:'smooth'})}if(onAuth)msg='';$('notice').textContent=msg;$('notice').className=msg?'notice '+kind:''};const safeError=e=>{const m=e?.message||String(e);if(m.includes('管理者になりすます事はできません'))return '管理者になりすます事はできません。';if(m.includes('投稿の間隔が短すぎます')){const n=m.match(/あと (\d+) 秒/);return '投稿は1分に1回までです。'+(n?'あと'+n[1]+'秒':'少し')+'まってから投稿してください。'}if(m.includes('チャットの送信が多すぎます')){const n=m.match(/あと (\d+) 秒/);return 'グループは1分に2件までです。'+(n?'あと'+n[1]+'秒':'少し')+'まってから送ってください。'}if(m.includes('投稿が集中しています'))return '連続投稿の上限に達しました。少し時間をおいてから試してください。';if(/failed to fetch|load failed|networkerror|network request failed|fetch failed|timeout|timed out/i.test(m))return '通信できませんでした。電波の良いところで、もう一度お試しください。';if(/jwt expired|invalid jwt|refresh token/i.test(m))return 'ログインの有効期限が切れました。開き直すか、もう一度ログインしてください。';return m};const busy=(id,b)=>$(id).disabled=b;
 function configure(url,key){
@@ -249,6 +285,16 @@ async function kmEnsureUsernameAvailable(name){
  kmLastName=normalized;kmLastAvailable=true;kmAvailabilityText('✓ このユーザー名は使用できます。','ok');
 }
 $('km-username').addEventListener('input',kmQueueUsernameCheck);
+for(const [field,button] of [['km-username','auth-submit'],['password','auth-submit'],['password2','auth-submit'],['km-legacy-email','km-legacy-login'],['km-pwr-login','km-pwr-send'],['km-pwr-new','km-pwr-save'],['km-pwr-new2','km-pwr-save']]){
+ $(field).addEventListener('keydown',event=>{
+  if(event.key!=='Enter'||event.isComposing||event.keyCode===229)return;
+  event.preventDefault();
+  if(!event.repeat){
+   const target=field==='password'&&$('km-legacy-email').value.trim()&&$('km-legacy-auth').style.display!=='none'&&!$('km-username').value.trim()?'km-legacy-login':button;
+   $(target).click();
+  }
+ });
+}
 function authMode(m){mode=m;if(m==='signup'&&!window.kmSignupShownAt)window.kmSignupShownAt=Date.now();$('auth-title').textContent=m==='signup'?'新規登録':'ログイン';$('auth-submit').textContent=m==='signup'?'アカウントを作成':'ログインする';$('tab-login').className=m==='login'?'':'ghost';$('tab-signup').className=m==='signup'?'':'ghost';$('password').autocomplete=m==='signup'?'new-password':'current-password';$('km-pw2-wrap').style.display=m==='signup'?'block':'none';if($('km-forgot'))$('km-forgot').style.display=m==='login'?'':'none';if($('km-login-help'))$('km-login-help').style.display=m==='login'?'':'none';if($('km-username-label'))$('km-username-label').textContent=m==='signup'?'ユーザー名（ログインに使う名前・日本語や半角英数字3〜20文字）':'ユーザー名（今の名前か、登録したときの名前）';if(m!=='login'&&$('km-last-hint'))$('km-last-hint').style.display='none';$('km-legacy-auth').style.display=(m==='login' && new URLSearchParams(location.search).get('legacy')==='1')?'block':'none';$('km-signup-help').textContent=m==='signup'?'ユーザー名はログインに使う名前です（あとからプロフィールで変えられる「表示名」とは別で、変更できません）。英字の大文字・小文字は区別しません。パスワードは再発行できないので、「👁」で確認してから登録し、iPhoneの「パスワードを保存」もおすすめです。':'今の名前か、登録したときのユーザー名と、パスワードでログインできます。';kmResetAvailability();kmInviteCheck();}
 let kmSubmitting=false; // 確認を待つ間に2回押しても、1回しか送らない
 function kmRememberName(n){try{localStorage.setItem('km-last-username',n)}catch{}}
@@ -258,7 +304,7 @@ async function submit(){
  // メールアドレスが入力されたら、メールアドレスでのログインとして扱う（管理者など以前からのアカウント用）
  if(mode==='login'&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username)){
   if(!password){note('パスワードを入力してください。','error');return}
-  if(!kmCaptcha.ready()){note('ロボットでないことの確認中です。少し待ってから、もう一度押してください。','error');return}
+  if(!kmCaptcha.ready()){note(kmCaptcha.message(),'error');return}
   busy('auth-submit',true);
   try{const {data,error}=await client.auth.signInWithPassword({email:username,password,options:{captchaToken:kmCaptcha.token()}});if(error)throw error;if(data?.user)await sync(data.user);note('ログインしました','success')}
   catch(e){note(kmAuthMessage(e),'error')}finally{busy('auth-submit',false);kmCaptcha.reset()}
@@ -272,7 +318,7 @@ async function submit(){
  if(mode==='signup'){try{const {data:impOk}=await client.rpc('kimetomo_imp_name_ok',{p_name:username});if(impOk===false){note('管理者になりすます事はできません。','error');return}}catch{}}
  if(mode==='signup'&&!kmInviteOk){note(kmInviteCode()?'この招待リンクは使えません。招待してくれた人に新しいリンクをもらってください。':'キメ友は招待制です。メンバーから招待リンクをもらってください。','error');kmInviteCheck();return}
  if(mode==='signup'&&password!==$('password2').value){note('確認用のパスワードが一致しません。もう一度入力してください。','error');return}
- if(!kmCaptcha.ready()){note('ロボットでないことの確認中です。少し待ってから、もう一度押してください。','error');return}
+ if(!kmCaptcha.ready()){note(kmCaptcha.message(),'error');return}
  const email=mode==='login'?await kmLoginEmail(username):await kmUsernameEmail(username);
  busy('auth-submit',true);
  try{
@@ -297,7 +343,7 @@ async function submit(){
 $('km-legacy-login').onclick=async()=>{
  const email=$('km-legacy-email').value.trim(),password=$('password').value;
  if(!email||!password){note('登録済みメールアドレスとパスワードを入力してください。','error');return}
- if(!kmCaptcha.ready()){note('ロボットでないことの確認中です。少し待ってから、もう一度押してください。','error');return}
+ if(!kmCaptcha.ready()){note(kmCaptcha.message(),'error');return}
  busy('km-legacy-login',true);note('');
  try{const {data,error}=await client.auth.signInWithPassword({email,password,options:{captchaToken:kmCaptcha.token()}});if(error)throw error;if(data?.user)await sync(data.user);note('ログインしました','success')}
  catch(e){note(kmAuthMessage(e),'error')}finally{busy('km-legacy-login',false);kmCaptcha.reset()}
@@ -463,6 +509,17 @@ function kmAskDeleteReason(kind){
   if(!t){alert('理由を入れてください。削除はしていません。');return null}
   return t.slice(0,200);
 }
+function kmConfirmDeletion(kind,byAdmin,anonymous){
+  if(byAdmin&&!anonymous)return kmAskDeleteReason(kind);
+  const replies=kind==='コメント'?'（返信も削除されます）':'';
+  const notice=byAdmin&&anonymous?'\n匿名のため、理由のDMは送りません。':'';
+  return confirm('この'+kind+'を削除しますか？'+replies+notice)?'':null;
+}
+function kmDeletionNotice(byAdmin,anonymous,userId,kind,reason,text){
+  if(!byAdmin)return '';
+  if(anonymous)return '削除しました。匿名のため、理由のDMは送っていません。';
+  return kmNotifyDeleted(userId,kind,reason,text);
+}
 async function kmNotifyDeleted(userId,kind,reason,text){
   if(!userId||userId===current?.id)return '';
   try{
@@ -531,7 +588,7 @@ async function kmRenderDiscussion(post,card,comments,reactions,profiles,adminIds
   const closed=!!post.comments_off&&post.author_id!==current.id;
   // 自分の匿名の相談には、名前を出さずにコメントする
   const anonMe=!!post.anonymous&&!!window.kmAnon?.mine.has(post.id);
-  async function removeComment(c){const byAdmin=c.author_id!==current.id;let reason=null;if(byAdmin){reason=kmAskDeleteReason('コメント');if(!reason)return}else if(!confirm('このコメントを削除しますか？（返信も削除されます）'))return;const q=await client.from('kimetomo_timeline_comments').delete().eq('id',c.id).match(adminIds.has(current.id)?{}:{author_id:current.id});if(q.error){timelineStatus(safeError(q.error));return}const done=byAdmin?await kmNotifyDeleted(c.author_id,'コメント',reason,c.body):'';await kmReloadDiscussion();if(done)timelineStatus(done)}
+  async function removeComment(c){const anonymous=!!post.anonymous&&(!window.kmAnon?.carrier||c.author_id===window.kmAnon.carrier);const mine=anonymous&&window.kmAnon?.mine.has(c.id);const byAdmin=c.author_id!==current.id&&!mine;const reason=kmConfirmDeletion('コメント',byAdmin,anonymous);if(reason===null)return;const q=await client.from('kimetomo_timeline_comments').delete().eq('id',c.id).match(adminIds.has(current.id)?{}:{author_id:current.id});if(q.error){timelineStatus(safeError(q.error));return}const done=await kmDeletionNotice(byAdmin,anonymous,c.author_id,'コメント',reason,c.body);await kmReloadDiscussion();if(done)timelineStatus(done)}
   function addComment(c,depth,top){
     const item=document.createElement('div');item.className='km-comment'+(depth?' reply':'');
     item.id='km-comment-'+c.id;
@@ -547,7 +604,7 @@ async function kmRenderDiscussion(post,card,comments,reactions,profiles,adminIds
     // 返信にも「返信する」。段は 1 段のまま（いちばん上のコメントの下に並べる）、書き始めに「@名前 」を入れ、相手にも通知（supabase/comment_reply_to.sql）
     if(!closed)actions.append(kmBtn('返信する',()=>depth===0?makeForm(c.id,item):makeForm(top,item,{id:c.id,name:name.textContent}), 'ghost'));
     if(anonC&&window.kmAnon.mine.has(c.id)&&!adminIds.has(current.id))actions.append(kmBtn('削除',async()=>{if(!confirm('このコメントを削除しますか？（返信も削除されます）'))return;const {error}=await client.rpc('kimetomo_anon_delete',{p_kind:'comment',p_id:c.id});if(error){timelineStatus(safeError(error));return}await loadTimeline()},'ghost'));
-    if(c.author_id===current.id||adminIds.has(current.id))actions.append(kmBtn(c.author_id===current.id?'削除':'🛡 削除',()=>removeComment(c),'ghost'));
+    if(c.author_id===current.id||adminIds.has(current.id))actions.append(kmBtn(c.author_id===current.id||(anonC&&window.kmAnon.mine.has(c.id))?'削除':'🛡 削除',()=>removeComment(c),'ghost'));
     else if(window.kmReportButton&&!(anonC&&window.kmAnon.mine.has(c.id)))actions.append(window.kmReportButton({kind:'comment',id:c.id,userId:anonC?null:c.author_id,who:anonC?null:(profiles.get(c.author_id)?.name||null)}));
     window.kmCommentReactUI?.(c,post,actions,kmReadNoticesForPost); // 💬 コメント・返信へのリアクション（js/comment-reactions.js）
     item.append(head,body,actions);list.append(item);
@@ -678,7 +735,7 @@ async function loadTimelineOnce(){
       const actions=document.createElement('div');actions.className='timeline-actions';
       
       if(post.author_id===current.id&&!(post.image_path&&post.body===KM_IMAGE_ONLY)){const ed=document.createElement('button');ed.type='button';ed.className='ghost km-post-edit';ed.textContent='編集';ed.onclick=()=>kmEditPost(post,body,ed);kmMeta.append(ed)}
-      if(post.author_id===current.id||adminIds.has(current.id)){const del=document.createElement('button');del.type='button';del.className='ghost';del.textContent=post.author_id===current.id?'削除':'🛡 削除';del.onclick=async()=>{const byAdmin=post.author_id!==current.id;let reason=null;if(byAdmin){reason=kmAskDeleteReason('投稿');if(!reason)return}else if(!confirm('この投稿を削除しますか？'))return;del.disabled=true;try{const result=await client.from('kimetomo_timeline_posts').delete().eq('id',post.id).match(adminIds.has(current.id)?{}:{author_id:current.id});if(result.error)throw result.error;if(post.image_path&&(adminIds.has(current.id)||post.author_id===current.id))await client.storage.from(KM_POST_IMAGES).remove([post.image_path]).catch(()=>{});const done=byAdmin?await kmNotifyDeleted(post.author_id,'投稿',reason,post.body===KM_IMAGE_ONLY?'（画像の投稿）':post.body):'';await loadTimeline();if(done)timelineStatus(done)}catch(e){timelineStatus('削除に失敗: '+safeError(e))}finally{del.disabled=false}};del.classList.add('km-post-del');kmMeta.append(del)}
+      if(post.author_id===current.id||adminIds.has(current.id)){const del=document.createElement('button');del.type='button';del.className='ghost';const byAdmin=post.author_id!==current.id&&!(post.anonymous&&window.kmAnon?.mine.has(post.id));del.textContent=byAdmin?'🛡 削除':'削除';del.onclick=async()=>{const reason=kmConfirmDeletion('投稿',byAdmin,post.anonymous);if(reason===null)return;del.disabled=true;try{const result=await client.from('kimetomo_timeline_posts').delete().eq('id',post.id).match(adminIds.has(current.id)?{}:{author_id:current.id});if(result.error)throw result.error;if(post.image_path&&(adminIds.has(current.id)||post.author_id===current.id))await client.storage.from(KM_POST_IMAGES).remove([post.image_path]).catch(()=>{});const done=await kmDeletionNotice(byAdmin,post.anonymous,post.author_id,'投稿',reason,post.body===KM_IMAGE_ONLY?'（画像の投稿）':post.body);await loadTimeline();if(done)timelineStatus(done)}catch(e){timelineStatus('削除に失敗: '+safeError(e))}finally{del.disabled=false}};del.classList.add('km-post-del');kmMeta.append(del)}
       {const qb=window.kmQuoteButton?.(post,profile.name);if(qb)kmMeta.append(qb)}
       if(window.kmReportButton&&!adminIds.has(current.id)&&post.author_id!==current.id&&!window.kmAnon?.mine.has(post.id))kmMeta.append(window.kmReportButton({kind:'post',id:post.id,userId:post.anonymous?null:post.author_id,who:post.anonymous?null:profile.name}));const quoteEl=window.kmQuoteEmbed?.(post,quoted,profiles);
       kmAttachLinkPreview(body,post.body);const pollEl=kmRenderPoll(post,polls.get(String(post.id)),votes.get(String(post.id))||[]);const imgEl=kmPostImageEl(kmImgUrls.get(post.image_path));card.append(header,...(post.image_path&&post.body===KM_IMAGE_ONLY?[]:[body]),...(quoteEl?[quoteEl]:[]),...(imgEl?[imgEl]:[]),...(pollEl?[pollEl]:[]),actions);
