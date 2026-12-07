@@ -22,7 +22,11 @@
  // 「視差効果を減らす」の人にだけ、きらめきを出さない。軽量モード（js/lite.js）では出す：
  // 軽量モードになるスマホは多く、止めるとその人たちには何も出なくなるため（js/tap.js と同じ考え。2026-11-26）
  const reduceMotion=()=>!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+ let profileScroll=0;
+ function editingProfile(){const form=document.getElementById('km-profile-edit');return !!form&&!form.classList.contains('hide')}
  function switchTo(next,animated){
+   const previous=window.kmActiveTab;
+   if(previous==='profile'&&next!=='profile')profileScroll=editingProfile()?window.scrollY:0;
    window.kmActiveTab=next;
    window.kmSetNavReady(true);
    const url=new URL(location.href);
@@ -32,6 +36,10 @@
    if(next==='profile'){
      const open=document.getElementById('my-profile-open');
      if(open)open.click();
+     if(editingProfile()){
+       if(previous!==next)window.scrollTo({top:profileScroll,behavior:'instant'});
+       return;
+     }
    }
    // 別のタブへ切り替えたときは一瞬で上へ。同じタブを押したときは、するするっと上へ
    window.scrollTo({top:0,behavior:animated?'instant':'smooth'});
