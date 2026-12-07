@@ -7,7 +7,19 @@
   const status = document.getElementById('km-ai-faq-status');
   const reset = document.getElementById('km-ai-faq-reset');
   const suggestions = document.getElementById('km-ai-faq-suggestions');
-  const guideSections = new Set(['install', 'timeline', 'group', 'dm', 'safety', 'profile', 'invite']);
+  const guideSections = new Set(['install', 'timeline', 'group', 'dm', 'safety', 'profile', 'invite', 'start', 'help']);
+  const actions = {
+    notifications: { label: '通知の設定を開く', href: './?tab=profile#push-settings', tab: 'profile', target: 'push-settings' },
+    timeline: { label: 'タイムラインを開く', href: './', tab: 'timeline' },
+    group: { label: 'グループを開く', href: './?tab=chat', tab: 'chat' },
+    dm: { label: 'DMを開く', href: './dm.html' },
+    safety: { label: '安心の設定を開く', href: './?tab=profile#km-safety-box', tab: 'profile', target: 'km-safety-box' },
+    profile: { label: 'プロフィールを開く', href: './?tab=profile', tab: 'profile' },
+    invite: { label: '招待の画面へ移動', href: './?tab=profile#km-share-top', tab: 'profile', target: 'km-share-top' },
+    blocked: { label: 'ブロック一覧を開く', href: './blocked.html' },
+    bug_report: { label: '不具合報告欄を開く', href: './?tab=profile#km-bug-fold', tab: 'profile', target: 'km-bug-fold' },
+    contact: { label: '運営に問い合わせる', href: './terms.html#contact' },
+  };
   const followUp = {
     unclear: 'どの機能について知りたいですか？「画像付きで投稿するには？」のように、機能名を入れて聞いてください。',
     multiple: '質問を1つずつ送ってください。たとえば、まず「通知をオンにするには？」と聞いてみてください。',
@@ -16,7 +28,7 @@
   let request = 0;
   let previousTopic = null;
 
-  function addLine(entry, message, link) {
+  function addLine(entry, message, link, actionId, options) {
     const line = document.createElement('p');
     line.textContent = message;
     if (link) {
@@ -26,23 +38,81 @@
       line.append(document.createElement('br'), a);
     }
     entry.append(line);
+    if (Object.hasOwn(actions, actionId)) {
+      const action = actions[actionId];
+      const route = document.createElement('a');
+      route.className = 'km-ai-faq-action';
+      route.href = action.href;
+      route.textContent = action.label;
+      route.addEventListener('click', (event) => {
+        if (!action.tab || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const tab = document.querySelector('.km-bottom-nav [data-km-go="' + action.tab + '"]');
+        if (!tab || !document.body.classList.contains('km-nav-ready')) return;
+        event.preventDefault();
+        tab.click();
+        if (!action.target) return;
+        const target = document.getElementById(action.target);
+        if (target?.tagName === 'DETAILS') target.open = true;
+        requestAnimationFrame(() => target?.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      });
+      entry.append(route);
+    }
+    if (Array.isArray(options)) addDeviceOptions(entry, options);
   }
 
-  function addMessage(speaker, message, link, extra) {
+  function addDeviceOptions(entry, options) {
+    const group = document.createElement('div');
+    group.className = 'km-ai-faq-suggestions';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'お使いの端末');
+    for (const option of options) {
+      if (!isGuideAnswer(option) || typeof option.label !== 'string') continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ghost';
+      button.textContent = option.label;
+      button.addEventListener('click', () => {
+        if (send.disabled || !window.current?.id || entry !== log.lastElementChild) return;
+        addQuestion(option.label);
+        previousTopic = 'notification_problem';
+        addMessage('キメ友AI', option.answer, guideLink(option.guide), option.action);
+        input.focus({ preventScroll: true });
+      });
+      group.append(button);
+    }
+    if (group.childElementCount) entry.append(group);
+  }
+
+  function isGuideAnswer(value) {
+    return typeof value?.answer === 'string' && guideSections.has(value.guide);
+  }
+
+  function addMessage(speaker, message, link, action, options, extra) {
     const entry = document.createElement('div');
     entry.className = 'km-ai-faq-message';
     entry.toggleAttribute('data-self', speaker === 'あなた');
     const label = document.createElement('strong');
     label.textContent = speaker;
     entry.append(label);
-    addLine(entry, message, link);
-    if (extra) addLine(entry, extra.answer, guideLink(extra.guide));
+    addLine(entry, message, link, action, options);
+    if (extra) addLine(entry, extra.answer, guideLink(extra.guide), extra.action, extra.options);
     log.append(entry);
     log.scrollTop = log.scrollHeight;
   }
 
   function guideLink(guide) {
     return { href: './guide.html#' + guide, label: '使い方ガイドで詳しく見る' };
+  }
+
+  function addQuestion(question) {
+    log.lastElementChild?.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    while (log.childElementCount >= 16) {
+      log.firstElementChild.remove();
+      log.firstElementChild.remove();
+    }
+    addMessage('あなた', question);
+    reset.hidden = false;
+    suggestions.hidden = true;
   }
 
   function clearConversation() {
@@ -80,13 +150,7 @@
     }
     const turn = ++request;
     const isCurrent = () => turn === request && window.current?.id === userId;
-    while (log.childElementCount >= 16) {
-      log.firstElementChild.remove();
-      log.firstElementChild.remove();
-    }
-    addMessage('あなた', question);
-    reset.hidden = false;
-    suggestions.hidden = true;
+    addQuestion(question);
     input.value = '';
     send.disabled = true;
     status.textContent = '回答を探しています…';
@@ -97,10 +161,10 @@
       });
       if (!isCurrent()) return;
       if (error) throw error;
-      if (data?.status === 'answered' && typeof data.answer === 'string' && guideSections.has(data.guide)) {
+      if (data?.status === 'answered' && isGuideAnswer(data)) {
         previousTopic = typeof data.topic === 'string' ? data.topic : null;
-        const extra = typeof data.extra?.answer === 'string' && guideSections.has(data.extra.guide) ? data.extra : null;
-        addMessage('キメ友AI', data.answer, guideLink(data.guide), extra);
+        const extra = isGuideAnswer(data.extra) ? data.extra : null;
+        addMessage('キメ友AI', data.answer, guideLink(data.guide), data.action, data.options, extra);
       } else if (Object.hasOwn(followUp, data?.status)) {
         if (data.status === 'unrelated') previousTopic = null;
         addMessage('キメ友AI', followUp[data.status]);
@@ -110,12 +174,14 @@
           href: './terms.html#contact', label: '運営に問い合わせる',
         });
       } else if (data?.status === 'rate_limited') {
+        if (!input.value) input.value = question;
         addMessage('キメ友AI', '質問が混み合っています。少し時間をおいて、もう一度お試しください。');
       } else {
         throw new Error('FAQ unavailable');
       }
     } catch {
       if (isCurrent()) {
+        if (!input.value) input.value = question;
         addMessage('キメ友AI', 'いまは回答できません。時間をおいて試すか、使い方ガイドをご覧ください。', {
           href: './guide.html', label: '使い方ガイドを開く',
         });
