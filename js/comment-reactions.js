@@ -1,7 +1,7 @@
 /* 💬 コメント・返信へのリアクション（supabase/comment_reactions.sql。2026-11-25）
    各コメントの「返信する」の行の右に ❤️ と「😊＋」を出す。😊＋ を押すと 6 種類から選べる（投稿のリアクションと同じ絵文字）。
    付いている絵文字は数といっしょに並べ、自分が付けたものはもう一度押すと外れる。
-   読み込みはタイムラインを開いたときにまとめて 1 回（kmCommentReactLoad）。付けた・外したときは、そのコメントだけ描き直す。
+   読み込みはタイムラインを開いたときにまとめて取得（kmCommentReactLoad）。付けた・外したときは、そのコメントだけ描き直す。
    付けられた人にはベル・プッシュ（種類は「リアクション」）。見た目は css/insta.css の最後。 */
 (()=>{
 'use strict';
@@ -14,7 +14,7 @@ let usable=true;        // 表が無いとき（SQL 未実行）は何も出さ�
 window.kmCommentReactLoad=async postIds=>{
   if(!usable||!postIds?.length||!window.client)return;
   try{
-    const {data,error}=await client.from(T).select('comment_id,post_id,user_id,emoji').in('post_id',postIds);
+    const {data,error}=await window.kmReadTimelineRows(T,'comment_id,post_id,user_id,emoji',postIds,['comment_id','user_id','emoji']);
     if(error){if(error.code==='42P01'||/does not exist/.test(error.message||''))usable=false;throw error}
     const ids=new Set(postIds.map(String));
     rows=rows.filter(r=>!ids.has(String(r.post_id))).concat(data||[]);

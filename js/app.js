@@ -572,12 +572,39 @@ async function kmNotifyDeleted(userId,kind,reason,text){
     return '削除して、書いた人に理由をDMで送りました。';
   }catch(e){return '削除はしましたが、理由のDMを送れませんでした: '+safeError(e)}
 }
+// 投稿 ID の検索条件と関連行の件数を分け、API の一度の取得上限で行が欠けるのを防ぐ。
+async function kmReadTimelineRows(table,columns,ids,order){
+  const rows=[],batchSize=100,pageSize=500;
+  for(let i=0;i<ids.length;i+=batchSize){
+    const batch=ids.slice(i,i+batchSize);
+    for(let offset=0;;offset+=pageSize){
+      let query=client.from(table).select(columns).in('post_id',batch);
+      for(const column of order)query=query.order(column,{ascending:true});
+      const {data,error}=await query.range(offset,offset+pageSize-1);
+      if(error)return {data:[],error};
+      rows.push(...(data||[]));
+      if(!data||data.length<pageSize)break;
+    }
+  }
+  return {data:rows,error:null};
+}
+window.kmReadTimelineRows=kmReadTimelineRows;
+const kmReadTimelineComments=ids=>kmReadTimelineRows('kimetomo_timeline_comments','id,post_id,parent_id,author_id,body,created_at',ids,['created_at','id']);
+function kmGroupTimelineRows(rows){
+  const grouped=new Map();
+  for(const row of rows){
+    const id=String(row.post_id);
+    if(!grouped.has(id))grouped.set(id,[]);
+    grouped.get(id).push(row);
+  }
+  return grouped;
+}
 async function kmRenderDiscussion(post,card,comments,reactions,profiles,adminIds){
   // コメントを書いた・消したときは、タイムライン全体ではなく、この投稿のコメントだけ読み直す（匿名の相談は今まで通り全体）
   async function kmReloadDiscussion(){
     if(post.anonymous)return loadTimeline();
     try{
-      const {data,error}=await client.from('kimetomo_timeline_comments').select('id,post_id,parent_id,author_id,body,created_at').eq('post_id',post.id).order('created_at',{ascending:true}).limit(500);
+      const {data,error}=await kmReadTimelineComments([post.id]);
       if(error)throw error;
       const need=[...new Set((data||[]).map(c=>c.author_id))].filter(id=>!profiles.has(id));
       if(need.length){const more=await timelineReadAuthors(need);for(const [k,v] of more)profiles.set(k,v)}
@@ -617,7 +644,15 @@ async function kmRenderDiscussion(post,card,comments,reactions,profiles,adminIds
   }
   refreshEmoji();
   const list=document.createElement('div');
-  const postComments=comments.filter(c=>c.post_id===post.id&&!kmBlocked.has(c.author_id));
+  const unblocked=comments.filter(c=>!kmBlocked.has(c.author_id));
+  const visibleParents=new Set(unblocked.filter(c=>!c.parent_id).map(c=>c.id));
+  const postComments=unblocked.filter(c=>!c.parent_id||visibleParents.has(c.parent_id));
+  const childrenByParent=new Map();
+  for(const c of postComments){
+    if(!c.parent_id)continue;
+    if(!childrenByParent.has(c.parent_id))childrenByParent.set(c.parent_id,[]);
+    childrenByParent.get(c.parent_id).push(c);
+  }
   // 「コメントを受け付けない」投稿は、投稿した本人だけコメントできる
   const closed=!!post.comments_off&&post.author_id!==current.id;
   // 自分の匿名の相談には、名前を出さずにコメントする
@@ -642,7 +677,7 @@ async function kmRenderDiscussion(post,card,comments,reactions,profiles,adminIds
     else if(window.kmReportButton&&!(anonC&&window.kmAnon.mine.has(c.id)))actions.append(window.kmReportButton({kind:'comment',id:c.id,userId:anonC?null:c.author_id,who:anonC?null:(profiles.get(c.author_id)?.name||null)}));
     window.kmCommentReactUI?.(c,post,actions,kmReadNoticesForPost); // 💬 コメント・返信へのリアクション（js/comment-reactions.js）
     item.append(head,body,actions);list.append(item);
-    if(depth===0)for(const child of postComments.filter(x=>x.parent_id===c.id))addComment(child,1,c.id);
+    if(depth===0)for(const child of childrenByParent.get(c.id)||[])addComment(child,1,c.id);
   }
   function makeForm(parentId,mount,replyTo){
     const previous=mount.querySelector('.km-comment-form');if(previous){previous.remove();return}
@@ -720,19 +755,18 @@ async function loadTimelineOnce(){
     const ids=(posts||[]).map(p=>p.id);
     // 「♡いいね」は「❤️リアクション」にまとめたので読み込まない
     // コメント・リアクション・アンケート・管理者を同時に読み込む（表示を速くするため）
-    let comments=[],reactions=[];
-    const polls=new Map(),votes=new Map();
-    const none={data:[],error:null};
+    const polls=new Map();
     const [cr,rr,pr,vr,adminIds]=await Promise.all([
-      ids.length?client.from('kimetomo_timeline_comments').select('id,post_id,parent_id,author_id,body,created_at').in('post_id',ids).order('created_at',{ascending:true}).limit(500):none,
-      ids.length?client.from('kimetomo_timeline_reactions').select('post_id,user_id,emoji').in('post_id',ids):none,
-      ids.length?client.from('kimetomo_timeline_polls').select('post_id,options').in('post_id',ids):none,
-      ids.length?client.from('kimetomo_timeline_poll_votes').select('post_id,user_id,option_index').in('post_id',ids):none,
+      kmReadTimelineComments(ids),
+      kmReadTimelineRows('kimetomo_timeline_reactions','post_id,user_id,emoji',ids,['post_id','user_id','emoji']),
+      kmReadTimelineRows('kimetomo_timeline_polls','post_id,options',ids,['post_id']),
+      kmReadTimelineRows('kimetomo_timeline_poll_votes','post_id,user_id,option_index',ids,['post_id','user_id']),
       kimetomoFetchAdmins(client),
       window.kmCommentReactLoad?.(ids) // コメント・返信へのリアクション（js/comment-reactions.js）
     ]);
     if(cr.error)throw cr.error;if(rr.error)throw rr.error;
-    comments=cr.data||[];reactions=rr.data||[];
+    const comments=cr.data,commentsByPost=kmGroupTimelineRows(comments);
+    const reactions=kmGroupTimelineRows(rr.data),votes=kmGroupTimelineRows(vr.data);
     // 🌷 匿名の相談：自分が書いたもの・（管理者だけ）誰が書いたか
     window.kmAnon={carrier:null,mine:new Set(),authors:new Map()};
     if((posts||[]).some(p=>p.anonymous)){try{
@@ -743,7 +777,6 @@ async function loadTimelineOnce(){
     }catch(e){console.warn('匿名の情報を読めません',e)}}
     // アンケート（SQL未実行でもタイムラインは表示できるよう、エラーは無視）
     if(!pr.error)(pr.data||[]).forEach(p=>polls.set(String(p.post_id),p.options));
-    if(!vr.error)(vr.data||[]).forEach(v=>{const k=String(v.post_id);if(!votes.has(k))votes.set(k,[]);votes.get(k).push(v)});
     // 🔁 引用された投稿（js/quote.js）
     const quoted=window.kmQuoteFetch?await window.kmQuoteFetch(posts).catch(()=>new Map()):new Map();
     const authors=[...new Set([...(posts||[]).map(p=>p.author_id),...comments.map(c=>c.author_id),...[...quoted.values()].map(p=>p.author_id)])];
@@ -781,7 +814,7 @@ async function loadTimelineOnce(){
       {const qb=window.kmQuoteButton?.(post,profile.name);if(qb)kmMeta.append(qb)}
       if(window.kmReportButton&&!adminIds.has(current.id)&&post.author_id!==current.id&&!window.kmAnon?.mine.has(post.id))kmMeta.append(window.kmReportButton({kind:'post',id:post.id,userId:post.anonymous?null:post.author_id,who:post.anonymous?null:profile.name}));const quoteEl=window.kmQuoteEmbed?.(post,quoted,profiles);
       kmAttachLinkPreview(body,post.body);const pollEl=kmRenderPoll(post,polls.get(String(post.id)),votes.get(String(post.id))||[]);const imgEl=kmPostImageEl(kmImgUrls.get(post.image_path));card.append(header,...(post.image_path&&post.body===KM_IMAGE_ONLY?[]:[body]),...(quoteEl?[quoteEl]:[]),...(imgEl?[imgEl]:[]),...(pollEl?[pollEl]:[]),actions);
-      await kmRenderDiscussion(post,card,comments,reactions,profiles,adminIds);
+      await kmRenderDiscussion(post,card,commentsByPost.get(String(post.id))||[],reactions.get(String(post.id))||[],profiles,adminIds);
       feed.append(card);
     }
     timelineStatus('');if(kmFull&&kmTimelineLimit<500){const more=document.createElement('button');more.type='button';more.className='ghost full km-more';more.textContent='もっと見る（前の投稿を読み込む）';more.onclick=async()=>{if(!kmConfirmTimelineRefresh())return;more.disabled=true;more.textContent='読み込み中…';const y=window.scrollY;kmTimelineLimit+=20;await loadTimeline();window.scrollTo(0,y)};feed.append(more)};kmTryFocusPost();window.kmTimelineMarkSeen?.(posts);window.kmLoadMoods?.();window.kmDecorateMoods?.();

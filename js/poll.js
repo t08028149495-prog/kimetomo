@@ -27,7 +27,7 @@ function kmRenderPoll(post,options,votes){
    if(!remove)local.push({post_id:post.id,user_id:uid,option_index:i});
    let updated=local;
    try{
-    const r=await client.from('kimetomo_timeline_poll_votes').select('post_id,user_id,option_index').eq('post_id',post.id);
+    const r=await window.kmReadTimelineRows('kimetomo_timeline_poll_votes','post_id,user_id,option_index',[post.id],['user_id']);
     if(!r.error)updated=r.data||local;
    }catch{}
    if(current?.id===uid){const nb=kmRenderPoll(post,options,updated);if(nb)box.replaceWith(nb)}
