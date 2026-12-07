@@ -162,7 +162,7 @@ async function fetchMemberPhotos(members){
     .select('user_id,display_name,avatar_path').in('user_id',miss);
   if(e){
     console.warn('メンバープロフィール取得失敗:',e);
-    notice('プロフィール写真を取得できません。Supabaseの閲覧権限を確認してください。');
+    notice('プロフィール写真を読み込めませんでした。時間をおいてもう一度お試しください。');
     return map;
   }
   for(const p of data||[])map.set(p.user_id,{name:p.display_name||null,path:p.avatar_path||null});
@@ -472,7 +472,7 @@ async function sendMessage(ev,stamp){ev?.preventDefault();const body=stamp||$('m
 
 $('login-submit').onclick=async()=>{if(!db)return;error('');$('login-submit').disabled=true;try{const {error:e}=await db.auth.signInWithPassword({email:$('login-email').value.trim(),password:$('login-password').value});if(e)throw e;await checkSession();}catch(e){error(e)}finally{$('login-submit').disabled=false}};
 /* DMの相手の名前を押すと、その場でプロフィールを開く（チャットは閉じない） */
-const KM_AGE={'18-25':'18〜25','26-30':'26〜30','31-37':'31〜37','38-43':'38〜43','44-50':'44〜50','51+':'それ以上'};
+const KM_AGE={'18-25':'18〜25歳','26-30':'26〜30歳','31-37':'31〜37歳','38-43':'38〜43歳','44-50':'44〜50歳','51+':'51歳以上'};
 async function kmShowDmProfile(){
   if(!db||!member)return;const uid=member.user_id;document.querySelector('.km-pf-overlay')?.remove();
   const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
@@ -495,7 +495,7 @@ async function kmShowDmProfile(){
     const nm=escapeName(data?.display_name||member.display_name);name.textContent=nm;if(data?.prefecture)name.append(mk('span','km-pref','＠'+data.prefecture));
     {const kmB=kimetomoBadge(uid,await kimetomoFetchAdmins(db));if(kmB)labels.append(kmB)}
     if(!data?.gender_hidden&&(data?.gender==='male'||data?.gender==='female'))tags.append(mk('span','km-tag '+data.gender,data.gender==='male'?'♂':'♀'));
-    if(KM_AGE[data?.age_range])tags.append(mk('span','km-tag',KM_AGE[data.age_range]+'歳'));
+    if(KM_AGE[data?.age_range])tags.append(mk('span','km-tag',KM_AGE[data.age_range]));
     if(!tags.childElementCount)tags.remove();
     bio.textContent=data?.bio?.trim()||'自己紹介はまだ設定されていません。';
     if(data?.avatar_path&&!kmPhotoCache.get(uid)?.url){const u=(await kmAvatarUrls([data.avatar_path])).get(data.avatar_path);if(u&&overlay.isConnected){const a=makeMemberAvatar(nm,u,uid);avatar.replaceWith(a);avatar=a}}
@@ -535,7 +535,7 @@ $('pending-refresh').onclick=checkSession;$('refresh-members').onclick=()=>{if(m
  let t=null;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(decorate,250)}).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
-<script src="./js/trade-guard.js?v=e955ef82"></script><script src="./js/report.js?v=3008fb60"></script><script src="./js/dm-safety.js?v=3d5cb5e3"></script>
+<script src="./js/trade-guard.js?v=e955ef82"></script><script src="./js/report.js?v=4961dd6f"></script><script src="./js/dm-safety.js?v=3d5cb5e3"></script>
 <script src="./js/presence.js?v=097c826f"></script>
 <script src="./js/insta.js?v=a92714e1"></script><script src="./js/emoji-picker.js?v=a4d27c3c"></script><script src="./js/tap.js?v=6cf60fea"></script>
 </body>

@@ -29,7 +29,7 @@
   box.replaceChildren(mk('p','small','読み込み中…'));
   const {data,error}=await client.rpc('kimetomo_admin_wroom_invites');
   box.replaceChildren();
-  if(error){box.append(mk('p','small','読み込めません（women_room_invite.sql を実行してください）: '+err(error)));return}
+  if(error){console.warn('女性トークルーム招待一覧の読み込み:',error);box.append(mk('p','small','読み込めませんでした。時間をおいてもう一度お試しください。'));return}
   const open=(data||[]).filter(r=>!r.used_at&&!r.revoked&&new Date(r.expires_at)>new Date()).length;
   state.textContent=open?'未使用のリンク '+open+'件':'女性トークルーム専用の招待リンク・QRコード';
   box.append(mk('p','small','友達に送ると、その人だけが女性トークルームに入れるリンクです。1回だけ使えて、7日で使えなくなります。まだキメ友に登録していない人も、このリンクから登録できます。入るときは、プロフィールの性別を♀にしてもらう必要があります。'));

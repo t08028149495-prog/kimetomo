@@ -31,7 +31,16 @@
   }
 
   function isIos() {
-    return /iPhone|iPad|iPod/.test(navigator.userAgent);
+    return /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  const android = /Android/i.test(navigator.userAgent);
+
+  function permissionHelp() {
+    if (isIos()) return '端末の「設定」→「通知」で、キメ友SNSの通知を許可してください。';
+    if (android) return 'Chromeのサイト設定と、端末の「設定」→「通知」でChromeの通知を確認してください。';
+    return 'ブラウザのアドレスバーの左にあるサイト情報から「通知」を「許可」にしてください。';
   }
 
   function isStandalone() {
@@ -74,7 +83,8 @@
     const on = !!sub && Notification.permission === 'granted';
     button.textContent = on ? '🔕 通知をオフにする' : '🔔 通知をオンにする';
     button.dataset.on = on ? '1' : '';
-    show(on ? '通知はオンです。' : '通知はオフです。');
+    show(on ? '通知はオンです。' : Notification.permission === 'denied'
+      ? '通知がブロックされています。' + permissionHelp() : '通知はオフです。');
     // 通知がオンの端末には「通知をオンにする方法」は要らないので隠す
     document.getElementById('km-push-help')?.classList.toggle('hide', on);
   }
@@ -86,10 +96,7 @@
     if (!user) { show('先にログインしてください。'); return; }
 
     const permission = await Notification.requestPermission();
-    if (permission !== 'granted') {
-      show('通知が許可されませんでした。iPhoneの「設定」→「通知」から許可できます。');
-      return;
-    }
+    if (permission !== 'granted') return permission;
 
     const reg = await navigator.serviceWorker.ready;
     const sub = (await currentSubscription()) ||
@@ -156,8 +163,9 @@
 
   button.addEventListener('click', async () => {
     button.disabled = true;
+    let permission;
     try {
-      if (button.dataset.on) await turnOff(); else await turnOn();
+      if (button.dataset.on) await turnOff(); else permission = await turnOn();
     } catch (error) {
       console.error('Push setup failed', error);
       show('通知の設定に失敗しました。時間をおいてもう一度お試しください。');
@@ -166,17 +174,17 @@
     }
     button.disabled = false;
     await refresh();
+    if (permission === 'default') show('通知はオフのままです。オンにする時はもう一度お試しください。');
     nudge().catch(() => {});
   });
 
-  // 「通知をオンにする方法」は使っている端末の手順だけ出す（パソコンなど、どちらでもないときは両方）
+  // 「通知をオンにする方法」は使っている端末の手順だけ出す
   const help = document.getElementById('km-push-help');
   if (help) {
-    const ios = document.getElementById('km-push-help-ios');
-    const android = document.getElementById('km-push-help-android');
-    const iosLike = isIos() || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (/Android/i.test(navigator.userAgent)) ios?.remove();
-    else if (iosLike) android?.remove();
+    const platform = isIos() ? 'ios' : android ? 'android' : 'desktop';
+    for (const item of ['ios', 'android', 'desktop']) {
+      if (item !== platform) document.getElementById('km-push-help-' + item)?.remove();
+    }
   }
 
   // 通知がオンの端末は、開いたときに登録をそっと送り直す（サーバー側で消えていても自動で戻る）
@@ -246,7 +254,7 @@
         btns.remove();
         setTimeout(() => box.remove(), 3000);
       } else if (Notification.permission === 'denied') {
-        text.textContent = '通知が許可されませんでした。あとから端末の設定で許可すると、プロフィールの「通知」からオンにできます';
+        text.textContent = '通知が許可されませんでした。' + permissionHelp();
         btns.remove();
         try { localStorage.setItem(NUDGE_KEY, String(Date.now() + 30 * 864e5)); } catch {}
       } else {

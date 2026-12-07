@@ -14,7 +14,7 @@
   box.replaceChildren(mk('p','small','読み込み中…'));
   const {data,error}=await client.rpc('kimetomo_admin_open_invite');
   box.replaceChildren();
-  if(error){box.append(mk('p','small','読み込めません（invites_open.sql を実行してください）: '+safeError(error)));return}
+  if(error){console.warn('公開招待一覧の読み込み:',error);box.append(mk('p','small','読み込めませんでした。時間をおいてもう一度お試しください。'));return}
   const r=data?.[0];if(!r)return;const url='https://kimetomo.com/?invite='+r.code;
   state.textContent='今日 '+r.today_uses+' / '+r.daily_limit+' 人';
   if(note)box.append(mk('p','small',note));
@@ -55,7 +55,7 @@
   box.replaceChildren(mk('p','small','読み込み中…'));
   const {data,error}=await client.rpc('kimetomo_admin_waitlist');
   box.replaceChildren();
-  if(error){box.append(mk('p','small','読み込めません（waitlist.sql を実行してください）: '+safeError(error)));return}
+  if(error){console.warn('順番待ち一覧の読み込み:',error);box.append(mk('p','small','読み込めませんでした。時間をおいてもう一度お試しください。'));return}
   const rows=data||[];state.textContent=rows.length?rows.length+' 人が待っています':'待っている人はいません';
   if(note)box.append(mk('p','small',note));
   if(!rows.length){box.append(mk('p','small','いま順番待ちの人はいません。'));return}

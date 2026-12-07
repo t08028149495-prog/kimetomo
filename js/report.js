@@ -97,7 +97,7 @@
   const c=sb();if(!c)return;
   alist.textContent='読み込み中…';
   const {data,error}=await c.rpc('kimetomo_admin_reports');
-  if(error){alist.textContent='読み込めません（supabase/reports.sql を実行してください）: '+err(error);return}
+  if(error){console.warn('通報一覧の読み込み:',error);alist.textContent='読み込めませんでした。時間をおいてもう一度お試しください。';return}
   alist.replaceChildren();
   const open=(data||[]).filter(r=>r.status==='new').length;
   astate.textContent=open?'未対応 '+open+'件':'未対応なし';

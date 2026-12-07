@@ -33,7 +33,7 @@
   if(!afold||typeof client==='undefined'||!client)return;
   alist.textContent='読み込み中…';
   const {data,error}=await client.rpc('kimetomo_admin_bug_reports');
-  if(error){alist.textContent='読み込めません（bug_reports.sql を実行してください）: '+safeError(error);return}
+  if(error){console.warn('不具合報告一覧の読み込み:',error);alist.textContent='読み込めませんでした。時間をおいてもう一度お試しください。';return}
   alist.replaceChildren();const open=(data||[]).filter(r=>r.status==='new'||r.status==='checking').length;
   astate.textContent=open?'未対応 '+open+'件':'未対応なし';
   if(!data?.length){alist.append(mk('p','small','まだ報告はありません。'));return}

@@ -26,7 +26,8 @@
  save&&(save.onclick=async()=>{const v=input.value.trim();if(!v){msg.textContent='お知らせの文を入力してください';return}
   if(!confirm('この内容を全員のタイムラインに3日間表示しますか？'))return;
   save.disabled=true;const {error}=await client.rpc('kimetomo_admin_set_setting',{p_key:'pinned_notice',p_value:v});save.disabled=false;
-  msg.textContent=error?'保存できません（pinned_notice.sql を実行してください）: '+safeError(error):'固定しました。今から3日間、タイムラインの一番上に表示されます。';
+  if(error)console.warn('固定のお知らせの保存:',error);
+  msg.textContent=error?'保存できませんでした。時間をおいてもう一度お試しください。':'固定しました。今から3日間、タイムラインの一番上に表示されます。';
   if(error)return;
   if(input.value.trim()===v)delete input.dataset.touched;
   window.kmDC?.del('set-pinned_notice');load()});

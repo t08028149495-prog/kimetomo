@@ -7,9 +7,9 @@
  // 大まかな地域（全国・北海道・東北など）も選べる。都道府県と同じ prefecture の欄に入れる
  const AREAS=['全国','北海道・東北','関東','中部','関西','中国・四国','九州・沖縄'];
  if(prefSel&&prefSel.options.length<2){const og=(l,vs)=>{const g=document.createElement('optgroup');g.label=l;g.append(...vs.map(v=>new Option(v,v)));return g};prefSel.append(og('大まかな地域',AREAS),og('都道府県',PREFS))}
- const AGE={'18-25':'18〜25','26-30':'26〜30','31-37':'31〜37','38-43':'38〜43','44-50':'44〜50','51+':'それ以上'};
+ const AGE={'18-25':'18〜25歳','26-30':'26〜30歳','31-37':'31〜37歳','38-43':'38〜43歳','44-50':'44〜50歳','51+':'51歳以上'};
  window.kmGenderBadge=g=>{if(g!=='male'&&g!=='female')return null;const b=document.createElement('span');b.className='km-gender '+g;b.textContent=g==='male'?'♂\uFE0E':'♀\uFE0E';b.title=g==='male'?'男性':'女性';return b};
- window.kmProfileTags=d=>{const out=[];if(!d?.gender_hidden&&(d?.gender==='male'||d?.gender==='female')){const t=document.createElement('span');t.className='km-tag '+d.gender;t.textContent=d.gender==='male'?'♂\uFE0E':'♀\uFE0E';out.push(t)}if(AGE[d?.age_range]){const t=document.createElement('span');t.className='km-tag';t.textContent=AGE[d.age_range]+'歳';out.push(t)}/* 📍地域の札は名前の横の「＠地域」と同じなので出さない（2026-11-25） */return out};
+ window.kmProfileTags=d=>{const out=[];if(!d?.gender_hidden&&(d?.gender==='male'||d?.gender==='female')){const t=document.createElement('span');t.className='km-tag '+d.gender;t.textContent=d.gender==='male'?'♂\uFE0E':'♀\uFE0E';out.push(t)}if(AGE[d?.age_range]){const t=document.createElement('span');t.className='km-tag';t.textContent=AGE[d.age_range];out.push(t)}/* 📍地域の札は名前の横の「＠地域」と同じなので出さない（2026-11-25） */return out};
  window.kmGenderSet=(uid,g)=>{const c=cache.get(uid);cache.set(uid,{...c,g:g||'',at:c?.at||0});decorate()};
  window.kmPrefSet=(uid,p)=>{const c=cache.get(uid);cache.set(uid,{...c,p:p||'',at:c?.at||0});decorate()};
  window.kmWomenBadgeRefresh=uid=>{const c=cache.get(uid);if(c)c.at=0;decorate()};

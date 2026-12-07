@@ -212,7 +212,7 @@
   if(!afold||!ready())return;
   const list=$('km-wroom-list'),state=$('km-wroom-state');list.textContent='読み込み中…';
   const [rq,rp,mb]=await Promise.all([client.rpc('kimetomo_admin_room_requests'),client.rpc('kimetomo_admin_room_reports'),client.rpc('kimetomo_admin_women_room_members')]);
-  if(rq.error){list.textContent='読み込めません（women_room.sql を実行してください）：'+err(rq.error);return}
+  if(rq.error){console.warn('参加申請一覧の読み込み:',rq.error);list.textContent='読み込めませんでした。時間をおいてもう一度お試しください。';return}
   list.replaceChildren();
   const pend=(rq.data||[]).filter(r=>r.status==='pending'),open=(rp.data||[]).filter(r=>r.status==='open');
   state.textContent=(pend.length||open.length)?'申請 '+pend.length+'件・知らせ '+open.length+'件':'対応が必要なことはありません';
@@ -286,7 +286,7 @@
   async function list(){
    const {data,error}=await client.rpc('kimetomo_admin_wroom_ai_free_list');
    now.replaceChildren();
-   if(error){now.append(mk('p','small','読み込めません（women_room_ai_free.sql を実行してください）：'+err(error)));return}
+   if(error){console.warn('AI確認の条件免除一覧の読み込み:',error);now.append(mk('p','small','読み込めませんでした。時間をおいてもう一度お試しください。'));return}
    if(!data?.length){now.append(mk('p','small','まだだれもいません。'));return}
    for(const m of data){const row=mk('div','km-wroom-member');
     row.append(mk('span','',m.name+(m.gender==='female'?' ♀':'')),mk('span','small',m.in_room?'参加済み':'まだ入っていない'));

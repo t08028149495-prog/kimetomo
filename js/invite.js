@@ -37,7 +37,7 @@
  const fold=document.getElementById('km-invlog-fold'),list=document.getElementById('km-invlog-list');
  fold?.addEventListener('toggle',async()=>{if(!fold.open)return;list.textContent='読み込み中…';
   const {data,error}=await client.rpc('kimetomo_admin_invites');
-  if(error){list.textContent='読み込めません（invites.sql を実行してください）: '+safeError(error);return}
+  if(error){console.warn('招待一覧の読み込み:',error);list.textContent='読み込めませんでした。時間をおいてもう一度お試しください。';return}
   list.replaceChildren();
   if(!data?.length){list.append(mk('p','small','まだ招待リンクから入った人はいません。'));return}
   for(const r of data){const it=mk('div','km-invite-item');it.append(mk('span','',r.inviter+' さん → '+r.invitee+' さん'),mk("span","small",window.kmTimeAgo(r.used_at)));list.append(it)}
