@@ -165,8 +165,8 @@
   wrap.append(btn('▲ たたむ','ghost km-wroom-fold-btn',close));
  }
  async function openReport(){
-  if(box.querySelector('.km-wroom-report'))return;
-  const wrap=mk('div','km-wroom-report');
+  if(box.querySelector('.km-wroom-report-form'))return;
+  const wrap=mk('div','km-wroom-report km-wroom-report-form');
   const who=mk('select');who.append(new Option('読み込み中…',''));
   const why=mk('textarea');why.maxLength=300;why.rows=3;why.placeholder='どんなところが気になりましたか？（管理者だけが読みます。相手には分かりません）';
   const out=mk('p','small');

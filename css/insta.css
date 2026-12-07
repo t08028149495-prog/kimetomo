@@ -69,6 +69,9 @@ body.km-nav-ready .brand .muted{display:none}
   /* スクロール先の見出しが、画面上部に固定されたロゴの帯に隠れないようにする。 */
   html:has(body.km-nav-ready .brand){scroll-padding-top:calc(62px + env(safe-area-inset-top))}
   body.km-nav-ready .timeline-post,body.km-nav-ready .km-highlight{scroll-margin-top:0}
+  .timeline-post-header .timeline-user{flex:1 1 auto;min-width:min(110px,34%)}
+  .timeline-post-header .km-post-meta{flex:0 1 auto;max-width:62%;min-width:0;flex-wrap:wrap;justify-content:flex-end;overflow-wrap:anywhere}
+  #chat-room,#admin select,.km-report-note,.km-wroominv-note{font-size:16px}
   /* 「新しい投稿があります」「更新する」の帯が、上のロゴの帯の下に隠れないようにする */
   body.km-nav-ready .km-live-new,body.km-nav-ready .km-update{top:calc(62px + env(safe-area-inset-top))}
   main{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}

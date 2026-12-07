@@ -743,7 +743,7 @@ window.kmRefreshData=async()=>{
  if(!current||!client)return;
  const tab=window.kmActiveTab;
  const jobs=[kmCheckUnread()];
- if(tab==='chat')jobs.push(loadChat());
+ if(tab==='chat')jobs.push(loadChat({full:true}));
  else if(tab==='profile')jobs.push(loadMyProfile());
  else jobs.push(loadTimeline());
  await Promise.all(jobs);
