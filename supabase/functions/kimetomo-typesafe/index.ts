@@ -307,6 +307,11 @@ function isFaqDevice(value: unknown): value is keyof typeof FAQ_NOTIFICATION_DEV
 }
 // 端末名だけの短い返答は、直前に案内した端末別の話題に結び付ける。
 const FAQ_DEVICE_REPLY = /^(android|iphone|ipad|ios|パソコン|pc|windows|mac)\s*(?:だと|なら|の場合(?:は)?|では|は|です)?\s*[?？。！!]?$/i;
+const FAQ_NOTIFICATION_SYMPTOM = /^(?:(android|iphone|ipad|ios|パソコン|pc|windows|mac)\s*(?:で(?:は)?|の)?\s*)?(?:キメ友(?:SNS)?の)?(?:プッシュ)?通知(?:が|は)?\s*(?:出ない|こない|来ない|届かない|鳴らない|表示されない)(?:のですが|んですが|です)?\s*[?？。！!]?$/i;
+function faqDeviceForName(name: string) {
+  if (/^android$/i.test(name)) return "android";
+  return /^(iphone|ipad|ios)$/i.test(name) ? "iphone" : "desktop";
+}
 const FAQ_DEVICE_TOPIC_LABELS = {
   notifications: "通知をオンにする方法",
   notification_problem: "通知が届かないときの確認",
@@ -561,10 +566,17 @@ async function answerFaq(req: Request, message: unknown, context: {
     ? [...new Set(context.previous_topics.slice(0, 2).filter(isFaqTopic))]
     : fallback;
   const previousDevice = isFaqDevice(context.previous_device) ? context.previous_device : undefined;
-  const shortDevice = question.normalize("NFKC").match(FAQ_DEVICE_REPLY)?.[1].toLowerCase();
+  const normalized = question.normalize("NFKC");
+  const symptom = normalized.match(FAQ_NOTIFICATION_SYMPTOM);
+  if (symptom) {
+    const topic = "notification_problem";
+    const device = symptom[1] ? faqDeviceForName(symptom[1])
+      : previous.includes(topic) ? previousDevice : undefined;
+    return json({ status: "answered", ...faqReply(topic, device), topic, topics: [topic] });
+  }
+  const shortDevice = normalized.match(FAQ_DEVICE_REPLY)?.[1];
   if (shortDevice) {
-    const device = shortDevice === "android" ? "android"
-      : /^(iphone|ipad|ios)$/.test(shortDevice) ? "iphone" : "desktop";
+    const device = faqDeviceForName(shortDevice);
     const candidates = previous.filter((topic) => topic === "notifications" || topic === "notification_problem");
     if (candidates.length === 1) {
       const topic = candidates[0];
