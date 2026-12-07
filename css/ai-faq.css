@@ -48,6 +48,9 @@ body:has(.km-ai-faq-dialog[open]) { overflow: hidden; }
 .km-ai-faq-actions,.km-ai-faq-controls,.km-ai-faq-suggestions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .km-ai-faq-actions { justify-content: space-between; }
 .km-ai-faq-suggestions button,.km-ai-faq-controls button { margin: 0; width: auto; min-height: 44px; }
+#km-ai-faq-prompt-list { margin: 8px 0; }
+#km-ai-faq-prompt-title { cursor: pointer; font-weight: 700; }
+#km-ai-faq-prompt-list[open] #km-ai-faq-suggestions { margin-top: 8px; }
 #km-ai-faq-log { max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; margin: 12px 0; }
 #km-ai-faq-log p { margin: 0; }
 #km-ai-faq-log p+p { margin-top: 8px; }

@@ -211,15 +211,33 @@ const FAQ = {
     guide: "timeline",
     action: "timeline",
   },
+  edit_post: {
+    topic: "自分がタイムラインに投稿した内容を後から編集または削除する手順",
+    answer: "タイムラインで自分の投稿を開き、右上の「⋯」から「編集」か「削除」を選びます。投稿の文章を直した場合は「編集済み」と表示されます。",
+    guide: "timeline",
+    action: "timeline",
+  },
   group_chat: {
     topic: "グループチャットのルームの選び方と、メッセージの送り方",
     answer: "「グループ」タブでルームを選び、下の欄にメッセージを書いて「送信」を押します。",
     guide: "group",
     action: "group",
   },
+  group_reply: {
+    topic: "グループチャットで特定の発言に返信する方法",
+    answer: "グループチャットで、返事をしたいメッセージの「返信」を押します。入力欄に内容を書いて「送信」すると、返信相手にお知らせが届きます。",
+    guide: "group",
+    action: "group",
+  },
   direct_message: {
     topic: "DM（個人チャット）を始める方法や、送る相手の探し方",
     answer: "「DM」タブで相手の名前を探し、選んでください。相手のアイコンを押して開くプロフィールからもDMを始められます。",
+    guide: "dm",
+    action: "dm",
+  },
+  dm_pin: {
+    topic: "よく話す相手とのDMを一覧の上にピン留めする、またはピン留めを外す方法",
+    answer: "DMの「最近のやりとり」で、相手の横にあるピンのボタンを押すと、一覧の上に固定できます。もう一度押すと外れます。ピン留めは使っている端末に保存されます。",
     guide: "dm",
     action: "dm",
   },
@@ -258,6 +276,12 @@ const FAQ = {
     answer: "相手のプロフィールから「ブロック」を選びます。確認や解除は「プロフィール」→「安心の設定」→「ブロックしたユーザーを管理」からできます。",
     guide: "safety",
     action: "blocked",
+  },
+  mute: {
+    topic: "相手の投稿だけをタイムラインから隠すミュートの方法や、ミュートを解除する手順",
+    answer: "相手のプロフィールで「ミュート」を選ぶと、その人の投稿が自分のタイムラインに出なくなります。解除はプロフィールの「ミュート中の人」からできます。",
+    guide: "safety",
+    action: "profile",
   },
   report: {
     topic: "投稿、DM、コメント、メンバーなどを通報する操作手順だけを知りたいという質問。被害の報告、処分や調査を求める相談は含めない",
@@ -299,6 +323,13 @@ const FAQ_MATCH_MIN = 0.8;
 const FAQ_TOPIC_MIN = 0.75;
 const FAQ_FOLLOW_UP_MIN = 0.8;
 const FAQ_TOPICS = Object.fromEntries(Object.entries(FAQ).map(([id, item]) => [id, item.topic]));
+const FAQ_SCREENS = {
+  timeline: "キメ友のタイムライン（投稿の一覧）",
+  chat: "キメ友のグループチャット",
+  dm: "キメ友の個人チャット（DM）",
+  profile: "キメ友の自分のプロフィールと設定",
+  blocked: "キメ友のブロックしたユーザーの一覧",
+};
 function isFaqTopic(value: unknown): value is keyof typeof FAQ {
   return typeof value === "string" && Object.hasOwn(FAQ, value);
 }
@@ -307,6 +338,9 @@ function isFaqDevice(value: unknown): value is keyof typeof FAQ_NOTIFICATION_DEV
 }
 // 端末名だけの短い返答は、直前に案内した端末別の話題に結び付ける。
 const FAQ_DEVICE_REPLY = /^(android|iphone|ipad|ios|パソコン|pc|windows|mac)\s*(?:だと|なら|の場合(?:は)?|では|は|です)?\s*[?？。！!]?$/i;
+const FAQ_NOTIFICATION_UNRESOLVED = /^(?:まだ|それでも|全部試したけど)\s*(?:直らない|治らない|解決しない|だめ|ダメ|(?:通知(?:が|は)?)?(?:来ない|こない|届かない))\s*(?:です)?\s*[?？。！!]?$/;
+const FAQ_MESSAGE_SEND = /^(?:メッセージ(?:の|を|は)?\s*)?(?:送り方(?:は|を教えて)?|送る(?:方法(?:は)?|には))\s*[?？。！!]?$/;
+const FAQ_VAGUE_REQUEST = /^(?:どうすれば(?:いい|よい)|どうやる(?:の)?|使い方を教えて)\s*[?？。！!]?$/;
 const FAQ_NOTIFICATION_SYMPTOM = /^(?:(android|iphone|ipad|ios|パソコン|pc|windows|mac)\s*(?:で(?:は)?|の)?\s*)?(?:キメ友(?:SNS)?の)?(?:プッシュ)?通知(?:が|は)?\s*(?:出ない|こない|来ない|届かない|鳴らない|表示されない)(?:のですが|んですが|です)?\s*[?？。！!]?$/i;
 function faqDeviceForName(name: string) {
   if (/^android$/i.test(name)) return "android";
@@ -319,7 +353,7 @@ const FAQ_DEVICE_TOPIC_LABELS = {
 const FAQ_Q: Record<string, Q> = {
   covered: {
     type: "noul",
-    instructions: "`質問` のすべてに、`案内` の中の一つか二つの回答で答えられますか？ 質問が前の話題を指しているときだけ、`直前の話題` を参照してください。",
+    instructions: "`質問` のすべてに、`案内` の中の一つか二つの回答で答えられますか？ 質問が前の話題を指しているときだけ `直前の話題` を参照してください。たとえば「メッセージの送り方は？」のように操作が明確で対象の機能名だけが省かれ、`今の画面` から対象が一つに特定できる場合は、その機能についての質問です。「どうすればいい？」のように操作そのものが不明なら画面だけで決めないでください。",
     criteria: {
       true: "一つか二つの案内に手順が書かれていて、合わせると質問の全体に答えられる",
       false: "案内にないことを聞いている、三つ以上の案内が必要、被害や不具合の個別調査、個別のアカウントやメッセージの確認、利用停止への異議、削除依頼、金銭に関する対応を求めている、または何の手順を聞いているか分からない。",
@@ -327,7 +361,7 @@ const FAQ_Q: Record<string, Q> = {
   },
   topic: {
     type: "choice",
-    instructions: "`質問` が最初に尋ねていることに答えられる案内は、`案内` の中のどれですか？ 前の話題を指しているときだけ、`直前の話題` を参照してください。",
+    instructions: "`質問` が最初に尋ねていることに答えられる案内は、`案内` の中のどれですか？ 前の話題を指しているときは `直前の話題` を参照してください。操作は明確で機能名だけが省かれているときは、`今の画面` でその操作をする場合に限り、画面に対応する案内を選んでください。",
     criteria: {
       ...FAQ_TOPICS,
       none: "最初に尋ねていることに当てはまる案内がない",
@@ -538,6 +572,7 @@ function faqReply(topic: keyof typeof FAQ, device?: keyof typeof FAQ_NOTIFICATIO
 
 async function answerFaq(req: Request, message: unknown, context: {
   previous_topic?: unknown; previous_topics?: unknown; previous_device?: unknown;
+  screen?: unknown; quick_topic?: unknown;
 }) {
   if (typeof message !== "string" || !message.trim() || message.length > 300) {
     return json({ error: "質問は300文字以内で入力してください" }, 400);
@@ -552,14 +587,16 @@ async function answerFaq(req: Request, message: unknown, context: {
     .select("status").eq("user_id", who.user.id).maybeSingle();
   if (profileError) throw new Error("faq profile " + profileError.code);
   if (profile?.status !== "approved") return json({ error: "承認されたメンバーだけが使えます" }, 403);
-  if (!KEY) return json({ status: "unavailable" });
-
   const { data: admitted, error: limitError } = await db.rpc("kimetomo_ai_faq_claim", {
     p_user: who.user.id,
   });
   if (limitError) throw new Error("faq claim " + limitError.code);
   if (admitted !== true) return json({ status: "rate_limited" });
 
+  if (isFaqTopic(context.quick_topic)) {
+    const topic = context.quick_topic;
+    return json({ status: "answered", ...faqReply(topic), topic, topics: [topic] });
+  }
   const question = message.trim();
   const fallback = isFaqTopic(context.previous_topic) ? [context.previous_topic] : [];
   const previous = Array.isArray(context.previous_topics)
@@ -567,6 +604,17 @@ async function answerFaq(req: Request, message: unknown, context: {
     : fallback;
   const previousDevice = isFaqDevice(context.previous_device) ? context.previous_device : undefined;
   const normalized = question.normalize("NFKC");
+  if (!previous.length && FAQ_VAGUE_REQUEST.test(normalized)) return json({ status: "unclear" });
+  if (FAQ_MESSAGE_SEND.test(normalized) && (context.screen === "dm" || context.screen === "chat")) {
+    const topic = context.screen === "dm" ? "direct_message" : "group_chat";
+    if (!previous.length || previous.includes(topic)) {
+      return json({ status: "answered", ...faqReply(topic), topic, topics: [topic] });
+    }
+  }
+  if (FAQ_NOTIFICATION_UNRESOLVED.test(normalized) &&
+    previous.some((topic) => topic === "notification_problem" || topic === "notification_dm_problem")) {
+    return json({ status: "answered", ...FAQ_NOTIFICATION_REPORT, topics: previous, device: previousDevice });
+  }
   const symptom = normalized.match(FAQ_NOTIFICATION_SYMPTOM);
   if (symptom) {
     const topic = "notification_problem";
@@ -590,10 +638,13 @@ async function answerFaq(req: Request, message: unknown, context: {
       });
     }
   }
+  if (!KEY) return json({ status: "unavailable" });
   const answers = await ask({
     質問: question,
     直前の話題: previous.map((topic) => FAQ[topic].topic),
     確認中の端末: previousDevice ? FAQ_NOTIFICATION_DEVICES[previousDevice].label : null,
+    今の画面: typeof context.screen === "string" && Object.hasOwn(FAQ_SCREENS, context.screen)
+      ? FAQ_SCREENS[context.screen as keyof typeof FAQ_SCREENS] : null,
     案内: Object.fromEntries(Object.entries(FAQ).map(([id, item]) => [id, item.answer])),
   }, FAQ_Q);
   const deviceChoice = answers.device?.choice;
@@ -638,7 +689,8 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST だけ使えます" }, 405);
   let body: { mode?: string; table?: string; id?: string; conversation_id?: string; message?: unknown;
-    previous_topic?: unknown; previous_topics?: unknown; previous_device?: unknown };
+    previous_topic?: unknown; previous_topics?: unknown; previous_device?: unknown;
+    screen?: unknown; quick_topic?: unknown };
   try {
     body = await req.json();
   } catch {
