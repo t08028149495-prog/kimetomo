@@ -1138,7 +1138,7 @@ async function joinChat(room) {
     // スタンプ用の表がある場合だけ購読（無い表を購読するとチャット全体のリアルタイムが止まるため）
     // スタンプの変化はリアルタイムで受け取らない（データベースの負担を減らすため。次のメッセージや開き直しで反映）
     chatChannel=next;
-    next.subscribe(status=>{if(version!==chatJoinVersion)return;if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')note('リアルタイム接続が不安定です。更新してください。','error')});
+    next.subscribe(status=>{if(version!==chatJoinVersion)return;if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')kmChatNotice('リアルタイム接続が不安定です。更新してください。','error')});
   });
   return chatJoinQueue;
 }
@@ -1172,7 +1172,7 @@ async function joinChat(room) {
            :client.from('circle_messages').select('id,sender_id,body,created_at,reply_to').eq('room_id',room).order('created_at',{ascending:false}).limit(50),
       window.kmWomenRooms?.has(String(room))?client.from('circle_media').select('id,sender_id,object_path,created_at').eq('room_id',room).order('created_at',{ascending:false}).limit(30):Promise.resolve({data:[],error:null})
     ]);
-    if(messages.error){note('チャット取得失敗: '+safeError(messages.error),'error');return}
+    if(messages.error){kmChatNotice('チャット取得失敗: '+safeError(messages.error),'error');return}
     if(kmInc){
       const seen=new Set(kmChatCache.msgs.map(m=>m.id));const fresh=(messages.data||[]).filter(m=>!seen.has(m.id));
       const freshReacts=fresh.length&&!kmRows?await kmFetchChatReactions(fresh.map(m=>m.id)):new Map();
@@ -1238,10 +1238,16 @@ async function joinChat(room) {
 const kmChatMediaUrls=new Map();
 async function kmChatMediaUrl(path){const c=kmChatMediaUrls.get(path);if(c&&Date.now()-c.at<50*60000)return c.url;const {data,error}=await client.storage.from('circle-private-media').createSignedUrl(path,3600);if(error)return null;kmChatMediaUrls.set(path,{url:data.signedUrl,at:Date.now()});return data.signedUrl}
 function kmPaintChatPhoto(){$('chat-photo-btn')?.classList.toggle('hide',!window.kmWomenRooms?.has(String($('chat-room').value||''))||window.kmWomenProbation>0)}
+function kmChatNotice(message,kind=''){
+ const status=$('km-chat-notice');
+ status.textContent=message;
+ status.className=message?'notice '+kind:'hide';
+}
+window.kmChatNotice=kmChatNotice;
 async function kmDeleteChatPhoto(item){if(!confirm('この写真を削除しますか？（元に戻せません）'))return;try{const {data,error}=await client.from('circle_media').delete().eq('id',item.id).select('id');if(error)throw error;if(!data?.length)throw Error('削除できる権限がありません');await client.storage.from('circle-private-media').remove([item.object_path]);kmChatMediaUrls.delete(item.object_path);await loadChat()}catch(e){note('写真を削除できませんでした: '+safeError(e),'error')}}
-async function sendChatPhoto(file){const room=$('chat-room').value;if(!room||!file||!current||!window.kmWomenRooms?.has(String(room))||window.kmWomenProbation>0)return;const {data:left,error:le}=await client.rpc('kimetomo_chat_photos_left');if(!le&&left<=0){note('写真は1日5枚までです。明日（日本時間の0時すぎ）にまた送れます。','error');return}if(!confirm('この写真をチャットに送りますか？'+(le?'':'（今日はあと'+left+'枚）')))return;busy('chat-photo-btn',true);note('写真を送信中…');try{const blob=await kmMakePostImage(file);const path=room+'/'+current.id+'/'+crypto.randomUUID()+'.jpg';const {error:ue}=await client.storage.from('circle-private-media').upload(path,blob,{contentType:'image/jpeg',upsert:false});if(ue)throw ue;const {error}=await client.from('circle_media').insert({room_id:room,sender_id:current.id,object_path:path,mime_type:'image/jpeg',file_size:blob.size});if(error){await client.storage.from('circle-private-media').remove([path]);throw error}window.kmChatForceBottom=true;note('');await loadChat()}catch(e){const m=String(e?.message||'');note(m.includes('1日5枚')?m:'写真を送れませんでした: '+safeError(e),'error')}finally{busy('chat-photo-btn',false)}}
+async function sendChatPhoto(file){const room=$('chat-room').value;if(!room||!file||!current||!window.kmWomenRooms?.has(String(room))||window.kmWomenProbation>0)return;const {data:left,error:le}=await client.rpc('kimetomo_chat_photos_left');if(!le&&left<=0){kmChatNotice('写真は1日5枚までです。明日（日本時間の0時すぎ）にまた送れます。','error');return}if(!confirm('この写真をチャットに送りますか？'+(le?'':'（今日はあと'+left+'枚）')))return;busy('chat-photo-btn',true);kmChatNotice('写真を送信中…');try{const blob=await kmMakePostImage(file);const path=room+'/'+current.id+'/'+crypto.randomUUID()+'.jpg';const {error:ue}=await client.storage.from('circle-private-media').upload(path,blob,{contentType:'image/jpeg',upsert:false});if(ue)throw ue;const {error}=await client.from('circle_media').insert({room_id:room,sender_id:current.id,object_path:path,mime_type:'image/jpeg',file_size:blob.size});if(error){await client.storage.from('circle-private-media').remove([path]);throw error}window.kmChatForceBottom=true;kmChatNotice('');await loadChat()}catch(e){const m=String(e?.message||'');kmChatNotice(m.includes('1日5枚')?m:'写真を送れませんでした: '+safeError(e),'error')}finally{busy('chat-photo-btn',false)}}
 let kmChatSending=false; // 送っている間に Enter を続けて押しても、同じ文を重ねて送らない
-async function sendChat(){if(kmChatSending)return;const room=$('chat-room').value,raw=$('chat-text').value,body=raw.trim();if(!room||!body)return;if(!window.kmWarnOk?.(body))return;kmChatSending=true;busy('chat-send',true);try{const row={room_id:room,sender_id:current.id,body};const rt=window.kmChatReplyId?.();if(rt)row.reply_to=rt;const {error}=await client.from('circle_messages').insert(row);if(error)throw error;{const v=$('chat-text').value;if(v.startsWith(raw))$('chat-text').value=v.slice(raw.length)}window.kmChatReplyDone?.();window.kmChatForceBottom=true;await loadChat({inc:true})}catch(e){note('送信失敗: '+safeError(e),'error')}finally{kmChatSending=false;busy('chat-send',false)}}
+async function sendChat(){if(kmChatSending)return;const room=$('chat-room').value,raw=$('chat-text').value,body=raw.trim();if(!room||!body)return;if(!window.kmWarnOk?.(body))return;kmChatSending=true;busy('chat-send',true);kmChatNotice('');try{const row={room_id:room,sender_id:current.id,body};const rt=window.kmChatReplyId?.();if(rt)row.reply_to=rt;const {error}=await client.from('circle_messages').insert(row);if(error)throw error;{const v=$('chat-text').value;if(v.startsWith(raw))$('chat-text').value=v.slice(raw.length)}window.kmChatReplyDone?.();window.kmChatForceBottom=true;await loadChat({inc:true})}catch(e){kmChatNotice('送信失敗: '+safeError(e),'error')}finally{kmChatSending=false;busy('chat-send',false)}}
 
 let roomAdminReady = false;
 

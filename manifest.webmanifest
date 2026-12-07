@@ -1,7 +1,7 @@
 {
-  "name": "キメ友 - 友達専用SNS",
+  "name": "キメ友SNS",
   "short_name": "キメ友",
-  "description": "管理者承認制のプライベートSNS",
+  "description": "友達とつながる招待制のプライベートSNS",
   "lang": "ja",
   "start_url": "./",
   "scope": "./",

@@ -52,9 +52,14 @@
  // 引っぱって更新（pull-refresh.js）でも次の話題へ
  window.kmTopicNext=()=>{n++;savePos();idx=n%pool.length;render()};
  // ✨ AIの今日のお題（supabase/functions/kimetomo-ai-topic）。1日分を端末に覚えて、1日1回だけ読む
- const ck='ai-topic2-'+day;
+ const ck='ai-topic2';
  const useAI=list=>{const l=(Array.isArray(list)?list:[]).filter(x=>x&&typeof x.t==='string'&&x.t).slice(0,3);if(!l.length)return;ai=l;pool=[...l.map(x=>x.t),...daily];idx=n%pool.length;render()};
- const cached=UNDERGROUND?null:window.kmDC?.get(ck,86400e3);
+ const stored=UNDERGROUND?null:window.kmDC?.get(ck,86400e3);
+ const cached=UNDERGROUND?null:stored?.day===day?stored.list:window.kmDC?.get(ck+'-'+day,86400e3);
+ if(!UNDERGROUND&&cached&&stored?.day!==day)window.kmDC?.set(ck,{day,list:cached});
+ try{
+  for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(/^km-c-ai-topic2-\d{4}-\d{2}-\d{2}$/.test(key||''))localStorage.removeItem(key)}
+ }catch{}
  if(UNDERGROUND){}
  else if(cached)useAI(cached);
  else{
@@ -64,7 +69,7 @@
    if(typeof client==='undefined'||!client||typeof current==='undefined'||!current){if(++waited<90)setTimeout(load,2000);return}
    let list=null;
    try{const r=await client.functions.invoke('kimetomo-ai-topic',{body:{}});if(r?.data?.day===day)list=r.data.topics}catch{}
-   if(Array.isArray(list)&&list.length){window.kmDC?.set(ck,list);useAI(list)}
+   if(Array.isArray(list)&&list.length){window.kmDC?.set(ck,{day,list});useAI(list)}
    // ほかの人のときに作っている途中なら、30秒後にもう1回だけ聞く
    else if(!retried){retried=true;setTimeout(load,30000)}
   };
