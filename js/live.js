@@ -58,7 +58,7 @@
   const n=fresh.size;if(!n){b?.remove();return}
   if(!b){
    b=document.createElement('button');b.type='button';b.id='km-live-new';b.className='km-live-new';
-   b.onclick=async()=>{fresh.clear();pill();await loadTimeline();document.getElementById('timeline')?.scrollIntoView({behavior:'smooth',block:'start'})};
+   b.onclick=async()=>{if(window.kmConfirmTimelineRefresh?.()===false)return;fresh.clear();pill();await loadTimeline();document.getElementById('timeline')?.scrollIntoView({behavior:'smooth',block:'start'})};
    document.getElementById('timeline-feed')?.before(b);
   }
   b.textContent='⬆ 新しい投稿が '+(n>9?'10 件以上':n+' 件')+'あります（タップで表示）';

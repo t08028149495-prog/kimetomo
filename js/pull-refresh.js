@@ -17,11 +17,12 @@
  window.addEventListener('touchstart',e=>{if(window.scrollY>0||e.touches.length!==1||inScroller(e.target))return;startY=e.touches[0].clientY;dist=0;active=false},{passive:true});
  window.addEventListener('touchmove',e=>{if(startY===null)return;const dy=e.touches[0].clientY-startY;if(dy<=0||window.scrollY>0){if(active)reset();startY=null;return}active=true;dist=dy*0.55;paint()},{passive:true});
  window.addEventListener('touchend',()=>{if(startY===null)return;const go=active&&dist>=TH;reset();if(!go)return;
-  if(!document.getElementById('km-update')?.classList.contains('hide')&&typing()&&!confirm('入力中の内容が消えますが、更新しますか？'))return;
-  text.textContent='更新中…';ind.style.opacity='1';ind.style.transform='translate(-50%,20px)';
   // 新しい版があるときだけページごと読み込み直す。ふだんは今のタブのデータだけを読み直す（速い）
-  const updateReady=!document.getElementById('km-update')?.classList.contains('hide');
-  if(updateReady||!window.kmRefreshData){/* 古いページをしまっていても新しい方を開く */fetch(location.href,{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());return}
+  const reloadPage=!document.getElementById('km-update')?.classList.contains('hide')||!window.kmRefreshData;
+  if(reloadPage&&typing()&&!confirm('入力中の内容が消えますが、更新しますか？'))return;
+  if(!reloadPage&&window.kmActiveTab==='timeline'&&window.kmConfirmTimelineRefresh?.()===false)return;
+  text.textContent='更新中…';ind.style.opacity='1';ind.style.transform='translate(-50%,20px)';
+  if(reloadPage){/* 古いページをしまっていても新しい方を開く */fetch(location.href,{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());return}
   try{window.kmTopicNext?.()}catch{}
   Promise.resolve(window.kmRefreshData()).catch(()=>{}).finally(()=>{text.textContent='更新しました';setTimeout(reset,600)})},{passive:true});
  reset();

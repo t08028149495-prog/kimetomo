@@ -534,6 +534,7 @@ async function kmRenderDiscussion(post,card,comments,reactions,profiles,adminIds
   async function removeComment(c){const byAdmin=c.author_id!==current.id;let reason=null;if(byAdmin){reason=kmAskDeleteReason('コメント');if(!reason)return}else if(!confirm('このコメントを削除しますか？（返信も削除されます）'))return;const q=await client.from('kimetomo_timeline_comments').delete().eq('id',c.id).match(adminIds.has(current.id)?{}:{author_id:current.id});if(q.error){timelineStatus(safeError(q.error));return}const done=byAdmin?await kmNotifyDeleted(c.author_id,'コメント',reason,c.body):'';await kmReloadDiscussion();if(done)timelineStatus(done)}
   function addComment(c,depth,top){
     const item=document.createElement('div');item.className='km-comment'+(depth?' reply':'');
+    item.id='km-comment-'+c.id;
     const head=document.createElement('div');head.className='km-comment-head';
     const anonC=!!post.anonymous&&!!window.kmAnon?.carrier&&c.author_id===window.kmAnon.carrier;const name=document.createElement('strong');name.style.fontSize='13px';name.textContent=anonC?'🌷 相談した人':(profiles.get(c.author_id)?.name||'メンバー');if(!anonC)name.dataset.kmUid=c.author_id;const nameBtn=document.createElement('button');nameBtn.type='button';nameBtn.className='km-comment-author';nameBtn.title='プロフィールを見る';nameBtn.setAttribute('aria-label',name.textContent+'のプロフィールを開く');nameBtn.append(name);nameBtn.onclick=()=>{if(!anonC)kmOpenMemberProfile(c.author_id,profiles.get(c.author_id)||{name:name.textContent},adminIds.has(c.author_id))};head.append(nameBtn);
     if(!anonC){const kmB=kimetomoBadge(c.author_id,adminIds);if(kmB){/* 名前と印を縦に並べる箱 */const col=document.createElement('span');col.className='km-name-col';nameBtn.replaceWith(col);col.append(nameBtn,kmB)}}
@@ -591,6 +592,11 @@ function kmEditPost(post,bodyEl,btn){
 // タイムライン（テーブルとRLSは同梱SQLで作成）
 let timelineLoading=false,kmTimelineLimit=20;
 const timelineStatus=message=>{$('timeline-status').textContent=message||''};
+function kmConfirmTimelineRefresh(){
+ const drafts=$('timeline-feed')?.querySelectorAll('textarea,input[type="text"]')||[];
+ return ![...drafts].some(input=>input.value.trim())||confirm('入力中の内容が消えますが、更新しますか？');
+}
+window.kmConfirmTimelineRefresh=kmConfirmTimelineRefresh;
 let kmTimelineP=null,kmTimelineAgain=false,kmExtraPostId=null;
 // 読み込み中にもう一度呼ばれたら捨てずに、終わったあと1回だけ読み直す
 function loadTimeline(){
@@ -679,7 +685,7 @@ async function loadTimelineOnce(){
       await kmRenderDiscussion(post,card,comments,reactions,profiles,adminIds);
       feed.append(card);
     }
-    timelineStatus('');if(kmFull&&kmTimelineLimit<500){const more=document.createElement('button');more.type='button';more.className='ghost full km-more';more.textContent='もっと見る（前の投稿を読み込む）';more.onclick=async()=>{more.disabled=true;more.textContent='読み込み中…';const y=window.scrollY;kmTimelineLimit+=20;await loadTimeline();window.scrollTo(0,y)};feed.append(more)};kmTryFocusPost();window.kmTimelineMarkSeen?.(posts);window.kmLoadMoods?.();window.kmDecorateMoods?.();
+    timelineStatus('');if(kmFull&&kmTimelineLimit<500){const more=document.createElement('button');more.type='button';more.className='ghost full km-more';more.textContent='もっと見る（前の投稿を読み込む）';more.onclick=async()=>{if(!kmConfirmTimelineRefresh())return;more.disabled=true;more.textContent='読み込み中…';const y=window.scrollY;kmTimelineLimit+=20;await loadTimeline();window.scrollTo(0,y)};feed.append(more)};kmTryFocusPost();window.kmTimelineMarkSeen?.(posts);window.kmLoadMoods?.();window.kmDecorateMoods?.();
   }catch(e){timelineStatus('タイムラインを読み込めません: '+safeError(e)+'（先に同梱のSQLを実行してください）')}
   finally{timelineLoading=false}
 }
@@ -715,9 +721,9 @@ let kmUnreadRetry=null;
 async function kmCheckUnread(retry){
  if(!current||!client)return;
  if(!$('km-notify-panel').classList.contains('hide'))return kmLoadNotifications();
- const {data,error}=await client.from('kimetomo_bell_notifications').select('actor_id,kind').eq('recipient_id',current.id).neq('kind','chat').is('read_at',null).limit(200);
+ const {data,error}=await client.from('kimetomo_bell_notifications').select('actor_id,kind,ref_id').eq('recipient_id',current.id).neq('kind','chat').is('read_at',null).limit(200);
  if(error){if(!retry){clearTimeout(kmUnreadRetry);kmUnreadRetry=setTimeout(()=>kmCheckUnread(true),3000)}return}
- // 同じ人からの通知は 1 件として数える（一覧と数をそろえる）
+ // 同じ人から同じ行き先への通知は 1 件として数える（一覧と数をそろえる）
  const count=new Set((data||[]).map((n,i)=>kmNoticeGroupKey(n)||'one:'+i)).size;
  kmSetDmBadge((data||[]).filter(n=>n.kind==='dm').length);
  const badge=$('km-notify-count');badge.textContent=count>99?'99+':String(count||0);badge.classList.toggle('hide',!count);$('km-notify-button').classList.toggle('km-has-unread',!!count);
@@ -749,13 +755,13 @@ window.kmRefreshData=async()=>{
  await Promise.all(jobs);
 };
 let kmNoticeUnreadIds=[],kmNoticeDmLeft=0;
-// 同じ人からの通知をまとめるための目印（管理者のお知らせ・機能リクエストなど、人からでないものはまとめない）
-// 個人チャットは、同じ人のほかの通知とは別にまとめる（会話を開くまで未読のまま残すため）
+// 同じ人・種類・行き先の通知をまとめる。個人チャットは相手ごとにまとめる。
 function kmNoticeGroupKey(n){
  if(!n.actor_id||n.kind==='admin_notice'||n.kind.startsWith('request'))return null;
- return 'actor:'+n.actor_id+(n.kind==='dm'?':dm':'');
+ if(n.kind==='dm')return 'dm:'+n.actor_id;
+ return n.ref_id?JSON.stringify([n.actor_id,n.kind,n.ref_id]):null;
 }
-// 新しい順の通知を、同じ人ごとに 1 件（いちばん新しいもの）にまとめる
+// まとめた通知は、いちばん新しいものを先頭に表示する。
 function kmGroupNotices(notices){
  const out=[],byKey=new Map();
  for(const n of notices){
@@ -780,6 +786,17 @@ async function kmMarkShownNoticesRead(){
  setTimeout(()=>{document.querySelectorAll('#km-notify-list .km-notify-item.unread').forEach(b=>{if((b.dataset.ids||'').split(',').every(id=>done.has(id)))b.classList.remove('unread')})},3000);
 }
 let kmNotifyAgain=false;
+const kmAdminNoticeItems=new Map([
+ ['report','km-report-fold'],['bug','km-bugadm-fold'],['flag','km-flag-fold'],
+ ['wroom','km-wroom-fold'],['wroomflag','km-wroom-fold'],['wroom_male','km-wroom-fold'],['wroom_guard','km-wroom-fold'],
+ ['waitlist','km-waitlist-fold'],['waitlist_auto','km-waitlist-fold'],['support_paypay','km-support-fold']
+]);
+async function kmOpenNoticePost(id,comments=false,commentId=null){
+ window.kmActiveTab='timeline';window.kmSetNavReady(true);
+ const url=new URL(location.href);url.searchParams.delete('tab');history.replaceState(null,'',url.pathname+url.search+url.hash);
+ if(id)await window.kmOpenPost(id,{comments,commentId});
+ else timelineStatus('この通知から投稿を開けませんでした');
+}
 async function kmLoadNotifications(){
  if(!current||!client||!kmNotifyUserId||current.id!==kmNotifyUserId)return;
  // 読み込み中にほかの端末で既読になったなどで呼ばれたら、捨てずに、終わってからもう一度読む
@@ -813,24 +830,24 @@ async function kmLoadNotifications(){
       $('km-notify-panel').classList.add('hide');
       if(n.kind==='reaction'&&n.actor_id){const adm=await kimetomoFetchAdmins(client);kmOpenMemberProfile(n.actor_id,{name:names.get(n.actor_id)||'メンバー'},adm.has(n.actor_id));kmLoadNotifications();return}
       if(n.kind==='dm'){location.href='./dm.html?to='+encodeURIComponent(n.actor_id);return}
-      if(n.kind==='admin_notice'&&n.ref_id==='report'){window.kmOpenAdminItem?.('km-report-fold');kmLoadNotifications();return}
-      if(n.kind==='admin_notice'&&n.ref_id==='reportdone'){kmLoadNotifications();return}
-      if(n.kind==='admin_notice'&&n.ref_id==='bug'){window.kmOpenAdminItem?.('km-bugadm-fold');kmLoadNotifications();return}
-      if(n.kind==='admin_notice'&&n.ref_id==='bugreply'){const id='km-bug-fold';document.querySelector('.km-bottom-nav [data-km-go="profile"]')?.click();setTimeout(()=>{const f=document.getElementById(id);if(f){f.open=true;f.dispatchEvent(new Event('toggle'));f.scrollIntoView({behavior:'smooth',block:'start'})}},500);kmLoadNotifications();return}
-      if(n.kind==='admin_notice'&&(n.ref_id==='wroom'||n.ref_id==='wroomflag')){$('km-notify-panel').classList.add('hide');window.kmOpenAdminItem?.('km-wroom-fold');kmLoadNotifications();return}
-      if(n.kind==='admin_notice'&&(n.ref_id==='wroom_ok'||n.ref_id==='wroom_ng')){$('km-notify-panel').classList.add('hide');const rm=(n.url||'').match(/room=([0-9a-f-]+)/);if(rm)window.kmChatTargetRoom=rm[1];loadRooms().finally(()=>document.querySelector('.km-bottom-nav [data-km-go="chat"]')?.click());kmLoadNotifications();return}
-      if(n.kind==='admin_notice'&&/^(wpost|wcom|first):/.test(n.ref_id||'')){kmPendingPostId=n.ref_id.replace(/^(wpost|wcom|first):/,'');window.kmActiveTab='timeline';window.kmSetNavReady(true);const url=new URL(location.href);url.searchParams.delete('tab');history.replaceState(null,'',url.pathname+url.search+url.hash);await loadTimeline();kmTryFocusPost();kmLoadNotifications();return}
-      if(n.kind==='admin_notice'&&n.ref_id==='flag'){$('km-notify-panel').classList.add('hide');window.kmOpenAdminItem?.('km-flag-fold');kmLoadNotifications();return}
-      if(n.kind==='admin_notice'){window.kmOpenAdminItem?.('km-support-fold');kmLoadNotifications();return}
+      if(n.kind==='admin_notice'){
+        const item=kmAdminNoticeItems.get(n.ref_id);
+        if(item){if(window.kmIsAdmin)window.kmOpenAdminItem?.(item)}
+        else if(n.ref_id==='bugreply'){const id='km-bug-fold';document.querySelector('.km-bottom-nav [data-km-go="profile"]')?.click();setTimeout(()=>{const f=document.getElementById(id);if(f){f.open=true;f.dispatchEvent(new Event('toggle'));f.scrollIntoView({behavior:'smooth',block:'start'})}},500)}
+        else if(n.ref_id==='wroom_ok'||n.ref_id==='wroom_ng'||n.ref_id==='wroom_ai_free'){
+          const room=(n.url||'').match(/room=([0-9a-f-]+)/);
+          if(room)window.kmChatTargetRoom=room[1];
+          if(n.ref_id!=='wroom_ai_free')await loadRooms().catch(e=>console.warn('ルームの読み込み:',e));
+          document.querySelector('.km-bottom-nav [data-km-go="chat"]')?.click();
+        }else if(/^(wpost|wcom|first):/.test(n.ref_id||''))await kmOpenNoticePost(n.ref_id.replace(/^(wpost|wcom|first):/,''),n.ref_id.startsWith('wcom:'));
+        kmLoadNotifications();return;
+      }
       if(n.kind.startsWith('request')){kmLoadNotifications();return}
       if(n.kind==='chat'||n.kind==='chat_reply'){if(n.ref_id)window.kmChatTargetRoom=String(n.ref_id);if(n.kind==='chat_reply'){const mm=(n.url||'').match(/msg=([0-9a-f-]+)/);window.kmChatFocusMsg=mm?mm[1]:null}document.querySelector('.km-bottom-nav [data-km-go="chat"]')?.click();kmLoadNotifications();return}
-      kmPendingPostId=n.ref_id;
-      window.kmActiveTab='timeline';window.kmSetNavReady(true);
-      const url=new URL(location.href);url.searchParams.delete('tab');history.replaceState(null,'',url.pathname+url.search+url.hash);
-      await loadTimeline();kmTryFocusPost();kmLoadNotifications();
+      await kmOpenNoticePost(n.ref_id,n.kind==='comment'||n.kind==='reply');kmLoadNotifications();
     };
     list.append(b);
-    if(n.kind==='reaction'&&n.ref_id){const go=document.createElement('button');go.type='button';go.className='ghost km-notify-sub';const rcom=String(n.ref_id).startsWith('rcom:');go.textContent=rcom?'📄 リアクションされたコメントの投稿を見る':'📄 リアクションされた投稿を見る';go.onclick=async()=>{if(!n.read_at)await client.from('kimetomo_bell_notifications').update({read_at:new Date().toISOString()}).in('id',n.ids).eq('recipient_id',userId);$('km-notify-panel').classList.add('hide');kmPendingPostId=rcom?(new URLSearchParams(String(n.url||'').split('?')[1]||'').get('post')||null):n.ref_id;window.kmActiveTab='timeline';window.kmSetNavReady(true);const url=new URL(location.href);url.searchParams.delete('tab');history.replaceState(null,'',url.pathname+url.search+url.hash);await loadTimeline();kmTryFocusPost();kmLoadNotifications()};list.append(go)}
+    if(n.kind==='reaction'&&n.ref_id){const go=document.createElement('button');go.type='button';go.className='ghost km-notify-sub';const rcom=String(n.ref_id).startsWith('rcom:');go.textContent=rcom?'📄 リアクションされたコメントの投稿を見る':'📄 リアクションされた投稿を見る';go.onclick=async()=>{if(!n.read_at)await client.from('kimetomo_bell_notifications').update({read_at:new Date().toISOString()}).in('id',n.ids).eq('recipient_id',userId);$('km-notify-panel').classList.add('hide');const postId=rcom?new URLSearchParams(String(n.url||'').split('?')[1]||'').get('post'):n.ref_id;await kmOpenNoticePost(postId,rcom,rcom?n.ref_id.slice(5):null);kmLoadNotifications()};list.append(go)}
   }
   $('km-notify-status').textContent=notices.length>=100?'新しい順に100件を表示しています':'';
  }catch(e){$('km-notify-status').textContent='通知の取得に失敗: '+safeError(e)}
@@ -933,14 +950,24 @@ window.kmJumpToPost=async(id,createdAt)=>{
  }catch{return false}
  return hit();
 };
+let kmPendingDiscussion=null;
 function kmTryFocusPost(){
  if(!kmPendingPostId||kmTimelineAgain)return;
  const el=document.getElementById('km-post-'+kmPendingPostId);
- if(el){el.classList.add('km-highlight');el.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>el.classList.remove('km-highlight'),2500);kmPendingPostId=null}
- else{timelineStatus('この投稿は表示できません（削除されたか、非表示にしている人の投稿です）');kmPendingPostId=null}
+ const discussion=kmPendingDiscussion?.postId===kmPendingPostId?kmPendingDiscussion:null;
+ kmPendingPostId=null;kmPendingDiscussion=null;
+ if(!el){timelineStatus('この投稿は表示できません（削除されたか、非表示にしている人の投稿です）');return}
+ let target=el;
+ if(discussion){
+   el.querySelector('.km-comment-area')?.classList.remove('hide');
+   el.querySelector('.km-comment-toggle')?.setAttribute('aria-expanded','true');
+   const comment=discussion.commentId&&document.getElementById('km-comment-'+discussion.commentId);
+   if(comment&&el.contains(comment))target=comment;
+ }
+ target.classList.add('km-highlight');target.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>target.classList.remove('km-highlight'),2500);
 }
 // 通報の一覧などから投稿を開く（js/report.js）。開けたら true
-window.kmOpenPost=async id=>{kmPendingPostId=id;await loadTimeline();kmTryFocusPost();return !!document.getElementById('km-post-'+id)};
+window.kmOpenPost=async(id,{comments=false,commentId=null}={})=>{if(!id)return false;kmPendingPostId=id;kmPendingDiscussion=comments?{postId:id,commentId}:null;await loadTimeline();kmTryFocusPost();return !!document.getElementById('km-post-'+id)};
 window.kmLoadBlocks=()=>kmLoadBlocks();
 $('km-notify-button').onclick=async()=>{$('km-notify-panel').classList.toggle('hide');if(!$('km-notify-panel').classList.contains('hide')){$('km-notify-panel').scrollIntoView({behavior:'smooth',block:'start'});await kmLoadNotifications();kmMarkShownNoticesRead()}};
 $('km-notify-close').onclick=()=>$('km-notify-panel').classList.add('hide');
@@ -1021,7 +1048,7 @@ $('timeline-submit').onclick=async()=>{
   catch(e){timelineStatus('投稿できません: '+safeError(e))}
   finally{busy('timeline-submit',false)}
 };
-$('timeline-reload').onclick=()=>{try{window.kmTopicNext?.()}catch{}return loadTimeline()};
+$('timeline-reload').onclick=()=>{if(!kmConfirmTimelineRefresh())return;try{window.kmTopicNext?.()}catch{}return loadTimeline()};
 $('km-poll-toggle').onclick=()=>{const c=$('km-poll-compose');c.classList.toggle('hide');$('km-poll-toggle').textContent=c.classList.contains('hide')?'📊 アンケート':'✕ アンケート'};
 
 let activeRoom='';

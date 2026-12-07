@@ -35,8 +35,9 @@
 
  // ほかの画面（ベルの通知など）から、管理者用の項目を開く
  window.kmOpenAdminItem=id=>{
-  document.querySelector('.km-bottom-nav [data-km-go="admin"]')?.click();
+  if(!window.kmIsAdmin)return;
   const el=document.getElementById(id);if(!el)return;
+  document.querySelector('.km-bottom-nav [data-km-go="admin"]')?.click();
   select(el.dataset.kmAdminGroup||groupOf(el),true);
   setTimeout(()=>{if(el.tagName==='DETAILS'){if(el.open)el.dispatchEvent(new Event('toggle'));else el.open=true}el.scrollIntoView({behavior:'smooth',block:'start'})},300);
  };
