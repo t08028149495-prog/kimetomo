@@ -226,21 +226,33 @@ const FAQ = {
 const FAQ_MATCH_MIN = 0.8;
 const FAQ_TOPIC_MIN = 0.75;
 const FAQ_FOLLOW_UP_MIN = 0.8;
+const FAQ_TOPICS = Object.fromEntries(Object.entries(FAQ).map(([id, item]) => [id, item.topic]));
+function isFaqTopic(value: unknown): value is keyof typeof FAQ {
+  return typeof value === "string" && Object.hasOwn(FAQ, value);
+}
 const FAQ_Q: Record<string, Q> = {
   covered: {
     type: "noul",
-    instructions: "`質問` に書かれた依頼は、`案内` の中の一つの回答だけで全体に答えられる、キメ友の一般的な使い方の質問ですか？",
+    instructions: "`質問` のすべてに、`案内` の中の一つか二つの回答で答えられますか？ 質問が前の話題を指しているときだけ、`直前の話題` を参照してください。",
     criteria: {
-      true: "一つの案内に手順が書かれていて、その手順を説明すれば質問の全体に答えられる",
-      false: "案内にないことを聞いている、複数の手順を聞いている、不具合や被害を報告している、個別のアカウントやメッセージの確認、通報、利用停止への異議、削除依頼、金銭に関する対応を求めている、または何の手順を聞いているか分からない",
+      true: "一つか二つの案内に手順が書かれていて、合わせると質問の全体に答えられる",
+      false: "案内にないことを聞いている、三つ以上の案内が必要、不具合や被害を報告している、個別のアカウントやメッセージの確認、通報、利用停止への異議、削除依頼、金銭に関する対応を求めている、または何の手順を聞いているか分からない",
     },
   },
   topic: {
     type: "choice",
-    instructions: "`質問` に書かれた内容の全体に答えられる案内は、`案内` の中のどれですか？",
+    instructions: "`質問` が最初に尋ねていることに答えられる案内は、`案内` の中のどれですか？ 前の話題を指しているときだけ、`直前の話題` を参照してください。",
     criteria: {
-      ...Object.fromEntries(Object.entries(FAQ).map(([id, item]) => [id, item.topic])),
-      none: "当てはまる案内がない、または質問の一部にしか答えられない",
+      ...FAQ_TOPICS,
+      none: "最初に尋ねていることに当てはまる案内がない",
+    },
+  },
+  second_topic: {
+    type: "choice",
+    instructions: "`質問` が尋ねている二つ目の別の使い方に答えられる案内は、`案内` の中のどれですか？",
+    criteria: {
+      ...FAQ_TOPICS,
+      none: "質問が一つだけ、または二つ目の質問に当てはまる案内がない",
     },
   },
   follow_up: {
@@ -385,7 +397,7 @@ async function checkDm(req: Request, convId: string) {
   return json({ warn: dmWarn(a, myReplies), last: last.id });
 }
 
-async function answerFaq(req: Request, message: unknown) {
+async function answerFaq(req: Request, message: unknown, previousTopic: unknown) {
   if (typeof message !== "string" || !message.trim() || message.length > 300) {
     return json({ error: "質問は300文字以内で入力してください" }, 400);
   }
@@ -409,18 +421,29 @@ async function answerFaq(req: Request, message: unknown) {
 
   const answers = await ask({
     質問: message.trim(),
+    直前の話題: isFaqTopic(previousTopic) ? FAQ[previousTopic].topic : null,
     案内: Object.fromEntries(Object.entries(FAQ).map(([id, item]) => [id, item.answer])),
   }, FAQ_Q);
   const topic = answers.topic?.choice;
-  if (topic && Object.hasOwn(FAQ, topic) && p(answers, "covered") >= FAQ_MATCH_MIN &&
-    (answers.topic?.probabilities?.[topic] ?? 0) >= FAQ_TOPIC_MIN) {
-    const { answer, guide } = FAQ[topic as keyof typeof FAQ];
-    return json({ status: "answered", answer, guide });
-  }
+  const second = answers.second_topic?.choice;
   const followUp = answers.follow_up;
   const next = followUp?.choice;
-  if ((next === "unclear" || next === "multiple" || next === "unrelated") &&
-    (followUp?.probabilities?.[next] ?? 0) >= FAQ_FOLLOW_UP_MIN) {
+  const confidentFollowUp = next && (followUp?.probabilities?.[next] ?? 0) >= FAQ_FOLLOW_UP_MIN;
+  if (isFaqTopic(topic) && p(answers, "covered") >= FAQ_MATCH_MIN &&
+    (answers.topic?.probabilities?.[topic] ?? 0) >= FAQ_TOPIC_MIN) {
+    const { answer, guide } = FAQ[topic];
+    if (next === "multiple") {
+      if (isFaqTopic(second) && topic !== second &&
+        (answers.second_topic?.probabilities?.[second] ?? 0) >= FAQ_TOPIC_MIN) {
+        return json({ status: "answered", answer, guide, topic: second, extra: {
+          answer: FAQ[second].answer, guide: FAQ[second].guide,
+        } });
+      }
+    } else {
+      return json({ status: "answered", answer, guide, topic });
+    }
+  }
+  if (confidentFollowUp && (next === "unclear" || next === "multiple" || next === "unrelated")) {
     return json({ status: next });
   }
   return json({ status: "unmatched" });
@@ -430,7 +453,7 @@ async function answerFaq(req: Request, message: unknown) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST だけ使えます" }, 405);
-  let body: { mode?: string; table?: string; id?: string; conversation_id?: string; message?: unknown };
+  let body: { mode?: string; table?: string; id?: string; conversation_id?: string; message?: unknown; previous_topic?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -438,7 +461,7 @@ Deno.serve(async (req) => {
   }
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "形がちがいます" }, 400);
   try {
-    if (body.mode === "faq") return await answerFaq(req, body.message);
+    if (body.mode === "faq") return await answerFaq(req, body.message, body.previous_topic);
     if (!KEY) return json({ skipped: "no key", warn: null });
     if (body.mode === "dm" && body.conversation_id) return await checkDm(req, String(body.conversation_id));
     if (body.mode === "post" && body.id) {
