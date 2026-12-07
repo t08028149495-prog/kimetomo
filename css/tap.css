@@ -16,8 +16,8 @@ button:active,.km-bottom-nav a:active{transition-duration:.07s}
 .km-react:active,.km-creact-btn:active,.km-dm-pick:active,.km-chat-react:active,.km-bottom-nav button:active{opacity:1}
 
 /* ── 2) ボタンではない「押せるもの」（リンク・アイコン・名前・引用など）：押すと薄くなる ── */
-:where(a,summary,[role=button],.km-quote,.km-opt,.km-img-pick,.km-comment-avatar,.km-chat-who,.km-report-reason,.share-accordion-title,.km-quick-hint){transition:opacity .25s ease}
-:where(a,summary,[role=button],.km-quote,.km-opt,.km-img-pick,.km-comment-avatar,.km-chat-who,.km-report-reason,.share-accordion-title,.km-quick-hint):active{opacity:.32;transition-duration:.05s}
+:where(a,summary,[role=button],.km-quote,.km-opt,.km-img-pick,.km-comment-avatar,.km-chat-who,.km-report-reason,.share-accordion-title){transition:opacity .25s ease}
+:where(a,summary,[role=button],.km-quote,.km-opt,.km-img-pick,.km-comment-avatar,.km-chat-who,.km-report-reason,.share-accordion-title):active{opacity:.32;transition-duration:.05s}
 .km-bottom-nav a:active{opacity:1}
 
 /* ── 3) リアクションのはずみ：付けた瞬間に、小さく → 大きく（少しかたむく）→ 元の大きさ。

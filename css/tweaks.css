@@ -33,8 +33,6 @@
 .km-quick #timeline-body{flex:1;min-width:0;min-height:46px;max-height:220px;padding:12px 14px;border-radius:22px;border:1px solid #c96698;background:#1c1017;color:#fff;font:inherit;font-size:16px;line-height:1.4;resize:none;overflow-y:auto}
 .km-quick #timeline-body::placeholder{color:#c4abb7}
 .km-quick #timeline-submit{flex:0 0 auto;width:auto;margin:0;min-height:46px;padding:0 18px;border-radius:22px}
-.km-quick-hint{margin:2px 4px 8px;cursor:pointer;color:#fdb5da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.km-quick-hint.hide{display:none!important}
 #km-compose:not(.hide){margin-top:6px}
 
 

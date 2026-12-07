@@ -68,6 +68,7 @@
  const btn=document.getElementById('km-omikuji-draw'),box=document.getElementById('km-omikuji-result');
  if(!btn)return;
  const fortunes=[['大吉',8,'最高の一日になりそう！思いきって行動してみよう'],['中吉',14,'いい流れが来ています。人に親切にすると◎'],['小吉',18,'小さな幸せが見つかる日。身近なものを大切に'],['吉',22,'おだやかに過ごせそう。のんびりいこう'],['末吉',18,'あとからいいことがありそう。あせらずに'],['凶',6,'今日は無理せずゆっくり休もう。明日はきっと良くなる']];
+ const totalWeight=fortunes.reduce((total,fortune)=>total+fortune[1],0);
  const items=['おにぎり','あったかい飲み物','好きな音楽','お気に入りのタオル','散歩','甘いもの','ラーメン','早寝','温泉','推しの写真','新しい靴下','ゲーム','お茶','マンガ','窓をあける'];
  const colors=['赤','オレンジ','黄色','緑','水色','青','紫','ピンク','白','黒','金色','銀色'];
  function hash(str){let h=2166136261;for(const c of str){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0}
@@ -75,14 +76,14 @@
   if(typeof current==='undefined'||!current)return;
   const d=new Date(Date.now()+9*3600*1000).toISOString().slice(0,10);
   const h=hash(current.id+':'+d);
-  let r=h%100,f=fortunes[0];for(const x of fortunes){if(r<x[1]){f=x;break}r-=x[1]}
+  let r=h%totalWeight,f=fortunes[0];for(const x of fortunes){if(r<x[1]){f=x;break}r-=x[1]}
   const item=items[hash('i'+h)%items.length],color=colors[hash('c'+h)%colors.length];
   box.replaceChildren();
   const big=document.createElement('div');big.className='km-omikuji-big';big.textContent=f[0];
   const msg=document.createElement('div');msg.textContent=f[2];
   const lucky=document.createElement('div');lucky.className='small';lucky.textContent='ラッキーアイテム：'+item+'　ラッキーカラー：'+color;
   const share=document.createElement('button');share.type='button';share.className='ghost';share.textContent='タイムラインに投稿する';
-  share.onclick=()=>{const ta=document.getElementById('timeline-body');ta.value='🎴 今日のおみくじは【'+f[0]+'】でした！\n'+f[2]+'\nラッキーアイテム：'+item+'／ラッキーカラー：'+color+'\n'+ta.value;ta.focus();ta.scrollIntoView({behavior:'smooth',block:'center'})};
+  share.onclick=()=>{const ta=document.getElementById('timeline-body');ta.value='🎴 今日のおみくじは【'+f[0]+'】でした！\n'+f[2]+'\nラッキーアイテム：'+item+'／ラッキーカラー：'+color+'\n'+ta.value;ta.dispatchEvent(new Event('input',{bubbles:true}));ta.focus();ta.scrollIntoView({behavior:'smooth',block:'center'})};
   box.append(big,msg,lucky,share);box.classList.remove('hide');
   btn.classList.add('drawn');
  };

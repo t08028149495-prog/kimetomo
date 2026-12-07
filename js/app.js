@@ -1119,10 +1119,14 @@ $('timeline-submit').onclick=async()=>{
   const body=$('timeline-body').value.trim()||(imgFile?KM_IMAGE_ONLY:'');
   if(!current||!body){timelineStatus('投稿内容を入力してください');return}
   if(!window.kmWarnOk?.(body))return;
-  busy('timeline-submit',true);
   const pollOn=!$('km-poll-compose').classList.contains('hide');
   const options=[...document.querySelectorAll('.km-poll-opt')].map(i=>i.value.trim()).filter(Boolean);
-  if(pollOn&&options.length<2){timelineStatus('アンケートの選択肢を2つ以上入力してください');busy('timeline-submit',false);return}
+  if(pollOn){
+   if(options.length<2||options.length>4){timelineStatus('アンケートの選択肢を2〜4つ入力してください');return}
+   if(options.some(text=>[...text].length>40)){timelineStatus('アンケートの選択肢はそれぞれ40文字以内で入力してください');return}
+   if(!options.every(text=>window.kmWarnOk(text)))return;
+  }
+  busy('timeline-submit',true);
   // 🌷 名前を出さずに相談する（女性だけの投稿になる。画像・アンケートは付けられない）
   if($('km-anon-post')?.checked&&!$('km-anon-row')?.classList.contains('hide')){
    if(imgFile||pollOn||window.kmQuoteId?.()){timelineStatus('匿名の相談には、画像・アンケート・引用は付けられません');busy('timeline-submit',false);return}
@@ -1136,7 +1140,25 @@ $('timeline-submit').onclick=async()=>{
    if(imgFile){timelineStatus('画像を送信中…');const blob=await kmMakePostImage(imgFile);image_path=current.id+'/'+crypto.randomUUID()+'.jpg';const {error:ue}=await client.storage.from(KM_POST_IMAGES).upload(image_path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(ue){image_path=null;throw ue}}
    const row={author_id:current.id,body};if(image_path)row.image_path=image_path;if($('km-comments-off')?.checked)row.comments_off=true;if($('km-expire-24h')?.checked)row.expires_at=new Date(Date.now()+864e5).toISOString();if($('km-women-only')?.checked&&!$('km-women-only-row')?.classList.contains('hide'))row.women_only=true;if(window.kmQuoteId?.())row.quote_post_id=window.kmQuoteId();
    const {data:created,error}=await client.from('kimetomo_timeline_posts').insert(row).select('id').single();if(error){if(image_path)await client.storage.from(KM_POST_IMAGES).remove([image_path]).catch(()=>{});throw error}
-   if(pollOn){const {error:pe}=await client.from('kimetomo_timeline_polls').insert({post_id:created.id,options});if(pe){await client.from('kimetomo_timeline_posts').delete().eq('id',created.id).eq('author_id',current.id);throw pe}}
+   if(pollOn){
+    const {error:pe}=await client.from('kimetomo_timeline_polls').insert({post_id:created.id,options});
+    if(pe){
+     const undone=await client.from('kimetomo_timeline_posts').delete().eq('id',created.id).eq('author_id',row.author_id).select('id').maybeSingle();
+     if(undone.error||!undone.data){
+      console.warn('アンケート作成後の投稿の取り消し:',undone.error,pe);
+      await loadTimeline();
+      timelineStatus('アンケートを保存できませんでした。タイムラインに投稿が残っている場合は、投稿の「⋯」から削除できます。');
+      return;
+     }
+     if(image_path){
+      try{
+       const removed=await client.storage.from(KM_POST_IMAGES).remove([image_path]);
+       if(removed.error)console.warn('取り消した投稿の画像の削除:',removed.error);
+      }catch(error){console.warn('取り消した投稿の画像の削除:',error)}
+     }
+     throw pe;
+    }
+   }
    $('timeline-body').value='';if($('km-comments-off'))$('km-comments-off').checked=false;if($('km-expire-24h'))$('km-expire-24h').checked=false;if($('km-women-only'))$('km-women-only').checked=false;window.kmCloseCompose?.();document.querySelectorAll('.km-poll-opt').forEach(i=>i.value='');$('km-poll-compose').classList.add('hide');$('km-poll-toggle').textContent='📊 アンケート';kmClearImagePick();window.kmQuoteClear?.();
    await loadTimeline();timelineStatus('投稿しました');window.kmNotifyNudge?.()}
   catch(e){timelineStatus('投稿できません: '+safeError(e))}
