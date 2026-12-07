@@ -225,6 +225,7 @@ const FAQ = {
 };
 const FAQ_MATCH_MIN = 0.8;
 const FAQ_TOPIC_MIN = 0.75;
+const FAQ_FOLLOW_UP_MIN = 0.8;
 const FAQ_Q: Record<string, Q> = {
   covered: {
     type: "noul",
@@ -240,6 +241,16 @@ const FAQ_Q: Record<string, Q> = {
     criteria: {
       ...Object.fromEntries(Object.entries(FAQ).map(([id, item]) => [id, item.topic])),
       none: "当てはまる案内がない、または質問の一部にしか答えられない",
+    },
+  },
+  follow_up: {
+    type: "choice",
+    instructions: "`質問` の文面だけから分かる、書き手が知りたいことや相談の種類はどれですか？",
+    criteria: {
+      unclear: "「それはどうやるの？」や「どうすればいい？」のように、何の機能について聞いているか質問の文面だけでは分からない",
+      multiple: "通知設定と友達の招待のように、キメ友の一般的な使い方について、それぞれ別の手順を説明する必要がある質問を二つ以上している",
+      unrelated: "天気や他サービスの使い方など、キメ友に関係のない質問をしている",
+      other: "キメ友の使い方について具体的な質問を一つしている、不具合や被害を伝えている、またはアカウントの確認や利用停止の解除など運営による個別対応を求めている。個別対応を求めている場合は使い方の質問が混じっていてもこちら",
     },
   },
 };
@@ -405,6 +416,12 @@ async function answerFaq(req: Request, message: unknown) {
     (answers.topic?.probabilities?.[topic] ?? 0) >= FAQ_TOPIC_MIN) {
     const { answer, guide } = FAQ[topic as keyof typeof FAQ];
     return json({ status: "answered", answer, guide });
+  }
+  const followUp = answers.follow_up;
+  const next = followUp?.choice;
+  if ((next === "unclear" || next === "multiple" || next === "unrelated") &&
+    (followUp?.probabilities?.[next] ?? 0) >= FAQ_FOLLOW_UP_MIN) {
+    return json({ status: next });
   }
   return json({ status: "unmatched" });
 }
