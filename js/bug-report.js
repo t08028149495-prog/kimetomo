@@ -51,7 +51,7 @@
     const b=mk('button',st==='fixed'?'':'ghost',label);b.type='button';
     b.onclick=async()=>{const reply=prompt('報告した人への返事（空でもOK）',r.admin_reply||(st==='fixed'?'直しました。報告ありがとうございます！':''));if(reply===null)return;
      b.disabled=true;const {error:e}=await client.rpc('kimetomo_admin_update_bug',{p_id:r.id,p_status:st,p_reply:reply});
-     if(e){alert('保存できません: '+safeError(e));b.disabled=false;return}loadAdmin()};
+     if(e){alert('保存できません: '+safeError(e));b.disabled=false;return}await Promise.all([loadAdmin(),window.kmLoadAdminTodo?.()])};
     acts.append(b)}
    it.append(acts);alist.append(it);
   }

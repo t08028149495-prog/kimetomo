@@ -216,7 +216,7 @@
   list.replaceChildren();
   const pend=(rq.data||[]).filter(r=>r.status==='pending'),open=(rp.data||[]).filter(r=>r.status==='open');
   state.textContent=(pend.length||open.length)?'申請 '+pend.length+'件・知らせ '+open.length+'件':'対応が必要なことはありません';
-  const act=async(fn,args,b,ask)=>{if(ask&&!confirm(ask))return;b.disabled=true;const {error}=await client.rpc(fn,args);if(error){alert('できませんでした：'+err(error));b.disabled=false;return}loadAdmin()};
+  const act=async(fn,args,b,ask)=>{if(ask&&!confirm(ask))return;b.disabled=true;const {error}=await client.rpc(fn,args);if(error){alert('できませんでした：'+err(error));b.disabled=false;return}await Promise.all([loadAdmin(),window.kmLoadAdminTodo?.()])};
   list.append(mk('h4','km-wroom-h','参加の申請'));
   if(!rq.data?.length)list.append(mk('p','small','申請はまだありません。'));
   for(const r of rq.data||[]){

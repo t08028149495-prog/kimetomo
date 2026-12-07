@@ -70,7 +70,7 @@
     ['⚠️ まだ見ていない気になる投稿',(fl.data||[]).filter(x=>new Date(x.created_at).getTime()>day&&Number(x.id)>seen).length,'km-flag-fold'],
     ['🌷 女性だけの部屋の申請',(wq.data||[]).filter(x=>x.status==='pending').length,'km-wroom-fold'],
     ['🚩 女性だけの部屋からの知らせ',(wr.data||[]).filter(x=>x.status==='open').length,'km-wroom-fold'],
-    ['🐞 未対応の不具合報告',(bu.data||[]).filter(x=>x.status==='new').length,'km-bugadm-fold']
+    ['🐞 未対応の不具合報告',(bu.data||[]).filter(x=>x.status==='new'||x.status==='checking').length,'km-bugadm-fold']
    ].filter(x=>x[1]>0);
    // 読み込みに失敗しても止まらず 0件 に見えてしまうので、失敗したものは名前を出す
    const failed=[[rp,'通報'],[fl,'気になる投稿'],[wq,'女性だけの部屋の申請'],[wr,'女性だけの部屋からの知らせ'],[bu,'不具合報告']].filter(([r])=>r.error).map(([,name])=>name);
