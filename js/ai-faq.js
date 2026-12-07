@@ -10,13 +10,10 @@
     <h2 id="km-ai-faq-title">キメ友AI</h2>
     <div class="km-ai-faq-controls"><button id="km-ai-faq-reset" type="button" class="ghost" hidden>会話をリセット</button><button id="km-ai-faq-close" type="button" class="ghost" autofocus hidden>閉じる</button></div>
   </div>
-  <div id="km-ai-faq-suggestions" class="km-ai-faq-suggestions" role="group" aria-label="よくある質問">
-    <button class="ghost" type="button">通知をオンにするには？</button>
-    <button class="ghost" type="button">通知が届かない</button>
-    <button class="ghost" type="button">画像付きで投稿するには？</button>
-    <button class="ghost" type="button">友だちを招待するには？</button>
-    <button class="ghost" type="button">知らない人からのDMを止めるには？</button>
-  </div>
+  <details id="km-ai-faq-prompt-list" open>
+    <summary id="km-ai-faq-prompt-title">よくある質問</summary>
+    <div id="km-ai-faq-suggestions" class="km-ai-faq-suggestions"></div>
+  </details>
   <div id="km-ai-faq-log" role="log" aria-label="AIとのやりとり"></div>
   <form id="km-ai-faq-form">
     <label for="km-ai-faq-question">キメ友の使い方について質問する</label>
@@ -44,6 +41,8 @@
   const log = document.getElementById('km-ai-faq-log');
   const status = document.getElementById('km-ai-faq-status');
   const reset = document.getElementById('km-ai-faq-reset');
+  const promptList = document.getElementById('km-ai-faq-prompt-list');
+  const promptTitle = document.getElementById('km-ai-faq-prompt-title');
   const suggestions = document.getElementById('km-ai-faq-suggestions');
   const close = document.getElementById('km-ai-faq-close');
   const session = () => window.kmFaqSession?.() ?? {
@@ -66,13 +65,89 @@
     contact: { label: '運営に問い合わせる', href: './terms.html#contact' },
   };
   const followUp = {
-    unclear: 'どの機能について知りたいですか？「画像付きで投稿するには？」のように、機能名を入れて聞いてください。',
+    unclear: 'どの操作について知りたいですか？ 下の候補を選ぶか、機能名を入れて聞いてください。',
     multiple: '質問を1つずつ送ってください。たとえば、まず「通知をオンにするには？」と聞いてみてください。',
     unrelated: 'このチャットでは、キメ友の使い方をご案内しています。投稿やDM、通知などについて質問できます。',
   };
+  const prompts = {
+    home: [
+      ['notifications', '通知をオンにするには？'],
+      ['notification_problem', '通知が届かない'],
+      ['timeline', '画像付きで投稿するには？'],
+      ['invite', '友だちを招待するには？'],
+    ],
+    timeline: [
+      ['timeline', '画像付きで投稿するには？'],
+      ['edit_post', '自分の投稿を編集するには？'],
+      ['mute', '特定の人の投稿を非表示にするには？'],
+    ],
+    chat: [
+      ['group_chat', 'グループにメッセージを送るには？'],
+      ['group_reply', 'グループで発言に返信するには？'],
+      ['report', 'グループの発言を通報するには？'],
+    ],
+    dm: [
+      ['direct_message', 'DMを送るには？'],
+      ['dm_pin', 'よく話す相手を上に固定するには？'],
+      ['dm_settings', '知らない人からのDMを止めるには？'],
+    ],
+    profile: [
+      ['profile', '表示名やアイコンを変えるには？'],
+      ['notifications', '通知をオンにするには？'],
+      ['notification_problem', '通知が届かない'],
+      ['invite', '友だちを招待するには？'],
+    ],
+    blocked: [
+      ['block', 'ブロックを解除するには？'],
+      ['mute', 'ミュートすると何が変わる？'],
+      ['report', '通報するには？'],
+    ],
+  };
+  const promptTitles = {
+    timeline: 'タイムラインでよくある質問',
+    chat: 'グループでよくある質問',
+    dm: 'DMでよくある質問',
+    profile: 'プロフィールでよくある質問',
+    blocked: 'ブロック・通報について',
+  };
+  let promptScreen = null;
   let request = 0;
   let previousTopics = [];
   let previousDevice = null;
+
+  function currentScreen() {
+    if (location.pathname.endsWith('/dm.html')) return 'dm';
+    if (location.pathname.endsWith('/blocked.html')) return 'blocked';
+    const tab = document.body.dataset.kmTab;
+    return Object.hasOwn(prompts, tab) ? tab : 'home';
+  }
+
+  function addPromptButtons(group, screen, active = () => true) {
+    for (const [topic, question] of prompts[screen]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ghost';
+      button.textContent = question;
+      button.addEventListener('click', () => {
+        if (send.disabled || !available() || !active()) return;
+        const composerFocused = document.activeElement === button;
+        sendQuestion(question, screen, topic);
+        if (composerFocused) input.focus({ preventScroll: true });
+      });
+      group.append(button);
+    }
+  }
+
+  function refreshPrompts() {
+    const screen = currentScreen();
+    if (screen === promptScreen) return;
+    promptScreen = screen;
+    promptTitle.textContent = promptTitles[screen] ?? 'よくある質問';
+    suggestions.replaceChildren();
+    addPromptButtons(suggestions, screen);
+    input.placeholder = '例：' + prompts[screen][0][1];
+    promptList.open = !log.childElementCount;
+  }
 
   function syncLauncher() {
     const enabled = available();
@@ -83,6 +158,7 @@
       if (dialog.open) dialog.close();
     }
     launcher.hidden = !enabled || document.body.dataset.kmTab === 'ai';
+    refreshPrompts();
   }
   new MutationObserver(syncLauncher).observe(document.body, {
     attributes: true, attributeFilter: ['class', 'data-km-tab'],
@@ -93,6 +169,7 @@
   launcher.addEventListener('click', () => {
     if (!available() || dialog.open) return;
     close.hidden = false;
+    refreshPrompts();
     dialog.append(panel);
     dialog.showModal();
     log.scrollTop = log.scrollHeight;
@@ -182,6 +259,7 @@
     if (extra) addLine(entry, extra.answer, guideLink(extra.guide), extra.action, extra.options);
     log.append(entry);
     log.scrollTop = log.scrollHeight;
+    return entry;
   }
 
   function guideLink(guide) {
@@ -196,7 +274,7 @@
     }
     addMessage('あなた', question);
     reset.hidden = false;
-    suggestions.hidden = true;
+    promptList.open = false;
   }
 
   function clearConversation() {
@@ -208,25 +286,20 @@
     status.textContent = '';
     log.replaceChildren();
     reset.hidden = true;
-    suggestions.hidden = false;
+    promptList.open = true;
   }
   reset.addEventListener('click', () => {
     clearConversation();
     input.focus();
   });
-  suggestions.addEventListener('click', (event) => {
-    const button = event.target.closest('button');
-    if (!button || send.disabled) return;
-    input.value = button.textContent.trim();
-    input.focus({ preventScroll: true });
-    form.requestSubmit(send);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    sendQuestion(input.value.trim(), currentScreen());
   });
 
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
+  async function sendQuestion(question, screen, quickTopic) {
     const { client, user } = session();
     const userId = user?.id;
-    const question = input.value.trim();
     if (!available() || !userId || !client || send.disabled) return;
     if (!question) {
       status.textContent = '質問を入力してください。';
@@ -236,7 +309,7 @@
     const turn = ++request;
     const isCurrent = () => turn === request && available() && session().user?.id === userId;
     addQuestion(question);
-    input.value = '';
+    if (!quickTopic) input.value = '';
     send.disabled = true;
     status.textContent = '回答を探しています…';
 
@@ -245,6 +318,7 @@
         body: {
           mode: 'faq', message: question, previous_topic: previousTopics.at(-1),
           previous_topics: previousTopics, previous_device: previousDevice,
+          screen, quick_topic: quickTopic,
         },
       });
       if (!isCurrent()) return;
@@ -260,7 +334,16 @@
           previousTopics = [];
           previousDevice = null;
         }
-        addMessage('キメ友AI', followUp[data.status]);
+        const entry = addMessage('キメ友AI', followUp[data.status]);
+        if (data.status === 'unclear') {
+          const group = document.createElement('div');
+          group.className = 'km-ai-faq-suggestions';
+          group.setAttribute('role', 'group');
+          group.setAttribute('aria-label', '質問候補');
+          addPromptButtons(group, screen, () => entry === log.lastElementChild);
+          entry.append(group);
+          log.scrollTop = log.scrollHeight;
+        }
       } else if (data?.status === 'unmatched') {
         previousTopics = [];
         previousDevice = null;
@@ -286,5 +369,5 @@
         status.textContent = '';
       }
     }
-  });
+  }
 })();
