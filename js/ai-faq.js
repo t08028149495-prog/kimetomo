@@ -26,6 +26,7 @@
           <button type="submit">送信</button>
         </form>
         <p role="status"></p>
+        <div data-chat-recovery hidden><a class="km-ai-faq-action" href="./guide.html">使い方ガイドを開く</a></div>
       </div>
       <details class="km-ai-guided-help">
         <summary>使い方・利用規約を聞く</summary>
@@ -143,7 +144,43 @@
       attributes: true, attributeFilter: ['data-km-tab'],
     });
 
-    function showReferenceReply(reply, container, settings) {
+    function showNextSteps(feedback, topic) {
+      if (!Object.hasOwn(nextSteps, topic)) return;
+      const steps = document.createElement('ol');
+      for (const instruction of nextSteps[topic]) {
+        const step = document.createElement('li');
+        step.textContent = instruction;
+        steps.append(step);
+      }
+      feedback.append(steps);
+    }
+
+    async function sendUnresolved(feedback, status, active, client, topic, revision, retry) {
+      if (!active()) return;
+      if (retry) retry.disabled = true;
+      status.textContent = '案内の改善に向けて送信中…';
+      try {
+        const { data, error } = await client.rpc('kimetomo_help_faq_unresolved', {
+          p_topic: topic, p_revision: revision,
+        });
+        if (!active()) return;
+        if (error) throw error;
+        status.textContent = data ? '報告を受け付けました。' : '案内が更新されました。';
+        retry?.remove();
+        if (!data) feedback.append(button('新しい案内を読む', () => show(topic)));
+      } catch {
+        if (!active()) return;
+        status.textContent = '報告を送信できませんでした。';
+        if (retry) retry.disabled = false;
+        else {
+          const retryButton = button('報告をもう一度送る', () =>
+            sendUnresolved(feedback, status, active, client, topic, revision, retryButton));
+          feedback.append(retryButton);
+        }
+      }
+    }
+
+    function showReferenceReply(reply, container, settings, active, topic = reply?.topics?.[0] ?? reply?.topic) {
       const text = document.createElement('p');
       text.textContent = typeof reply?.answer === 'string' ? reply.answer : ({
         clarify: 'どの案内が近いですか？',
@@ -185,7 +222,6 @@
       } else if (reply?.status === 'unmatched') {
         container.append(link('運営に問い合わせる', './terms.html#contact'));
       }
-      if (reply?.extra) showReferenceReply(reply.extra, container, settings);
       if (Array.isArray(reply?.options) && reply.options.length) {
         const choices = document.createElement('div');
         choices.className = 'km-ai-faq-suggestions';
@@ -194,11 +230,62 @@
         for (const option of reply.options) {
           choices.append(button(option.label, () => {
             followUp.replaceChildren();
-            showReferenceReply(option, followUp, settings);
+            showReferenceReply(option, followUp, settings, active);
           }));
         }
         container.append(choices, followUp);
       }
+      if (typeof reply?.answer === 'string' && reply.answer.trim()) {
+        const feedback = document.createElement('div');
+        feedback.append(button('まだ困っている', async () => {
+          const current = () => active() && feedback.isConnected;
+          if (!current()) return;
+          const heading = document.createElement('h4');
+          heading.tabIndex = -1;
+          heading.textContent = '次に試せること';
+          feedback.replaceChildren(heading);
+          const faqTopic = reply.publishedFaq && typeof topic === 'string' && topic.startsWith('published_faq_')
+            ? topic.slice('published_faq_'.length) : undefined;
+          if (Object.hasOwn(nextSteps, faqTopic)) {
+            showNextSteps(feedback, faqTopic);
+          } else {
+            const guidance = document.createElement('p');
+            guidance.textContent = '問い合わせるときは、どの画面で何をしたかと、表示されたエラーをお知らせください。';
+            feedback.append(guidance);
+          }
+          feedback.append(link('運営に問い合わせる', './terms.html#contact'));
+          heading.focus();
+          if (!Object.hasOwn(nextSteps, faqTopic)) return;
+
+          const status = document.createElement('p');
+          status.setAttribute('role', 'status');
+          feedback.append(status);
+          const { client } = session();
+          let faq;
+          try {
+            const { data, error } = await client.from('kimetomo_help_faq')
+              .select('answer,revision').eq('topic', faqTopic).abortSignal(AbortSignal.timeout(2500)).maybeSingle();
+            if (error) throw error;
+            faq = data;
+          } catch {
+            if (current()) status.textContent = '案内の更新状況を確認できませんでした。';
+            return;
+          }
+          if (!current()) return;
+          if (typeof faq?.answer !== 'string' || !Number.isInteger(faq.revision)) {
+            status.textContent = '案内の更新状況を確認できませんでした。';
+            return;
+          }
+          if (faq.answer.trim() !== reply.answer.trim()) {
+            status.textContent = '案内が更新されました。';
+            feedback.append(button('新しい案内を読む', () => show(faqTopic)));
+            return;
+          }
+          sendUnresolved(feedback, status, current, client, faqTopic, faq.revision);
+        }));
+        container.append(feedback);
+      }
+      if (reply?.extra) showReferenceReply(reply.extra, container, settings, active, reply.topics?.[1]);
     }
 
     form.addEventListener('submit', async event => {
@@ -247,7 +334,7 @@
       }
       if (!active()) return;
       status.replaceChildren();
-      for (const part of parts) showReferenceReply(part, status, settings);
+      for (const part of parts) showReferenceReply(part, status, settings, active);
     });
     let owner;
     new MutationObserver(() => {
@@ -312,33 +399,6 @@
           : button(label, () => focusTarget('profile', destination));
         const feedback = document.createElement('div');
         feedback.className = 'km-ai-faq-suggestions';
-        const sendUnresolved = async (status, retry) => {
-          if (retry) retry.disabled = true;
-          status.textContent = '案内の改善に向けて送信中…';
-          try {
-            const { data, error } = await client.rpc('kimetomo_help_faq_unresolved', {
-              p_topic: topic, p_revision: faq.revision,
-            });
-            if (!active()) return;
-            if (error) throw error;
-            if (!data) {
-              status.textContent = '案内が更新されました。';
-              retry?.remove();
-              feedback.append(button('新しい案内を読む', () => show(topic)));
-              return;
-            }
-            status.textContent = '報告を受け付けました。';
-            retry?.remove();
-          } catch {
-            if (!active()) return;
-            status.textContent = '報告を送信できませんでした。';
-            if (retry) retry.disabled = false;
-            else {
-              const retryButton = button('もう一度送る', () => sendUnresolved(status, retryButton));
-              feedback.append(retryButton);
-            }
-          }
-        };
         const respond = (resolved) => {
           const heading = document.createElement(resolved ? 'p' : 'h4');
           heading.tabIndex = -1;
@@ -346,18 +406,13 @@
           feedback.classList.remove('km-ai-faq-suggestions');
           feedback.replaceChildren(heading);
           if (!resolved) {
-            const steps = document.createElement('ol');
-            for (const instruction of nextSteps[topic]) {
-              const step = document.createElement('li');
-              step.textContent = instruction;
-              steps.append(step);
-            }
-            feedback.append(steps, link('それでも解決しない場合は運営に問い合わせる', './terms.html#contact'));
+            showNextSteps(feedback, topic);
+            feedback.append(link('それでも解決しない場合は運営に問い合わせる', './terms.html#contact'));
             if (faq) {
               const status = document.createElement('p');
               status.setAttribute('role', 'status');
               feedback.append(status);
-              sendUnresolved(status);
+              sendUnresolved(feedback, status, active, client, topic, faq.revision);
             }
           }
           heading.focus();
@@ -554,6 +609,7 @@
     const policy = panel.querySelector('[data-history-policy]');
     const transcript = panel.querySelector('ol');
     const status = panel.querySelector('[role="status"]');
+    const recovery = panel.querySelector('[data-chat-recovery]');
     const limit = 20;
     const prefix = 'km-personal-ai-v1:';
     let mode;
@@ -664,6 +720,8 @@
       history = key && mode === 'save' ? read() : [];
       pending = undefined;
       send.disabled = false;
+      send.textContent = '送信';
+      recovery.hidden = true;
       input.value = '';
       status.textContent = '';
       render();
@@ -676,6 +734,12 @@
       render();
     });
 
+    function showSendFailure() {
+      status.textContent = '返信を取得できませんでした。少し待ってからもう一度送れます。';
+      send.textContent = 'もう一度送る';
+      recovery.hidden = false;
+    }
+
     form.addEventListener('submit', async event => {
       event.preventDefault();
       syncAccount();
@@ -686,6 +750,8 @@
       pending = request;
       const active = () => pending === request && available() && session().user?.id === user.id;
       send.disabled = true;
+      send.textContent = '送信';
+      recovery.hidden = true;
       status.textContent = '返信を待っています…';
       const preferences = mode === 'save' ? relevantPreferences(remember([message]), message) : undefined;
       try {
@@ -694,7 +760,7 @@
         });
         if (!active()) return;
         if (error || data?.status !== 'chatted' || typeof data.answer !== 'string') {
-          status.textContent = '返信を取得できませんでした。少し待ってから再送してください。';
+          showSendFailure();
           return;
         }
         syncPolicy();
@@ -705,7 +771,7 @@
         if (input.value.trim() === message) input.value = '';
         render();
       } catch {
-        if (active()) status.textContent = '返信を取得できませんでした。少し待ってから再送してください。';
+        if (active()) showSendFailure();
       } finally {
         if (active()) {
           pending = undefined;
