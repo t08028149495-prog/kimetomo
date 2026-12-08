@@ -28,11 +28,12 @@
         <p role="status"></p>
       </div>
       <details class="km-ai-guided-help">
-        <summary>よくある困りごと</summary>
+        <summary>使い方・利用規約を聞く</summary>
         <form data-help-search>
-          <label for="km-help-question">使い方を質問する</label>
-          <input id="km-help-question" maxlength="120" placeholder="例：DMの通知が来ない">
-          <button type="submit">案内を探す</button>
+          <label for="km-help-question">使い方や利用規約についての質問</label>
+          <input id="km-help-question" maxlength="300" placeholder="例：DMは何日で消える？">
+          <button type="submit">質問する</button>
+          <p class="small">関連する案内を探すため、質問をTypeSafeに送ります。個人情報は入力しないでください。</p>
         </form>
         <div class="km-ai-faq-suggestions">
           <button class="ghost" type="button" data-help="notifications">通知が届かない</button>
@@ -128,23 +129,64 @@
     const form = help.querySelector('[data-help-search]');
     const input = form.querySelector('input');
     let request = 0;
-    form.addEventListener('submit', event => {
+    function showReferenceReply(reply, container) {
+      const text = document.createElement('p');
+      text.textContent = typeof reply?.answer === 'string' ? reply.answer : ({
+        clarify: 'どの案内が近いですか？',
+        multiple: '質問を一つずつ送ってください。',
+        unclear: 'どの機能やルールについて知りたいか、もう少し具体的に書いてください。',
+        unavailable: '今は案内を確認できません。少し待ってから再度お試しください。',
+        rate_limited: '質問が続いています。少し待ってから再度お試しください。',
+      })[reply?.status] ?? '仕様書と利用規約から答えを確認できませんでした。個別の確認が必要な場合は運営へお問い合わせください。';
+      container.append(text);
+      if (/^terms_[a-z_]+$/.test(reply?.terms ?? '')) {
+        container.append(link('利用規約の該当箇所', './terms.html#' + reply.terms));
+      } else if (/^(?:faq-[a-z_]+|[a-z]+)$/.test(reply?.guide ?? '')) {
+        container.append(link('使い方の該当箇所', './guide.html#' + reply.guide));
+      } else if (reply?.status === 'unmatched') {
+        container.append(link('運営に問い合わせる', './terms.html#contact'));
+      }
+      if (reply?.extra) showReferenceReply(reply.extra, container);
+      if (Array.isArray(reply?.options) && reply.options.length) {
+        const choices = document.createElement('div');
+        choices.className = 'km-ai-faq-suggestions';
+        const followUp = document.createElement('div');
+        followUp.setAttribute('aria-live', 'polite');
+        for (const option of reply.options) {
+          choices.append(button(option.label, () => {
+            followUp.replaceChildren();
+            showReferenceReply(option, followUp);
+          }));
+        }
+        container.append(choices, followUp);
+      }
+    }
+
+    form.addEventListener('submit', async event => {
       event.preventDefault();
-      const question = input.value.normalize('NFKC').toLowerCase();
-      input.value = '';
-      if (/メール.*(通知|届|確認)|通知.*メール/.test(question)) show('email');
-      else if (/通知|プッシュ/.test(question)) {
-        show(/dm|スマホ|端末|iphone|android/.test(question) ? 'push' : 'notifications');
-      } else if (/ブロック|通報/.test(question)) show('safety');
-      else if (/不具合|エラー|おかしい|バグ/.test(question)) show('bug');
-      else if (/dm|個人チャット|受信設定/.test(question)) show('dm');
-      else if (/お題|何を投稿/.test(question)) show('topic');
-      else {
-        request++;
-        const status = document.createElement('p');
-        status.setAttribute('role', 'status');
-        status.textContent = '該当する案内が見つかりませんでした。項目から選ぶか、下のチャットで質問してください。';
-        output.replaceChildren(status);
+      const { client, user } = session();
+      const question = input.value.trim();
+      if (!available() || !client || !question) return;
+      const run = ++request;
+      const status = document.createElement('div');
+      status.setAttribute('role', 'status');
+      status.textContent = '案内を確認しています…';
+      output.replaceChildren(status);
+      let reply;
+      try {
+        const { data, error } = await client.functions.invoke('kimetomo-typesafe', {
+          body: { mode: 'faq', message: question, screen: window.kmActiveTab },
+        });
+        reply = error ? { status: 'unavailable' } : data;
+      } catch {
+        reply = { status: 'unavailable' };
+      }
+      if (run !== request || !available() || session().user?.id !== user.id) return;
+      status.replaceChildren();
+      if (reply?.status === 'multipart' && Array.isArray(reply.parts)) {
+        for (const part of reply.parts) showReferenceReply(part, status);
+      } else {
+        showReferenceReply(reply, status);
       }
     });
     let owner;

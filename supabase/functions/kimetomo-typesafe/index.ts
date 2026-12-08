@@ -175,139 +175,154 @@ const BUG_Q: Record<string, Q> = {
   },
 };
 
-// ④ AIチャット。回答は guide.html の案内に合わせる。
+// ④ AIチャット。回答本文は公開中の guide.html と terms.html から読む。
 const FAQ = {
   install: {
     topic: "ホーム画面への追加やアプリとしてのインストールの手順",
-    answer: "iPhoneはSafariの共有メニューから「ホーム画面に追加」を選びます。AndroidはChromeの︙メニューから「アプリをインストール」か「ホーム画面に追加」を選びます。",
     guide: "install",
   },
   notifications: {
     topic: "スマホの通知をオンにする方法や、通知の種類を選ぶ手順。通知が届かないトラブルは別の案内",
-    answer: "「プロフィール」で「通知をオンにする」を押し、端末の確認画面で「許可」を選びます。通知の種類は「通知する内容を選ぶ」で変更できます。iPhoneでは、ホーム画面に追加したキメ友のアイコンから開いてください。",
     guide: "install",
     action: "notifications",
   },
   notifications_off: {
     topic: "スマホのプッシュ通知を止める、すべてオフにする、またはDMなど特定の種類だけオフにする手順",
-    answer: "すべて止めたいときは「プロフィール」で「通知をオフにする」を押します。DMなど一部だけ止めたいときは「通知する内容を選ぶ」を開き、該当する項目をオフにしてください。",
     guide: "install",
     action: "notifications",
   },
   notification_problem: {
     topic: "スマホやブラウザのプッシュ通知が届かない、鳴らない、表示されないときの確認手順。メール通知の問題は含めない",
-    answer: "プロフィールで通知がオンかどうかと、「通知する内容を選ぶ」で受け取りたい種類がオンになっているかを確認してください。端末によって確認する場所が違います。",
     guide: "help",
     action: "notifications",
   },
   notification_dm_problem: {
     topic: "通知設定を確認済みだがDMのプッシュ通知だけ届かず、次の確認を知りたい",
-    answer: "キメ友のベルに、届いたDMのお知らせは出ていますか？ スマホに出る通知と、キメ友の中のお知らせを分けて確認できます。",
     guide: "help",
   },
   email_notifications: {
     topic: "メール通知の登録や確認メールで登録を完了する手順",
-    answer: "「プロフィール」の「メール通知」でアドレスを登録し、届いたメールの「登録を完了する」を押してください。コメント・返信やDMをメールでも受け取れます。",
     guide: "install",
     action: "notifications",
   },
   timeline: {
     topic: "タイムラインで投稿する方法や、画像・アンケートを付ける方法",
-    answer: "「タイムライン」の「いま何してる？」に書き、「投稿」を押します。書き始めると「画像」や「アンケート」も選べます。",
     guide: "timeline",
     action: "timeline",
   },
   edit_post: {
     topic: "自分がタイムラインに投稿した内容を後から編集または削除する手順",
-    answer: "タイムラインで自分の投稿を開き、右上の「⋯」から「編集」か「削除」を選びます。投稿の文章を直した場合は「編集済み」と表示されます。",
     guide: "timeline",
     action: "timeline",
   },
   group_chat: {
     topic: "グループチャットのルームの選び方と、メッセージの送り方",
-    answer: "「グループ」タブでルームを選び、下の欄にメッセージを書いて「送信」を押します。",
     guide: "group",
     action: "group",
   },
   group_reply: {
     topic: "グループチャットで特定の発言に返信する方法",
-    answer: "グループチャットで、返事をしたいメッセージの「返信」を押します。入力欄に内容を書いて「送信」すると、返信相手にお知らせが届きます。",
     guide: "group",
     action: "group",
   },
   direct_message: {
     topic: "DM（個人チャット）を始める方法や、送る相手の探し方",
-    answer: "「DM」タブで相手の名前を探して選びます。チャットが開いたら、下の入力欄にメッセージを書いて「送信」を押してください。相手のプロフィールからもDMを始められます。",
     guide: "dm",
     action: "dm",
   },
   dm_pin: {
     topic: "よく話す相手とのDMを一覧の上にピン留めする、またはピン留めを外す方法",
-    answer: "DMの「最近のやりとり」で、相手の横にあるピンのボタンを押すと、一覧の上に固定できます。もう一度押すと外れます。ピン留めは使っている端末に保存されます。",
     guide: "dm",
     action: "dm",
   },
   dm_settings: {
     topic: "知らない人からのDMを受け取らないための設定手順",
-    answer: "「プロフィール」→「安心の設定」で、DMを「自分から送った相手からだけ受け取る」に変更できます。",
     guide: "safety",
     action: "safety",
   },
   profile: {
     topic: "プロフィールの表示名・アイコン・自己紹介を編集する手順",
-    answer: "「プロフィール」タブで「編集」を押し、表示名やアイコン、自己紹介を変更してから「プロフィールを保存」を押してください。",
     guide: "profile",
     action: "profile",
   },
   invite: {
     topic: "友達に渡す招待リンクを作る方法",
-    answer: "「プロフィール」→「友達を招待する」→「新しい招待リンクを作る」を押します。「送る」か「コピー」で友達にリンクを渡してください。",
     guide: "invite",
     action: "invite",
   },
   invite_validity: {
     topic: "友達に渡す通常の招待リンクがいつまで有効か、何回使えるか、1日に何件作れるか",
-    answer: "友達に渡す招待リンクは作成から7日間有効で、1回だけ使えます。通常のメンバーは1日3件まで作れます。期限が切れたりすでに使われたりした場合は、新しいリンクを作ってください。",
     guide: "invite",
     action: "invite",
   },
   password_reset: {
     topic: "パスワードを忘れたときにメールで再設定する手順",
-    answer: "ログイン画面の「パスワードを忘れた方」からメールで再設定できます。メール通知にアドレスを登録し、確認を済ませている必要があります。登録していない場合は運営にご相談ください。",
     guide: "start",
     action: "contact",
   },
   login_name: {
     topic: "ログインに使うユーザー名の確認方法や、表示名でログインできないときに試すこと",
-    answer: "表示名で入れないときは、登録したときのユーザー名を試してください。ログインできる端末があれば、「プロフィール」→「編集」でログイン用のユーザー名を確認できます。",
     guide: "start",
     action: "profile",
   },
   block: {
     topic: "メンバーをブロックする方法や、ブロックした相手を確認・解除する手順",
-    answer: "相手のプロフィールから「ブロック」を選びます。確認や解除は「プロフィール」→「安心の設定」→「ブロックしたユーザーを管理」からできます。",
     guide: "safety",
     action: "blocked",
   },
   mute: {
     topic: "相手の投稿だけをタイムラインから隠すミュートの方法や、ミュートを解除する手順",
-    answer: "相手のプロフィールで「ミュート」を選ぶと、その人の投稿が自分のタイムラインに出なくなります。解除はプロフィールの「ミュート中の人」からできます。",
     guide: "safety",
     action: "profile",
   },
   report: {
     topic: "投稿、DM、コメント、メンバーなどを通報する操作手順だけを知りたいという質問。被害の報告、処分や調査を求める相談は含めない",
-    answer: "相手のプロフィール、または対象の投稿・コメント・チャット・DMから「通報」を選ぶと運営に知らせられます。",
     guide: "safety",
     action: "contact",
   },
   bug_report: {
     topic: "不具合の報告欄の場所や、運営に不具合を知らせる操作手順だけを知りたいという質問",
-    answer: "「プロフィール」の「不具合を報告する」から運営に送れます。いつ、どの画面で、何をしたら、どうなったかを書いてください。",
     guide: "help",
     action: "bug_report",
   },
+  terms_age: { topic: "利用できる年齢や18歳未満の登録について", guide: "terms_age", terms: true },
+  terms_drugs: { topic: "違法薬物や危険ドラッグについての規約上の禁止事項", guide: "terms_drugs", terms: true },
+  terms_medicine: { topic: "医薬品やサプリメントの売買・譲渡についての禁止事項", guide: "terms_medicine", terms: true },
+  terms_paid_sex: { topic: "金銭や物を対価にする性的な誘いについての禁止事項", guide: "terms_paid_sex", terms: true },
+  terms_harassment: { topic: "悪口、脅し、つきまとい、差別などの禁止事項", guide: "terms_harassment", terms: true },
+  terms_personal_info: { topic: "他人の写真や個人情報を本人の許可なく掲載することの禁止事項", guide: "terms_personal_info", terms: true },
+  terms_copyright: { topic: "他人が作った画像や文章の無断掲載についての禁止事項", guide: "terms_copyright", terms: true },
+  terms_impersonation: { topic: "なりすましや人をだます行為の禁止事項", guide: "terms_impersonation", terms: true },
+  terms_advertising: { topic: "宣伝、勧誘、同じ内容の繰り返し投稿についての禁止事項", guide: "terms_advertising", terms: true },
+  terms_enforcement: { topic: "規約違反に対して運営が取る一般的な措置や利用停止について", guide: "terms_enforcement", terms: true },
+  terms_retention: { topic: "DM、グループチャット、ベルの通知の保存期間", guide: "terms_retention", terms: true },
+  terms_withdrawal: { topic: "退会手順や退会後の投稿、メッセージ、バックアップの扱い", guide: "terms_withdrawal", terms: true },
 };
+
+type FaqAnswers = Partial<Record<keyof typeof FAQ, string>>;
+
+// 公開ページの案内本文だけを取り出す。問い合わせ文や認証情報はページ取得に使わない。
+async function loadFaqSource(page: "guide.html" | "terms.html"): Promise<FaqAnswers> {
+  try {
+    const response = await fetch("https://kimetomo.com/" + page, {
+      redirect: "error",
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    const html = await response.text();
+    const result: FaqAnswers = {};
+    for (const [, , topic, body] of html.matchAll(/<(p|li)\b[^>]*\bdata-ai-answer="([a-z_]+)"[^>]*>([\s\S]*?)<\/\1>/g)) {
+      if (!isFaqTopic(topic) || ("terms" in FAQ[topic]) !== (page === "terms.html")) continue;
+      const answer = body.replace(/<\/?(?:b|strong|em)>/g, "").replace(/\s+/g, " ").trim();
+      if (answer && !/[<>]/.test(answer)) result[topic] = answer.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+    }
+    return result;
+  } catch {
+    console.warn("faq source unavailable", page);
+    return {};
+  }
+}
+
 const FAQ_NOTIFICATION_DEVICES = {
   iphone: {
     label: "iPhone・iPad",
@@ -392,7 +407,7 @@ const FAQ_Q: Record<string, Q> = {
     type: "noul",
     instructions: "`質問` のすべてに、`案内` の中の一つか二つの回答で答えられますか？ 質問が前の話題を指しているときだけ `直前の話題` を参照してください。たとえば「メッセージの送り方は？」のように操作が明確で対象の機能名だけが省かれ、`今の画面` から対象が一つに特定できる場合は、その機能についての質問です。「どうすればいい？」のように操作そのものが不明なら画面だけで決めないでください。",
     criteria: {
-      true: "一つか二つの案内に手順が書かれていて、合わせると質問の全体に答えられる",
+      true: "一つか二つの案内に手順や利用上のルールが書かれていて、合わせると質問の全体に答えられる",
       false: "案内にないことを聞いている、三つ以上の案内が必要、被害や不具合の個別調査、個別のアカウントやメッセージの確認、利用停止への異議、削除依頼、金銭に関する対応を求めている、または何の手順を聞いているか分からない。",
     },
   },
@@ -406,7 +421,7 @@ const FAQ_Q: Record<string, Q> = {
   },
   second_topic: {
     type: "choice",
-    instructions: "`質問` が尋ねている二つ目の別の使い方に答えられる案内は、`案内` の中のどれですか？",
+    instructions: "`質問` が尋ねている二つ目の別の操作や利用規約について答えられる案内は、`案内` の中のどれですか？",
     criteria: {
       ...FAQ_TOPICS,
       none: "質問が一つだけ、または二つ目の質問に当てはまる案内がない",
@@ -451,7 +466,7 @@ const FAQ_Q: Record<string, Q> = {
     instructions: "`質問` の文面だけから分かる、書き手が知りたいことや相談の種類はどれですか？",
     criteria: {
       unclear: "「それはどうやるの？」や「どうすればいい？」のように、何の機能について聞いているか質問の文面だけでは分からない",
-      multiple: "通知設定と友達の招待のように、キメ友の一般的な使い方について、それぞれ別の手順を説明する必要がある質問を二つ以上している",
+      multiple: "通報方法と禁止事項のように、それぞれ別の案内が必要な質問を二つ以上している",
       unrelated: "天気や他サービスの使い方など、キメ友に関係のない質問をしている",
       other: "キメ友の使い方について具体的な質問を一つしている、不具合や被害を伝えている、またはアカウントの確認や利用停止の解除など運営による個別対応を求めている。個別対応を求めている場合は使い方の質問が混じっていてもこちら",
     },
@@ -589,9 +604,12 @@ async function checkDm(req: Request, convId: string) {
   return json({ warn: dmWarn(a, myReplies), last: last.id });
 }
 
-function faqReply(topic: keyof typeof FAQ, device?: keyof typeof FAQ_NOTIFICATION_DEVICES) {
-  const { answer, guide } = FAQ[topic];
+function faqReply(source: FaqAnswers, topic: keyof typeof FAQ, device?: keyof typeof FAQ_NOTIFICATION_DEVICES) {
+  const answer = source[topic];
+  if (!answer) return { status: "unavailable" as const };
   const item = FAQ[topic];
+  if ("terms" in item) return { answer, terms: item.guide };
+  const guide = item.guide;
   const action = "action" in item ? item.action : undefined;
   if (topic === "notification_dm_problem") {
     return { answer, guide, device, options: [
@@ -604,7 +622,7 @@ function faqReply(topic: keyof typeof FAQ, device?: keyof typeof FAQ_NOTIFICATIO
   if (topic === "notifications" && device) {
     return { answer: FAQ_NOTIFICATION_DEVICES[device].setup, guide, action, device };
   }
-  if (topic !== "notification_problem") return { answer, guide, action };
+  if (topic !== "notification_problem") return { answer, guide: "faq-" + topic, action };
 
   if (device) {
     return { answer: FAQ_NOTIFICATION_DEVICES[device].answer, guide, action, device, options: [FAQ_NOTIFICATION_REPORT] };
@@ -617,6 +635,7 @@ function faqReply(topic: keyof typeof FAQ, device?: keyof typeof FAQ_NOTIFICATIO
 }
 
 function faqModelReply(
+  source: FaqAnswers,
   answers: Record<string, Answer>,
   previous: (keyof typeof FAQ)[],
   previousDevice?: keyof typeof FAQ_NOTIFICATION_DEVICES,
@@ -632,23 +651,23 @@ function faqModelReply(
   const next = followUp?.choice;
   const confidentFollowUp = next && (followUp?.probabilities?.[next] ?? 0) >= FAQ_FOLLOW_UP_MIN;
   const reply = (item: keyof typeof FAQ) =>
-    faqReply(item, device ?? (previous.includes(item) ? previousDevice : undefined));
+    faqReply(source, item, device ?? (previous.includes(item) ? previousDevice : undefined));
 
   if (confidentFollowUp && next === "unrelated") return { status: "unrelated" };
   if (next !== "multiple") {
     if (p(answers, "dm_notification_checks") >= FAQ_MATCH_MIN) {
       const item = "notification_dm_problem";
-      return { status: "answered", ...faqReply(item, device ?? previousDevice), topic: item, topics: [item] };
+      return { status: "answered", ...faqReply(source, item, device ?? previousDevice), topic: item, topics: [item] };
     }
     if (p(answers, "notification_trouble") >= FAQ_MATCH_MIN) {
       const item = "notification_problem";
       return { status: "answered", ...reply(item), topic: item, topics: [item] };
     }
   }
-  if (isFaqTopic(topic) && p(answers, "covered") >= FAQ_MATCH_MIN &&
+  if (isFaqTopic(topic) && source[topic] && p(answers, "covered") >= FAQ_MATCH_MIN &&
     (answers.topic?.probabilities?.[topic] ?? 0) >= FAQ_TOPIC_MIN) {
     if (next !== "multiple") return { status: "answered", ...reply(topic), topic, topics: [topic] };
-    if (isFaqTopic(second) && topic !== second &&
+    if (isFaqTopic(second) && source[second] && topic !== second &&
       (answers.second_topic?.probabilities?.[second] ?? 0) >= FAQ_TOPIC_MIN) {
       return { status: "answered", ...reply(topic), topic: second, topics: [topic, second], extra: reply(second) };
     }
@@ -658,7 +677,7 @@ function faqModelReply(
   // 確信の低い回答は送らず、利用者が案内を選べる場合だけ候補を出す。
   const distribution = answers.topic?.probabilities ?? {};
   const candidates = Object.entries(distribution)
-    .filter(([key, probability]) => probability >= FAQ_CLARIFY_MIN && isFaqTopic(key) && FAQ_CLARIFY_LABELS[key])
+    .filter(([key, probability]) => probability >= FAQ_CLARIFY_MIN && isFaqTopic(key) && source[key] && FAQ_CLARIFY_LABELS[key])
     .sort((a, b) => b[1] - a[1])
     .slice(0, 2)
     .map(([key]) => key as keyof typeof FAQ);
@@ -705,9 +724,12 @@ async function answerFaq(req: Request, message: unknown, context: {
   }
   const rejected = await claimChatRequest(req);
   if (rejected) return rejected;
+  const [guide, terms] = await Promise.all([loadFaqSource("guide.html"), loadFaqSource("terms.html")]);
+  const source = { ...guide, ...terms };
+  if (!Object.keys(source).length) return json({ status: "unavailable" });
   if (isFaqTopic(context.quick_topic)) {
     const topic = context.quick_topic;
-    return json({ status: "answered", ...faqReply(topic), topic, topics: [topic] });
+    return json({ status: "answered", ...faqReply(source, topic), topic, topics: [topic] });
   }
   const question = message.trim();
   const fallback = isFaqTopic(context.previous_topic) ? [context.previous_topic] : [];
@@ -720,7 +742,7 @@ async function answerFaq(req: Request, message: unknown, context: {
   if (FAQ_MESSAGE_SEND.test(normalized) && (context.screen === "dm" || context.screen === "chat")) {
     const topic = context.screen === "dm" ? "direct_message" : "group_chat";
     if (!previous.length || previous.includes(topic)) {
-      return json({ status: "answered", ...faqReply(topic), topic, topics: [topic] });
+      return json({ status: "answered", ...faqReply(source, topic), topic, topics: [topic] });
     }
   }
   if (FAQ_NOTIFICATION_UNRESOLVED.test(normalized) &&
@@ -732,7 +754,7 @@ async function answerFaq(req: Request, message: unknown, context: {
     const topic = "notification_problem";
     const device = symptom[1] ? faqDeviceForName(symptom[1])
       : previous.includes(topic) ? previousDevice : undefined;
-    return json({ status: "answered", ...faqReply(topic, device), topic, topics: [topic] });
+    return json({ status: "answered", ...faqReply(source, topic, device), topic, topics: [topic] });
   }
   const shortDevice = normalized.match(FAQ_DEVICE_REPLY)?.[1];
   if (shortDevice) {
@@ -740,12 +762,12 @@ async function answerFaq(req: Request, message: unknown, context: {
     const candidates = previous.filter(isFaqDeviceTopic);
     if (candidates.length === 1) {
       const topic = candidates[0];
-      return json({ status: "answered", ...faqReply(topic, device), topic, topics: [topic] });
+      return json({ status: "answered", ...faqReply(source, topic, device), topic, topics: [topic] });
     }
     if (candidates.length > 1) {
       return json({ status: "answered", answer: "どちらの通知について知りたいですか？", guide: "install",
         topics: candidates, options: candidates.map((topic) => ({
-          label: FAQ_DEVICE_TOPIC_LABELS[topic], ...faqReply(topic, device), topic,
+          label: FAQ_DEVICE_TOPIC_LABELS[topic], ...faqReply(source, topic, device), topic,
         })),
       });
     }
@@ -758,11 +780,11 @@ async function answerFaq(req: Request, message: unknown, context: {
     確認中の端末: previousDevice ? FAQ_NOTIFICATION_DEVICES[previousDevice].label : null,
     今の画面: typeof context.screen === "string" && Object.hasOwn(FAQ_SCREENS, context.screen)
       ? FAQ_SCREENS[context.screen as keyof typeof FAQ_SCREENS] : null,
-    案内: Object.fromEntries(Object.entries(FAQ).map(([id, item]) => [id, item.answer])),
+    案内: source,
   };
   if (parts.length < 2) {
     const answers = await ask({ ...state, 質問: question }, FAQ_Q);
-    return json(faqModelReply(answers, previous, previousDevice));
+    return json(faqModelReply(source, answers, previous, previousDevice));
   }
   const partState: Record<string, string> = {};
   const questions: Record<string, Q> = {};
@@ -778,7 +800,7 @@ async function answerFaq(req: Request, message: unknown, context: {
   const results = await ask({ ...state, ...partState }, questions);
   return json({ status: "multipart", parts: parts.map((_, index) => {
     const answers = Object.fromEntries(Object.keys(FAQ_Q).map((id) => [id, results[`part${index}_${id}`]]));
-    return faqModelReply(answers, previous, previousDevice);
+    return faqModelReply(source, answers, previous, previousDevice);
   }) });
 }
 
