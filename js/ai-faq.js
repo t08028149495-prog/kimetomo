@@ -27,6 +27,16 @@
         </div>
         <div data-help-answer></div>
       </details>
+      <details class="km-ai-guided-help" data-room-finder>
+        <summary>話せるルームを探す</summary>
+        <form>
+          <label for="km-room-interest">どんな話がしたいですか？</label>
+          <input id="km-room-interest" maxlength="80" placeholder="例：雑談、趣味の話">
+          <button type="submit">ルームを探す</button>
+        </form>
+        <p role="status"></p>
+        <ul></ul>
+      </details>
       <div class="km-quickchat-frame">
         <div id="${containerId}" aria-label="キメ友AIチャット"></div>
         <button class="ghost km-quickchat-close" type="button" data-km-ai-close aria-label="AIチャットを閉じる">×</button>
@@ -35,6 +45,7 @@
     `;
     home.replaceChildren(panel);
     setupGuidedHelp(panel.querySelector('.km-ai-guided-help'));
+    setupRoomFinder(panel.querySelector('[data-room-finder]'));
   }
 
   function setupGuidedHelp(help) {
@@ -130,6 +141,126 @@
 
     help.querySelectorAll('[data-help]').forEach((el) => {
       el.addEventListener('click', () => show(el.dataset.help));
+    });
+  }
+
+  function setupRoomFinder(panel) {
+    const form = panel.querySelector('form');
+    const input = form.querySelector('input');
+    const submit = form.querySelector('button');
+    const status = panel.querySelector('[role="status"]');
+    const list = panel.querySelector('ul');
+    const normalize = (text) => text.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,
+      (letter) => String.fromCharCode(letter.charCodeAt(0) - 96));
+    const topics = [
+      ['雑談', 'おしゃべり', '気軽', 'ゆるく', '自由', '共通'],
+      ['趣味', '好きなこと'],
+      ['音楽', '曲', 'アーティスト'],
+      ['ゲーム', 'げーむ'],
+      ['自己紹介', 'はじめまして', '初心者'],
+    ].map((group) => group.map(normalize));
+    let request = 0;
+    let userId;
+    function resetAfterSessionChange() {
+      if (!userId || (available() && session().user?.id === userId)) return;
+      request++;
+      userId = undefined;
+      input.value = '';
+      status.textContent = '';
+      list.replaceChildren();
+      submit.disabled = false;
+    }
+    window.addEventListener('km-nav-ready', resetAfterSessionChange);
+    new MutationObserver(resetAfterSessionChange).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const { client, user } = session();
+      if (!available() || !client || !user?.id) return;
+      userId = user.id;
+      const run = ++request;
+      const active = () => run === request && available() && session().user?.id === user.id;
+      const interest = normalize(input.value.trim());
+      const words = interest.split(/[\s、,。・]+/).map((word) => word.replace(/(?:について話したい|の話がしたい|したい|の話|について)$/u, '')).filter(Boolean);
+      const related = topics.filter((group) => group.some((word) => interest.includes(word))).flat();
+      submit.disabled = true;
+      list.replaceChildren();
+      status.textContent = '参加中のルームを確認しています…';
+      try {
+        const members = await client.from('circle_room_members').select('room_id').eq('user_id', user.id);
+        if (members.error) throw members.error;
+        if (!active()) return;
+        const ids = [...new Set(members.data.map((row) => row.room_id))];
+        if (!ids.length) {
+          status.textContent = '参加中のルームはありません。';
+          return;
+        }
+        const rooms = await client.from('circle_rooms').select('id,name').in('id', ids);
+        if (rooms.error) throw rooms.error;
+        if (!active()) return;
+        const candidates = rooms.data.map((room) => {
+          const name = normalize(room.name);
+          const direct = words.find((word) => name.includes(word));
+          const similar = related.find((word) => name.includes(word));
+          return { room, score: direct ? 2 : similar ? 1 : 0, reason: direct || similar };
+        }).sort((a, b) => b.score - a.score);
+        const matching = candidates.filter((candidate) => candidate.score > 0);
+        const selected = (matching.length ? matching : candidates).slice(0, 3);
+        const recentSince = new Date(Date.now() - 7 * 86400000).toISOString();
+        const results = await Promise.all(selected.map(async (candidate) => {
+          const activity = await client.from('circle_messages').select('created_at')
+            .eq('room_id', candidate.room.id).gte('created_at', recentSince).limit(1);
+          return { ...candidate, recent: !activity.error && !!activity.data?.length };
+        }));
+        if (!active()) return;
+        results.sort((a, b) => b.score - a.score || Number(b.recent) - Number(a.recent));
+        status.textContent = !results.length ? '表示できるルームはありません。'
+          : matching.length ? '話題に近いルームです。'
+          : interest ? '話題に近いルームが見つかりませんでした。参加中のルームを表示します。'
+          : '参加中のルームです。';
+        for (const { room, reason, recent } of results) {
+          const item = document.createElement('li');
+          const open = document.createElement('button');
+          open.type = 'button';
+          open.className = 'ghost';
+          open.textContent = room.name;
+          open.addEventListener('click', async () => {
+            if (!active()) return;
+            if (normalize(input.value.trim()) !== interest) {
+              form.requestSubmit();
+              return;
+            }
+            open.disabled = true;
+            try {
+              const { data, error } = await client.from('circle_room_members').select('room_id')
+                .eq('user_id', user.id).eq('room_id', room.id).maybeSingle();
+              if (!active()) return;
+              if (error || !data) {
+                status.textContent = 'このルームを開けませんでした。もう一度探してください。';
+                return;
+              }
+              window.kmChatTargetRoom = String(room.id);
+              document.querySelector('.km-bottom-nav [data-km-go="chat"]')?.click();
+              await loadRooms({ fresh: true });
+            } catch {
+              if (active()) status.textContent = 'ルームの読み込みに失敗しました。';
+            } finally {
+              open.disabled = false;
+            }
+          });
+          item.append(open);
+          if (reason || recent) {
+            const details = document.createElement('small');
+            details.textContent = [reason && 'ルーム名が希望の話題に近い', recent && '直近7日間に会話あり'].filter(Boolean).join('・');
+            item.append(details);
+          }
+          list.append(item);
+        }
+      } catch {
+        if (active()) status.textContent = 'ルームを取得できませんでした。時間をおいてお試しください。';
+      } finally {
+        if (active()) submit.disabled = false;
+      }
     });
   }
 
