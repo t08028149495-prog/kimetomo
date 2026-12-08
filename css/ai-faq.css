@@ -118,3 +118,9 @@ body:has(.km-ai-faq-dialog[open]) { overflow: hidden; }
 .km-ai-faq-intro .km-ai-faq-suggestions { gap: 4px 8px; margin-top: 4px; }
 .km-ai-faq-intro .km-ai-faq-suggestions button { color: #ffd9ea; }
 .km-ai-faq-intro-dismiss { margin: 0; width: 44px; min-height: 44px; padding: 0; }
+
+.km-ai-guided-help { margin: 10px 0; }
+.km-ai-guided-help summary { cursor: pointer; padding: 10px 0; font-weight: 700; }
+.km-ai-guided-help [data-help-answer]:not(:empty) { margin-top: 12px; padding: 12px; border-radius: 12px; background: #33202a; }
+.km-ai-guided-help h3 { margin: 0; }
+.km-ai-guided-help [data-help-answer] > button { margin-bottom: 8px; min-height: 44px; }
