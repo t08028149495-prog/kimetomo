@@ -7,7 +7,7 @@
 //   mode "dm"（受け取った人の画面から呼ばれる。ログインが必要）
 //     ② 個人チャット → 注意を出すかどうかを返すだけ。記録しない・管理者に知らせない
 //   mode "faq"（プロフィールのAIチャットから呼ばれる。ログインが必要）
-//     ④ 使い方の質問 → ガイドに沿った定型回答を選ぶ
+//     ④ 使い方の質問 → 公開資料とメンバー向けの案内から回答を選ぶ
 //   名前は送らない。ログにも中身は出さない。
 // Supabase の Secrets に TYPESAFE_API_KEY を登録しておくこと。鍵がないあいだは何もしない。
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -297,9 +297,55 @@ const FAQ = {
   terms_enforcement: { topic: "規約違反に対して運営が取る一般的な措置や利用停止について", guide: "terms_enforcement", terms: true },
   terms_retention: { topic: "DM、グループチャット、ベルの通知の保存期間", guide: "terms_retention", terms: true },
   terms_withdrawal: { topic: "退会手順や退会後の投稿、メッセージ、バックアップの扱い", guide: "terms_withdrawal", terms: true },
+  pinned_notice: { topic: "公開中のお知らせの内容、またはお知らせ本文に明記された現在の障害・復旧・機能変更について", guide: "", source: "notice" },
+  published_faq_push: { topic: "スマホやブラウザのプッシュ通知が届かない場合の運営のFAQ", guide: "help", source: "faq" },
+  published_faq_email: { topic: "メール通知または登録確認メールが届かない場合の運営のFAQ", guide: "install", source: "faq" },
+  published_faq_dm: { topic: "DMの受け取り方を変える場合の運営のFAQ", guide: "safety", source: "faq" },
+  published_faq_safety: { topic: "相手をブロックまたは通報する場合の運営のFAQ", guide: "safety", source: "faq" },
+  published_faq_bug: { topic: "画面や投稿がおかしい場合に試す手順についての運営のFAQ", guide: "help", source: "faq" },
+  notification_settings_status: { topic: "この端末で通知が許可されているか、または自分のDMのプッシュ通知がオフかを確認したい", guide: "install", source: "device" },
 };
 
-type FaqAnswers = Partial<Record<keyof typeof FAQ, string>>;
+type FaqAnswers = Partial<Record<keyof typeof FAQ, string>> & { noticePublishedAt?: string };
+
+const PUBLISHED_FAQ_TOPICS = ["push", "email", "dm", "safety", "bug"] as const;
+const PINNED_NOTICE_DURATION = 3 * 24 * 60 * 60 * 1000;
+
+async function loadMemberFaqSources(req: Request): Promise<FaqAnswers> {
+  const authorization = req.headers.get("Authorization");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!authorization || !anonKey) return {};
+  // メンバーがアプリで読める行だけを、本人の JWT と既存の RLS で取得する。
+  const member = createClient(Deno.env.get("SUPABASE_URL")!, anonKey, {
+    auth: { persistSession: false },
+    global: { headers: { Authorization: authorization } },
+  });
+  const [notice, faq] = await Promise.allSettled([
+    member.from("kimetomo_app_settings").select("value,updated_at")
+      .eq("key", "pinned_notice").abortSignal(AbortSignal.timeout(2500)).maybeSingle(),
+    member.from("kimetomo_help_faq").select("topic,answer")
+      .in("topic", [...PUBLISHED_FAQ_TOPICS]).abortSignal(AbortSignal.timeout(2500)),
+  ]);
+  const source: FaqAnswers = {};
+  if (faq.status === "fulfilled" && !faq.value.error) {
+    for (const item of faq.value.data ?? []) {
+      const key = 'published_faq_' + item.topic;
+      if (isFaqTopic(key) && key.startsWith("published_faq_") && typeof item.answer === "string" && item.answer.trim()) {
+        source[key] = item.answer.trim();
+      }
+    }
+  }
+  if (notice.status === "fulfilled" && !notice.value.error) {
+    const value = notice.value.data?.value?.trim();
+    const published = Date.parse(notice.value.data?.updated_at ?? "");
+    const now = Date.now();
+    if (value && published <= now && now < published + PINNED_NOTICE_DURATION) {
+      source.pinned_notice = value;
+      source.noticePublishedAt = new Date(published).toISOString();
+    }
+  }
+  return source;
+}
 
 // 公開ページの案内本文だけを取り出す。問い合わせ文や認証情報はページ取得に使わない。
 async function loadFaqSource(page: "guide.html" | "terms.html"): Promise<FaqAnswers> {
@@ -407,16 +453,16 @@ const FAQ_Q: Record<string, Q> = {
     type: "noul",
     instructions: "`質問` のすべてに、`案内` の中の一つか二つの回答で答えられますか？ 質問が前の話題を指しているときだけ `直前の話題` を参照してください。たとえば「メッセージの送り方は？」のように操作が明確で対象の機能名だけが省かれ、`今の画面` から対象が一つに特定できる場合は、その機能についての質問です。「どうすればいい？」のように操作そのものが不明なら画面だけで決めないでください。",
     criteria: {
-      true: "一つか二つの案内に手順や利用上のルールが書かれていて、合わせると質問の全体に答えられる",
+      true: "一つか二つの案内に手順や利用上のルール、または質問に直接答えるお知らせが書かれていて、合わせると質問の全体に答えられる",
       false: "案内にないことを聞いている、三つ以上の案内が必要、被害や不具合の個別調査、個別のアカウントやメッセージの確認、利用停止への異議、削除依頼、金銭に関する対応を求めている、または何の手順を聞いているか分からない。",
     },
   },
   topic: {
     type: "choice",
-    instructions: "`質問` が最初に尋ねていることに答えられる案内は、`案内` の中のどれですか？ 前の話題を指しているときは `直前の話題` を参照してください。操作は明確で機能名だけが省かれているときは、`今の画面` でその操作をする場合に限り、画面に対応する案内を選んでください。",
+    instructions: "`質問` が最初に尋ねていることに答えられる案内は、`案内` の中のどれですか？ 前の話題を指しているときは `直前の話題` を参照してください。操作は明確で機能名だけが省かれているときは、`今の画面` でその操作をする場合に限り、画面に対応する案内を選んでください。障害や変更については、その内容が本文に明記されている場合だけお知らせを選んでください。同じ手順を説明する運営のFAQと通常のガイドが両方あるとき、質問全体に答えられる方を選んでください。",
     criteria: {
       ...FAQ_TOPICS,
-      none: "最初に尋ねていることに当てはまる案内がない",
+      none: "最初に尋ねていることに当てはまる案内がない。障害が起きているかを聞かれ、お知らせ本文にその障害について記載がない場合もここ",
     },
   },
   second_topic: {
@@ -609,10 +655,16 @@ function faqReply(source: FaqAnswers, topic: keyof typeof FAQ, device?: keyof ty
   if (!answer) return { status: "unavailable" as const };
   const item = FAQ[topic];
   if ("terms" in item) return { answer, terms: item.guide };
+  if ("source" in item) {
+    if (item.source === "notice") return { answer, noticePublishedAt: source.noticePublishedAt };
+    if (item.source === "device") return { answer, guide: item.guide, notificationCheck: "push" };
+    return { answer, guide: item.guide, publishedFaq: true,
+      notificationCheck: topic === "published_faq_push" ? "push" : undefined };
+  }
   const guide = item.guide;
   const action = "action" in item ? item.action : undefined;
   if (topic === "notification_dm_problem") {
-    return { answer, guide, device, options: [
+    return { answer, guide, device, notificationCheck: "dm", options: [
       { ...FAQ_NOTIFICATION_REPORT, label: "ベルには出る", answer:
         "DMは届いているので、スマホに出る通知の問題として報告できます。端末とブラウザ、発生時刻、ベルには表示されたこと、すでに確認した設定を添えてください。" },
       { ...FAQ_NOTIFICATION_REPORT, label: "ベルにも出ない", answer:
@@ -625,9 +677,9 @@ function faqReply(source: FaqAnswers, topic: keyof typeof FAQ, device?: keyof ty
   if (topic !== "notification_problem") return { answer, guide: "faq-" + topic, action };
 
   if (device) {
-    return { answer: FAQ_NOTIFICATION_DEVICES[device].answer, guide, action, device, options: [FAQ_NOTIFICATION_REPORT] };
+    return { answer: FAQ_NOTIFICATION_DEVICES[device].answer, guide, action, device, notificationCheck: "push", options: [FAQ_NOTIFICATION_REPORT] };
   }
-  return { answer: answer + " お使いの端末を選んでください。", guide, action,
+  return { answer: answer + " お使いの端末を選んでください。", guide, action, notificationCheck: "push",
     options: Object.entries(FAQ_NOTIFICATION_DEVICES).map(([key, { label, answer }]) => ({
       label, answer, guide, action, topic, device: key, options: [FAQ_NOTIFICATION_REPORT],
     })),
@@ -655,11 +707,11 @@ function faqModelReply(
 
   if (confidentFollowUp && next === "unrelated") return { status: "unrelated" };
   if (next !== "multiple") {
-    if (p(answers, "dm_notification_checks") >= FAQ_MATCH_MIN) {
+    if (p(answers, "dm_notification_checks") >= FAQ_MATCH_MIN && topic !== "pinned_notice") {
       const item = "notification_dm_problem";
       return { status: "answered", ...faqReply(source, item, device ?? previousDevice), topic: item, topics: [item] };
     }
-    if (p(answers, "notification_trouble") >= FAQ_MATCH_MIN) {
+    if (p(answers, "notification_trouble") >= FAQ_MATCH_MIN && topic !== "pinned_notice" && topic !== "published_faq_push" && topic !== "notification_settings_status") {
       const item = "notification_problem";
       return { status: "answered", ...reply(item), topic: item, topics: [item] };
     }
@@ -724,9 +776,14 @@ async function answerFaq(req: Request, message: unknown, context: {
   }
   const rejected = await claimChatRequest(req);
   if (rejected) return rejected;
-  const [guide, terms] = await Promise.all([loadFaqSource("guide.html"), loadFaqSource("terms.html")]);
-  const source = { ...guide, ...terms };
-  if (!Object.keys(source).length) return json({ status: "unavailable" });
+  const [guide, terms, memberSources] = await Promise.all([
+    loadFaqSource("guide.html"), loadFaqSource("terms.html"), loadMemberFaqSources(req),
+  ]);
+  const { noticePublishedAt, ...memberAnswers } = memberSources;
+  const source = { ...guide, ...terms, ...memberAnswers, noticePublishedAt,
+    notification_settings_status: "この端末の通知許可や、ご自身のDMのプッシュ通知設定は画面で確認できます。",
+  };
+  if (![guide, terms, memberAnswers].some((part) => Object.keys(part).length)) return json({ status: "unavailable" });
   if (isFaqTopic(context.quick_topic)) {
     const topic = context.quick_topic;
     return json({ status: "answered", ...faqReply(source, topic), topic, topics: [topic] });
@@ -749,7 +806,7 @@ async function answerFaq(req: Request, message: unknown, context: {
     previous.some((topic) => topic === "notification_problem" || topic === "notification_dm_problem")) {
     return json({ status: "answered", ...FAQ_NOTIFICATION_REPORT, topics: previous, device: previousDevice });
   }
-  const symptom = normalized.match(FAQ_NOTIFICATION_SYMPTOM);
+  const symptom = source.pinned_notice ? null : normalized.match(FAQ_NOTIFICATION_SYMPTOM);
   if (symptom) {
     const topic = "notification_problem";
     const device = symptom[1] ? faqDeviceForName(symptom[1])
@@ -780,7 +837,7 @@ async function answerFaq(req: Request, message: unknown, context: {
     確認中の端末: previousDevice ? FAQ_NOTIFICATION_DEVICES[previousDevice].label : null,
     今の画面: typeof context.screen === "string" && Object.hasOwn(FAQ_SCREENS, context.screen)
       ? FAQ_SCREENS[context.screen as keyof typeof FAQ_SCREENS] : null,
-    案内: source,
+    案内: { ...guide, ...terms, ...memberAnswers, notification_settings_status: source.notification_settings_status },
   };
   if (parts.length < 2) {
     const answers = await ask({ ...state, 質問: question }, FAQ_Q);

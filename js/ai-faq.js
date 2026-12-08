@@ -33,7 +33,7 @@
           <label for="km-help-question">使い方や利用規約についての質問</label>
           <input id="km-help-question" maxlength="300" placeholder="例：DMは何日で消える？">
           <button type="submit">質問する</button>
-          <p class="small">関連する案内を探すため、質問をTypeSafeに送ります。個人情報は入力しないでください。</p>
+          <p class="small">関連する案内を探すため、質問と画面名をTypeSafeに送ります。個人情報は入力しないでください。</p>
         </form>
         <div class="km-ai-faq-suggestions">
           <button class="ghost" type="button" data-help="notifications">通知が届かない</button>
@@ -129,7 +129,21 @@
     const form = help.querySelector('[data-help-search]');
     const input = form.querySelector('input');
     let request = 0;
-    function showReferenceReply(reply, container) {
+    let originScreen;
+    if (document.body.dataset.kmTab === 'ai' || new URLSearchParams(location.search).get('tab') === 'ai') {
+      const referrer = document.referrer && new URL(document.referrer);
+      if (referrer && referrer.origin === location.origin && referrer.pathname === '/dm.html') originScreen = 'dm';
+    }
+    const trackScreen = () => {
+      const tab = document.body.dataset.kmTab;
+      if (['timeline', 'chat', 'dm', 'profile', 'blocked'].includes(tab)) originScreen = tab;
+    };
+    trackScreen();
+    new MutationObserver(trackScreen).observe(document.body, {
+      attributes: true, attributeFilter: ['data-km-tab'],
+    });
+
+    function showReferenceReply(reply, container, settings) {
       const text = document.createElement('p');
       text.textContent = typeof reply?.answer === 'string' ? reply.answer : ({
         clarify: 'どの案内が近いですか？',
@@ -139,6 +153,31 @@
         rate_limited: '質問が続いています。少し待ってから再度お試しください。',
       })[reply?.status] ?? '仕様書と利用規約から答えを確認できませんでした。個別の確認が必要な場合は運営へお問い合わせください。';
       container.append(text);
+      if (reply?.noticePublishedAt) {
+        const published = new Date(reply.noticePublishedAt);
+        const date = new Intl.DateTimeFormat('ja-JP', {
+          dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tokyo',
+        }).format(published);
+        const source = document.createElement('p');
+        source.className = 'small';
+        source.append('掲載日時 ' + date + ' · ', link('タイムラインのお知らせ', './?tab=timeline#km-pin'));
+        container.append(source);
+      }
+      if (reply?.publishedFaq) {
+        const source = document.createElement('p');
+        source.className = 'small';
+        source.textContent = '参照元：運営が公開したFAQ';
+        container.append(source);
+      }
+      if (reply?.notificationCheck && settings) {
+        for (const check of Object.values(settings)) {
+          if (!check) continue;
+          const detail = document.createElement('p');
+          detail.className = 'small';
+          detail.textContent = check;
+          container.append(detail);
+        }
+      }
       if (/^terms_[a-z_]+$/.test(reply?.terms ?? '')) {
         container.append(link('利用規約の該当箇所', './terms.html#' + reply.terms));
       } else if (/^(?:faq-[a-z_]+|[a-z]+)$/.test(reply?.guide ?? '')) {
@@ -146,7 +185,7 @@
       } else if (reply?.status === 'unmatched') {
         container.append(link('運営に問い合わせる', './terms.html#contact'));
       }
-      if (reply?.extra) showReferenceReply(reply.extra, container);
+      if (reply?.extra) showReferenceReply(reply.extra, container, settings);
       if (Array.isArray(reply?.options) && reply.options.length) {
         const choices = document.createElement('div');
         choices.className = 'km-ai-faq-suggestions';
@@ -155,7 +194,7 @@
         for (const option of reply.options) {
           choices.append(button(option.label, () => {
             followUp.replaceChildren();
-            showReferenceReply(option, followUp);
+            showReferenceReply(option, followUp, settings);
           }));
         }
         container.append(choices, followUp);
@@ -175,25 +214,48 @@
       let reply;
       try {
         const { data, error } = await client.functions.invoke('kimetomo-typesafe', {
-          body: { mode: 'faq', message: question, screen: window.kmActiveTab },
+          body: { mode: 'faq', message: question, screen: originScreen },
         });
         reply = error ? { status: 'unavailable' } : data;
       } catch {
         reply = { status: 'unavailable' };
       }
-      if (run !== request || !available() || session().user?.id !== user.id) return;
-      status.replaceChildren();
-      if (reply?.status === 'multipart' && Array.isArray(reply.parts)) {
-        for (const part of reply.parts) showReferenceReply(part, status);
-      } else {
-        showReferenceReply(reply, status);
+      const active = () => run === request && available() && session().user?.id === user.id;
+      if (!active()) return;
+      const parts = reply?.status === 'multipart' && Array.isArray(reply.parts) ? reply.parts : [reply];
+      const checks = parts.flatMap(part => [part?.notificationCheck, part?.extra?.notificationCheck]).filter(Boolean);
+      const settings = {};
+      if (checks.length) {
+        settings.permission = {
+          denied: 'このブラウザーでは通知がブロックされています。端末やブラウザーの通知設定を確認してください。',
+          default: 'このブラウザーでは通知の許可がまだ確認できていません。',
+          granted: 'このブラウザーでは通知が許可されています。',
+        }[window.Notification?.permission];
       }
+      if (checks.includes('dm') || (checks.length && /dm|個人チャット/i.test(question))) {
+        try {
+          const { data, error } = await client.from('kimetomo_push_prefs').select('off_kinds')
+            .eq('user_id', user.id).abortSignal(AbortSignal.timeout(2500)).maybeSingle();
+          if (!error && data?.off_kinds?.includes('dm')) {
+            settings.dm = 'キメ友の設定で、DMのプッシュ通知がオフです。「通知する内容を選ぶ」で変更できます。';
+          } else if (!error) {
+            settings.dm = 'キメ友の通知の種類の設定では、DMはオフになっていません。';
+          }
+        } catch {
+          // 端末側で設定を読めない場合も、資料からの回答は表示する。
+        }
+      }
+      if (!active()) return;
+      status.replaceChildren();
+      for (const part of parts) showReferenceReply(part, status, settings);
     });
     let owner;
     new MutationObserver(() => {
       const userId = available() ? session().user?.id : undefined;
       if (owner === userId) return;
+      if (owner !== undefined) originScreen = undefined;
       owner = userId;
+      trackScreen();
       request++;
       input.value = '';
       output.replaceChildren();
