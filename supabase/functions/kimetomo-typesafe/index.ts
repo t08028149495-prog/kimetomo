@@ -671,8 +671,8 @@ function faqModelReply(
 }
 
 function faqParts(question: string): string[] {
-  // 読点では分けない。疑問符や改行で明示された質問だけを別々に判定する。
-  return question.split(/[？\r\n]+|\?\s+/u)
+  // 状況を次の行に補足する書き方は一つの質問。疑問符や番号付きの行で区切る。
+  return question.split(/？(?![ \t]*[」』）】])|\?(?=\s+[^\s」』）】])|\r?\n(?=[ \t]*\d{1,2}[.)．）])/u)
     .map((part) => part.trim().replace(/^\d{1,2}[.)．）]\s*/, ""))
     .filter(Boolean);
 }
