@@ -18,6 +18,11 @@
       <p class="small km-quickchat-privacy">このチャットの質問はQuickchat AIに送信されます。AIは個別のアカウント状態を確認できません。パスワード、認証コード、その他の個人情報は入力しないでください。</p>
       <details class="km-ai-guided-help">
         <summary>よくある困りごと</summary>
+        <form data-help-search>
+          <label for="km-help-question">使い方を質問する</label>
+          <input id="km-help-question" maxlength="120" placeholder="例：DMの通知が来ない">
+          <button type="submit">案内を探す</button>
+        </form>
         <div class="km-ai-faq-suggestions">
           <button class="ghost" type="button" data-help="notifications">通知が届かない</button>
           <button class="ghost" type="button" data-help="dm">DMの受け取り方を変えたい</button>
@@ -90,7 +95,40 @@
       return true;
     }
 
-    function show(topic) {
+    const form = help.querySelector('[data-help-search]');
+    const input = form.querySelector('input');
+    let request = 0;
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const question = input.value.normalize('NFKC').toLowerCase();
+      input.value = '';
+      if (/メール.*(通知|届|確認)|通知.*メール/.test(question)) show('email');
+      else if (/通知|プッシュ/.test(question)) {
+        show(/dm|スマホ|端末|iphone|android/.test(question) ? 'push' : 'notifications');
+      } else if (/ブロック|通報/.test(question)) show('safety');
+      else if (/不具合|エラー|おかしい|バグ/.test(question)) show('bug');
+      else if (/dm|個人チャット|受信設定/.test(question)) show('dm');
+      else if (/お題|何を投稿/.test(question)) show('topic');
+      else {
+        request++;
+        const status = document.createElement('p');
+        status.setAttribute('role', 'status');
+        status.textContent = '該当する案内が見つかりませんでした。項目から選ぶか、下のチャットで質問してください。';
+        output.replaceChildren(status);
+      }
+    });
+    let owner;
+    new MutationObserver(() => {
+      const userId = available() ? session().user?.id : undefined;
+      if (owner === userId) return;
+      owner = userId;
+      request++;
+      input.value = '';
+      output.replaceChildren();
+    }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+    async function show(topic) {
+      const run = ++request;
       const title = document.createElement('h3');
       title.tabIndex = -1;
       output.replaceChildren(title);
@@ -119,22 +157,58 @@
         const [heading, instructions, label, destination] = answers[topic];
         title.textContent = heading;
         const text = document.createElement('p');
-        text.textContent = instructions;
+        text.textContent = '案内を読み込み中…';
+        output.append(text);
+        title.focus();
+        const { client, user } = session();
+        const active = () => run === request && available() && session().user?.id === user?.id;
+        let faq;
+        try {
+          const { data, error } = await client.from('kimetomo_help_faq')
+            .select('answer,revision').eq('topic', topic).single();
+          if (!error) faq = data;
+        } catch {
+          // Keep the built-in guide available if the FAQ cannot be loaded.
+        }
+        if (!active()) return;
+        text.className = 'km-faq-answer';
+        text.textContent = faq?.answer ?? instructions;
         const action = destination.startsWith('./')
           ? link(label, destination)
           : button(label, () => focusTarget('profile', destination));
         const feedback = document.createElement('div');
         feedback.className = 'km-ai-faq-suggestions';
-        const respond = (resolved) => {
+        const respond = async (resolved) => {
           const status = document.createElement('p');
           status.tabIndex = -1;
           status.textContent = resolved ? '解決しました。' : '案内で解決しない場合は、運営に相談できます。';
           feedback.replaceChildren(status);
           if (!resolved) feedback.append(link('運営に問い合わせる', './terms.html#contact'));
           status.focus();
+          if (resolved || !faq) return;
+
+          status.textContent = '案内の改善に向けて送信中…';
+          try {
+            const { data, error } = await client.rpc('kimetomo_help_faq_unresolved', {
+              p_topic: topic, p_revision: faq.revision,
+            });
+            if (!active()) return;
+            if (error) throw error;
+            if (!data) {
+              status.textContent = '案内が更新されました。';
+              feedback.append(button('新しい案内を読む', () => show(topic)));
+              return;
+            }
+            status.textContent = '報告を受け付けました。引き続きお困りの場合は運営に相談できます。';
+          } catch {
+            if (!active()) return;
+            status.textContent = '報告を送信できませんでした。';
+            feedback.append(button('もう一度送る', () => respond(false)));
+          }
         };
         feedback.append(button('解決した', () => respond(true)), button('まだ困っている', () => respond(false)));
-        output.append(text, action, feedback);
+        output.append(action, feedback);
+        return;
       }
       title.focus();
     }
