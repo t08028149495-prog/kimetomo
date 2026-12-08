@@ -73,7 +73,7 @@
    document.querySelector(`.km-bottom-nav [data-km-go="${aiReturnTab}"]`)?.focus({preventScroll:true});
  });
  document.addEventListener('click',event=>{
-   if(!event.target.closest?.('#km-ai-faq-entry, a.km-ai-faq-launch')||!document.body.classList.contains('km-nav-ready'))return;
+   if(!event.target.closest?.('#km-ai-faq-entry')||!document.body.classList.contains('km-nav-ready'))return;
    if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
    event.preventDefault();switchTo('ai',false);
  });

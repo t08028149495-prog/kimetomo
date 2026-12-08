@@ -613,16 +613,7 @@
     return syncAccount;
   }
 
-  const launcher = document.createElement('a');
-  launcher.className = 'km-ai-faq-launch';
-  launcher.href = './?tab=ai';
-  launcher.setAttribute('aria-label', 'キメ友AIに質問する');
-  launcher.textContent = 'AIに聞く';
-  document.body.append(launcher);
-
   function sync() {
-    const isAvailable = available();
-    launcher.hidden = !isAvailable || (home && window.kmActiveTab === 'ai');
     syncPersonalChat?.();
   }
 
