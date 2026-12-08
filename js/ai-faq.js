@@ -5,18 +5,28 @@
     user: window.current ?? window.kmMe,
   };
   const available = () => document.body.matches('.km-nav-ready, .km-faq-auth-ready') && !!session().user;
-  const scenarioId = 'y8gfoizekq';
-  const containerId = 'km-quickchat-embedded';
-  let quickchatLoaded = false;
   let syncPersonalChat;
 
   if (home) {
     const panel = document.createElement('section');
-    panel.className = 'panel km-quickchat-panel';
-    panel.setAttribute('aria-labelledby', 'km-quickchat-title');
+    panel.className = 'panel km-ai-panel';
+    panel.setAttribute('aria-labelledby', 'km-ai-title');
     panel.innerHTML = `
-      <h2 id="km-quickchat-title">キメ友AI</h2>
-      <p class="small km-quickchat-privacy">このチャットの質問はQuickchat AIに送信されます。AIは個別のアカウント状態を確認できません。パスワード、認証コード、その他の個人情報は入力しないでください。</p>
+      <header class="km-ai-heading">
+        <h2 id="km-ai-title">キメ友AI</h2>
+        <button class="ghost km-ai-close" type="button" data-km-ai-close aria-label="AIチャットを閉じる">×</button>
+      </header>
+      <div data-personal-chat>
+        <p class="small">返信を作るため、メッセージ、直近3往復、返し方の好みと話題に合う趣味をAnthropicに送ります。個人情報は入力しないでください。</p>
+        <p class="small" data-history-policy></p>
+        <ol aria-label="雑談の履歴"></ol>
+        <form>
+          <label for="km-personal-message">メッセージ</label>
+          <textarea id="km-personal-message" rows="2" maxlength="300" required></textarea>
+          <button type="submit">送信</button>
+        </form>
+        <p role="status"></p>
+      </div>
       <details class="km-ai-guided-help">
         <summary>よくある困りごと</summary>
         <form data-help-search>
@@ -43,22 +53,6 @@
         <p role="status"></p>
         <ul></ul>
       </details>
-      <details class="km-ai-guided-help" data-personal-chat>
-        <summary>キメ友AIと雑談する</summary>
-        <p class="small">返信を作るため、メッセージ、直近3往復、返し方の好みと話題に合う趣味をAnthropicに送ります。個人情報は入力しないでください。</p>
-        <p class="small" data-history-policy></p>
-        <ol aria-label="雑談の履歴"></ol>
-        <form>
-          <label for="km-personal-message">メッセージ</label>
-          <textarea id="km-personal-message" rows="2" maxlength="300" required></textarea>
-          <button type="submit">送信</button>
-        </form>
-        <p role="status"></p>
-      </details>
-      <div class="km-quickchat-frame">
-        <div id="${containerId}" aria-label="キメ友AIチャット"></div>
-        <button class="ghost km-quickchat-close" type="button" data-km-ai-close aria-label="AIチャットを閉じる">×</button>
-      </div>
       <p class="small"><a href="./guide.html">使い方ガイド</a> · <a href="./terms.html#contact">運営に問い合わせる</a></p>
     `;
     home.replaceChildren(panel);
@@ -568,7 +562,6 @@
       send.disabled = false;
       input.value = '';
       status.textContent = '';
-      panel.open = false;
       render();
     }
 
@@ -620,21 +613,6 @@
     return syncAccount;
   }
 
-  function makeQuickchatEmbed() {
-    if (!home || quickchatLoaded || !available() || window.kmActiveTab !== 'ai') return;
-    quickchatLoaded = true;
-
-    // Quickchat's official inline Embed loader. No account IDs or other member data are sent.
-    (function (e, a, d, i, c, t = a.createElement(d)) {
-      e[c] = e[c] || function () { (e[c].q = e[c].q || []).push(arguments); };
-      t.src = i;
-      t.async = true;
-      a.body.insertAdjacentElement('beforeend', t);
-    })(window, document, 'script', 'https://bubble.quickchat.ai/chat.js', '_quickchat');
-    window._quickchat('containerId', containerId);
-    window._quickchat('init', scenarioId);
-  }
-
   const launcher = document.createElement('a');
   launcher.className = 'km-ai-faq-launch';
   launcher.href = './?tab=ai';
@@ -646,7 +624,6 @@
     const isAvailable = available();
     launcher.hidden = !isAvailable || (home && window.kmActiveTab === 'ai');
     syncPersonalChat?.();
-    makeQuickchatEmbed();
   }
 
   sync();

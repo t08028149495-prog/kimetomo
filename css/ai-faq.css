@@ -22,30 +22,20 @@
   cursor: pointer;
 }
 .km-ai-faq-launch { text-decoration: none; }
-.km-quickchat-panel { padding: 14px; }
-.km-quickchat-panel h2 { margin: 0; }
-.km-quickchat-frame { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px; }
-.km-quickchat-frame .km-quickchat-close {
+.km-ai-panel { padding: 14px; }
+.km-ai-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.km-ai-heading h2 { margin: 0; }
+.km-ai-heading .km-ai-close {
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  margin: 4px 0 0;
+  margin: 0;
   padding: 0;
   font-size: 24px;
   line-height: 1;
 }
-#km-quickchat-embedded {
-  width: 100%;
-  height: min(680px, 68dvh);
-  min-height: 480px;
-  overflow: hidden;
-  border-radius: 14px;
-}
-.km-quickchat-privacy { margin: 0 0 8px; }
-@media (max-width: 600px) {
-  #km-quickchat-embedded { height: 68dvh; min-height: 420px; }
-}
+[data-personal-chat] ol:empty { display: none; }
 body:not(.km-nav-ready) .km-ai-faq-launch { bottom: calc(16px + env(safe-area-inset-bottom)); }
 @media (min-width: 900px) {
   .km-ai-faq-launch { bottom: calc(22px + env(safe-area-inset-bottom)); }
