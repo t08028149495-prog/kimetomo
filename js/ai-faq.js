@@ -17,7 +17,7 @@
   <div id="km-ai-faq-log" role="log" aria-label="AIとのやりとり"></div>
   <form id="km-ai-faq-form">
     <label for="km-ai-faq-question">キメ友の使い方について質問する</label>
-    <input id="km-ai-faq-question" type="text" maxlength="300" required autocomplete="off" placeholder="例：通知をオンにするには？">
+    <textarea id="km-ai-faq-question" rows="2" maxlength="300" required autocomplete="off" placeholder="例：通知をオンにするには？"></textarea>
     <button id="km-ai-faq-send" class="full" type="submit">質問する</button>
   </form>
   <p id="km-ai-faq-status" class="small" role="status"></p>
@@ -68,9 +68,12 @@
   };
   const followUp = {
     unclear: 'どの操作について知りたいですか？ 下の候補を選ぶか、機能名を入れて聞いてください。',
+    clarify: '知りたい内容に近い案内を選んでください。どれも違うときは、機能名や困っていることをもう少し詳しく教えてください。',
     multiple: '質問を1つずつ送ってください。たとえば、まず「通知をオンにするには？」と聞いてみてください。',
     unrelated: 'このチャットでは、キメ友の使い方をご案内しています。投稿やDM、通知などについて質問できます。',
   };
+  const contactLink = { href: './terms.html#contact', label: '運営に問い合わせる' };
+  const noMatch = 'この質問に合う案内が見つかりませんでした。個別の相談は運営にお問い合わせください。';
   const prompts = {
     home: [
       ['notifications', '通知をオンにするには？'],
@@ -280,7 +283,9 @@
       button.className = 'ghost';
       button.textContent = option.label;
       button.addEventListener('click', () => {
-        if (send.disabled || !available() || entry !== log.lastElementChild) return;
+        if (send.disabled || !available()) return;
+        if (!entry.classList.contains('km-ai-faq-part') && entry !== log.lastElementChild) return;
+        group.querySelectorAll('button').forEach(choice => { choice.disabled = true; });
         addQuestion(option.label);
         if (typeof option.topic === 'string') previousTopics = [option.topic];
         if (typeof option.device === 'string') previousDevice = option.device;
@@ -296,7 +301,7 @@
     return typeof value?.answer === 'string' && guideSections.has(value.guide);
   }
 
-  function addMessage(speaker, message, link, action, options, extra) {
+  function messageEntry(speaker) {
     const entry = document.createElement('div');
     entry.className = 'km-ai-faq-message';
     entry.toggleAttribute('data-self', speaker === 'あなた');
@@ -307,10 +312,19 @@
     }
     label.append(speaker);
     entry.append(label);
-    addLine(entry, message, link, action, options);
-    if (extra) addLine(entry, extra.answer, guideLink(extra.guide), extra.action, extra.options);
+    return entry;
+  }
+
+  function appendMessage(entry) {
     log.append(entry);
     log.scrollTop = log.scrollHeight;
+  }
+
+  function addMessage(speaker, message, link, action, options, extra) {
+    const entry = messageEntry(speaker);
+    addLine(entry, message, link, action, options);
+    if (extra) addLine(entry, extra.answer, guideLink(extra.guide), extra.action, extra.options);
+    appendMessage(entry);
     return entry;
   }
 
@@ -318,8 +332,51 @@
     return { href: './guide.html#' + guide, label: '使い方ガイドで詳しく見る' };
   }
 
+  function rememberAnswers(answers) {
+    if (!answers.length) return;
+    const topics = answers.flatMap(reply => Array.isArray(reply.topics) ? reply.topics : [reply.topic]);
+    previousTopics = [...new Set(topics.filter(topic => typeof topic === 'string'))].slice(-3);
+    previousDevice = answers.map(reply => reply.extra?.device ?? reply.device)
+      .findLast(device => typeof device === 'string') ?? null;
+  }
+
+  function renderParts(parts) {
+    const entry = messageEntry('キメ友AI');
+    const answered = [];
+    parts.slice(0, 3).forEach((part, index) => {
+      const section = document.createElement('section');
+      section.className = 'km-ai-faq-part';
+      const heading = document.createElement('h3');
+      heading.textContent = `${index + 1}つ目の質問`;
+      section.append(heading);
+      entry.append(section);
+      if (part?.status === 'answered' && isGuideAnswer(part)) {
+        answered.push(part);
+        addLine(section, part.answer, guideLink(part.guide), part.action);
+        if (isGuideAnswer(part.extra)) {
+          addLine(section, part.extra.answer, guideLink(part.extra.guide), part.extra.action);
+        }
+        // 選択肢は、この回答のカードを基準に操作できるようにする。
+        if (Array.isArray(part.options)) addReplyOptions(section, part.options);
+        if (isGuideAnswer(part.extra) && Array.isArray(part.extra.options)) addReplyOptions(section, part.extra.options);
+      } else if (part?.status === 'clarify') {
+        addLine(section, followUp.clarify, null, null, part.options);
+      } else if (part?.status === 'unrelated') {
+        addLine(section, followUp.unrelated);
+      } else if (part?.status === 'unclear' || part?.status === 'multiple') {
+        addLine(section, '知りたい機能や操作を、質問欄で具体的に聞き直してください。');
+      } else {
+        addLine(section, noMatch, contactLink);
+      }
+    });
+    if (answered.length) finishIntro();
+    rememberAnswers(answered);
+    appendMessage(entry);
+  }
+
   function addQuestion(question) {
-    log.lastElementChild?.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    log.lastElementChild?.querySelectorAll(':scope > .km-ai-faq-suggestions button')
+      .forEach(button => { button.disabled = true; });
     while (log.childElementCount >= 16) {
       log.firstElementChild.remove();
       log.firstElementChild.remove();
@@ -347,6 +404,11 @@
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     sendQuestion(input.value.trim(), currentScreen());
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!send.disabled) form.requestSubmit(send);
   });
 
   async function sendQuestion(question, screen, quickTopic) {
@@ -378,10 +440,12 @@
       if (data?.status === 'answered' && isGuideAnswer(data)) {
         finishIntro();
         const extra = isGuideAnswer(data.extra) ? data.extra : null;
-        previousTopics = Array.isArray(data.topics) ? data.topics.filter(topic => typeof topic === 'string').slice(0, 2)
-          : typeof data.topic === 'string' ? [data.topic] : [];
-        previousDevice = typeof (extra?.device ?? data.device) === 'string' ? extra?.device ?? data.device : null;
+        rememberAnswers([data]);
         addMessage('キメ友AI', data.answer, guideLink(data.guide), data.action, data.options, extra);
+      } else if (data?.status === 'multipart' && Array.isArray(data.parts) && data.parts.length) {
+        renderParts(data.parts);
+      } else if (data?.status === 'clarify' && Array.isArray(data.options)) {
+        addMessage('キメ友AI', followUp.clarify, null, null, data.options);
       } else if (Object.hasOwn(followUp, data?.status)) {
         if (data.status === 'unrelated') {
           previousTopics = [];
@@ -400,9 +464,7 @@
       } else if (data?.status === 'unmatched') {
         previousTopics = [];
         previousDevice = null;
-        addMessage('キメ友AI', 'この質問に合う案内が見つかりませんでした。個別の相談は運営にお問い合わせください。', {
-          href: './terms.html#contact', label: '運営に問い合わせる',
-        });
+        addMessage('キメ友AI', noMatch, contactLink);
       } else if (data?.status === 'rate_limited') {
         if (!input.value) input.value = question;
         addMessage('キメ友AI', '質問が混み合っています。少し時間をおいて、もう一度お試しください。');

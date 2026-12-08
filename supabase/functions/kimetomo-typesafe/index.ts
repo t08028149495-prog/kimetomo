@@ -183,8 +183,14 @@ const FAQ = {
     guide: "install",
   },
   notifications: {
-    topic: "スマホの通知をオン・オフにする方法や、通知の種類を選ぶ手順。通知が届かないトラブルは別の案内",
+    topic: "スマホの通知をオンにする方法や、通知の種類を選ぶ手順。通知が届かないトラブルは別の案内",
     answer: "「プロフィール」で「通知をオンにする」を押し、端末の確認画面で「許可」を選びます。通知の種類は「通知する内容を選ぶ」で変更できます。iPhoneでは、ホーム画面に追加したキメ友のアイコンから開いてください。",
+    guide: "install",
+    action: "notifications",
+  },
+  notifications_off: {
+    topic: "スマホのプッシュ通知を止める、すべてオフにする、またはDMなど特定の種類だけオフにする手順",
+    answer: "すべて止めたいときは「プロフィール」で「通知をオフにする」を押します。DMなど一部だけ止めたいときは「通知する内容を選ぶ」を開き、該当する項目をオフにしてください。",
     guide: "install",
     action: "notifications",
   },
@@ -259,6 +265,12 @@ const FAQ = {
     guide: "invite",
     action: "invite",
   },
+  invite_validity: {
+    topic: "友達に渡す通常の招待リンクがいつまで有効か、何回使えるか、1日に何件作れるか",
+    answer: "友達に渡す招待リンクは作成から7日間有効で、1回だけ使えます。通常のメンバーは1日3件まで作れます。期限が切れたりすでに使われたりした場合は、新しいリンクを作ってください。",
+    guide: "invite",
+    action: "invite",
+  },
   password_reset: {
     topic: "パスワードを忘れたときにメールで再設定する手順",
     answer: "ログイン画面の「パスワードを忘れた方」からメールで再設定できます。メール通知にアドレスを登録し、確認を済ませている必要があります。登録していない場合は運営にご相談ください。",
@@ -322,6 +334,8 @@ const FAQ_NOTIFICATION_REPORT = {
 const FAQ_MATCH_MIN = 0.8;
 const FAQ_TOPIC_MIN = 0.75;
 const FAQ_FOLLOW_UP_MIN = 0.8;
+const FAQ_CLARIFY_MIN = 0.22;
+const FAQ_MAX_PARTS = 3;
 const FAQ_TOPICS = Object.fromEntries(Object.entries(FAQ).map(([id, item]) => [id, item.topic]));
 const FAQ_SCREENS = {
   timeline: "キメ友のタイムライン（投稿の一覧）",
@@ -336,6 +350,9 @@ function isFaqTopic(value: unknown): value is keyof typeof FAQ {
 function isFaqDevice(value: unknown): value is keyof typeof FAQ_NOTIFICATION_DEVICES {
   return typeof value === "string" && Object.hasOwn(FAQ_NOTIFICATION_DEVICES, value);
 }
+function isFaqDeviceTopic(topic: keyof typeof FAQ): topic is keyof typeof FAQ_DEVICE_TOPIC_LABELS {
+  return Object.hasOwn(FAQ_DEVICE_TOPIC_LABELS, topic);
+}
 // 端末名だけの短い返答は、直前に案内した端末別の話題に結び付ける。
 const FAQ_DEVICE_REPLY = /^(android|iphone|ipad|ios|パソコン|pc|windows|mac)\s*(?:だと|なら|の場合(?:は)?|では|は|です)?\s*[?？。！!]?$/i;
 const FAQ_NOTIFICATION_UNRESOLVED = /^(?:まだ|それでも|全部試したけど)\s*(?:直らない|治らない|解決しない|だめ|ダメ|(?:通知(?:が|は)?)?(?:来ない|こない|届かない))\s*(?:です)?\s*[?？。！!]?$/;
@@ -348,7 +365,27 @@ function faqDeviceForName(name: string) {
 }
 const FAQ_DEVICE_TOPIC_LABELS = {
   notifications: "通知をオンにする方法",
+  notifications_off: "通知を止める方法",
   notification_problem: "通知が届かないときの確認",
+};
+const FAQ_CLARIFY_LABELS: Partial<Record<keyof typeof FAQ, string>> = {
+  ...FAQ_DEVICE_TOPIC_LABELS,
+  email_notifications: "メール通知を登録する方法",
+  notification_dm_problem: "設定済みなのにDMの通知だけ届かない",
+  direct_message: "DMを送る方法",
+  dm_settings: "知らない人からのDMを止める方法",
+  group_chat: "グループにメッセージを送る方法",
+  group_reply: "グループで返信する方法",
+  timeline: "タイムラインに投稿する方法",
+  edit_post: "自分の投稿を編集する方法",
+  invite: "招待リンクを作る方法",
+  invite_validity: "招待リンクの有効期限と回数",
+  block: "ブロックする方法",
+  mute: "ミュートする方法",
+  report: "通報のボタンを使う方法",
+  bug_report: "不具合を報告する手順",
+  login_name: "ログイン用ユーザー名の確認",
+  password_reset: "パスワードを再設定する方法",
 };
 const FAQ_Q: Record<string, Q> = {
   covered: {
@@ -401,6 +438,14 @@ const FAQ_Q: Record<string, Q> = {
       false: "通知をオンにする一般手順だけを聞いている、メール通知やメッセージの受信そのものが問題、別の機能についても聞いている、または運営による個別調査などを求めている",
     },
   },
+  needs_operator: {
+    type: "noul",
+    instructions: "`質問` の書き手は、運営にしかできない個別の調査・判断・操作を求めていますか？",
+    criteria: {
+      true: "個別のアカウントやDMの調査、利用停止の解除、投稿の削除依頼、金銭に関わる対応、他の利用者への処分などを実際に行うよう求めている",
+      false: "使い方や設定、通報の送り方、困ったときの一般的な手順について尋ねている。一般的な手順を知りたいだけなら、困っている状況を添えていてもこちら",
+    },
+  },
   follow_up: {
     type: "choice",
     instructions: "`質問` の文面だけから分かる、書き手が知りたいことや相談の種類はどれですか？",
@@ -425,6 +470,7 @@ async function ask(state: unknown, questions: Record<string, Q>): Promise<Record
   });
   if (!res.ok) throw new Error("typesafe " + res.status); // 失敗は「いいえ」にしない
   const out = await res.json();
+  if (typeof out.model === "string") console.info("typesafe model", out.model);
   return out.answers ?? {};
 }
 const p = (a: Record<string, Answer>, id: string) => (typeof a[id]?.noul === "number" ? a[id].noul! : 0);
@@ -570,6 +616,67 @@ function faqReply(topic: keyof typeof FAQ, device?: keyof typeof FAQ_NOTIFICATIO
   };
 }
 
+function faqModelReply(
+  answers: Record<string, Answer>,
+  previous: (keyof typeof FAQ)[],
+  previousDevice?: keyof typeof FAQ_NOTIFICATION_DEVICES,
+) {
+  if (p(answers, "needs_operator") >= FAQ_MATCH_MIN) return { status: "unmatched" };
+
+  const deviceChoice = answers.device?.choice;
+  const device = isFaqDevice(deviceChoice) &&
+    (answers.device?.probabilities?.[deviceChoice] ?? 0) >= FAQ_TOPIC_MIN ? deviceChoice : undefined;
+  const topic = answers.topic?.choice;
+  const second = answers.second_topic?.choice;
+  const followUp = answers.follow_up;
+  const next = followUp?.choice;
+  const confidentFollowUp = next && (followUp?.probabilities?.[next] ?? 0) >= FAQ_FOLLOW_UP_MIN;
+  const reply = (item: keyof typeof FAQ) =>
+    faqReply(item, device ?? (previous.includes(item) ? previousDevice : undefined));
+
+  if (confidentFollowUp && next === "unrelated") return { status: "unrelated" };
+  if (next !== "multiple") {
+    if (p(answers, "dm_notification_checks") >= FAQ_MATCH_MIN) {
+      const item = "notification_dm_problem";
+      return { status: "answered", ...faqReply(item, device ?? previousDevice), topic: item, topics: [item] };
+    }
+    if (p(answers, "notification_trouble") >= FAQ_MATCH_MIN) {
+      const item = "notification_problem";
+      return { status: "answered", ...reply(item), topic: item, topics: [item] };
+    }
+  }
+  if (isFaqTopic(topic) && p(answers, "covered") >= FAQ_MATCH_MIN &&
+    (answers.topic?.probabilities?.[topic] ?? 0) >= FAQ_TOPIC_MIN) {
+    if (next !== "multiple") return { status: "answered", ...reply(topic), topic, topics: [topic] };
+    if (isFaqTopic(second) && topic !== second &&
+      (answers.second_topic?.probabilities?.[second] ?? 0) >= FAQ_TOPIC_MIN) {
+      return { status: "answered", ...reply(topic), topic: second, topics: [topic, second], extra: reply(second) };
+    }
+  }
+  if (confidentFollowUp && next === "multiple") return { status: "multiple" };
+
+  // 確信の低い回答は送らず、利用者が案内を選べる場合だけ候補を出す。
+  const distribution = answers.topic?.probabilities ?? {};
+  const candidates = Object.entries(distribution)
+    .filter(([key, probability]) => probability >= FAQ_CLARIFY_MIN && isFaqTopic(key) && FAQ_CLARIFY_LABELS[key])
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+    .map(([key]) => key as keyof typeof FAQ);
+  if (candidates.length && (distribution.none ?? 0) < FAQ_TOPIC_MIN) {
+    return { status: "clarify", options: candidates.map((item) => ({
+      label: FAQ_CLARIFY_LABELS[item], ...reply(item), topic: item,
+    })) };
+  }
+  return { status: confidentFollowUp && next === "unclear" ? "unclear" : "unmatched" };
+}
+
+function faqParts(question: string): string[] {
+  // 読点では分けない。疑問符や改行で明示された質問だけを別々に判定する。
+  return question.split(/[？\r\n]+|\?\s+/u)
+    .map((part) => part.trim().replace(/^\d{1,2}[.)．）]\s*/, ""))
+    .filter(Boolean);
+}
+
 async function answerFaq(req: Request, message: unknown, context: {
   previous_topic?: unknown; previous_topics?: unknown; previous_device?: unknown;
   screen?: unknown; quick_topic?: unknown;
@@ -600,7 +707,7 @@ async function answerFaq(req: Request, message: unknown, context: {
   const question = message.trim();
   const fallback = isFaqTopic(context.previous_topic) ? [context.previous_topic] : [];
   const previous = Array.isArray(context.previous_topics)
-    ? [...new Set(context.previous_topics.slice(0, 2).filter(isFaqTopic))]
+    ? [...new Set(context.previous_topics.slice(0, FAQ_MAX_PARTS).filter(isFaqTopic))]
     : fallback;
   const previousDevice = isFaqDevice(context.previous_device) ? context.previous_device : undefined;
   const normalized = question.normalize("NFKC");
@@ -625,7 +732,7 @@ async function answerFaq(req: Request, message: unknown, context: {
   const shortDevice = normalized.match(FAQ_DEVICE_REPLY)?.[1];
   if (shortDevice) {
     const device = faqDeviceForName(shortDevice);
-    const candidates = previous.filter((topic) => topic === "notifications" || topic === "notification_problem");
+    const candidates = previous.filter(isFaqDeviceTopic);
     if (candidates.length === 1) {
       const topic = candidates[0];
       return json({ status: "answered", ...faqReply(topic, device), topic, topics: [topic] });
@@ -639,49 +746,35 @@ async function answerFaq(req: Request, message: unknown, context: {
     }
   }
   if (!KEY) return json({ status: "unavailable" });
-  const answers = await ask({
-    質問: question,
+  const parts = faqParts(question);
+  if (parts.length > FAQ_MAX_PARTS) return json({ status: "multiple" });
+  const state = {
     直前の話題: previous.map((topic) => FAQ[topic].topic),
     確認中の端末: previousDevice ? FAQ_NOTIFICATION_DEVICES[previousDevice].label : null,
     今の画面: typeof context.screen === "string" && Object.hasOwn(FAQ_SCREENS, context.screen)
       ? FAQ_SCREENS[context.screen as keyof typeof FAQ_SCREENS] : null,
     案内: Object.fromEntries(Object.entries(FAQ).map(([id, item]) => [id, item.answer])),
-  }, FAQ_Q);
-  const deviceChoice = answers.device?.choice;
-  const device = isFaqDevice(deviceChoice) &&
-    (answers.device?.probabilities?.[deviceChoice] ?? 0) >= FAQ_TOPIC_MIN ? deviceChoice : undefined;
-  if (p(answers, "dm_notification_checks") >= FAQ_MATCH_MIN) {
-    const topic = "notification_dm_problem";
-    return json({ status: "answered", ...faqReply(topic, device ?? previousDevice), topic, topics: [topic] });
+  };
+  if (parts.length < 2) {
+    const answers = await ask({ ...state, 質問: question }, FAQ_Q);
+    return json(faqModelReply(answers, previous, previousDevice));
   }
-  if (p(answers, "notification_trouble") >= FAQ_MATCH_MIN && answers.follow_up?.choice !== "multiple") {
-    const topic = "notification_problem";
-    const recentDevice = previous.includes(topic) ? previousDevice : undefined;
-    return json({ status: "answered", ...faqReply(topic, device ?? recentDevice), topic, topics: [topic] });
-  }
-  const topic = answers.topic?.choice;
-  const second = answers.second_topic?.choice;
-  const followUp = answers.follow_up;
-  const next = followUp?.choice;
-  const confidentFollowUp = next && (followUp?.probabilities?.[next] ?? 0) >= FAQ_FOLLOW_UP_MIN;
-  if (isFaqTopic(topic) && p(answers, "covered") >= FAQ_MATCH_MIN &&
-    (answers.topic?.probabilities?.[topic] ?? 0) >= FAQ_TOPIC_MIN) {
-    const reply = faqReply(topic, device ?? (previous.includes(topic) ? previousDevice : undefined));
-    if (next === "multiple") {
-      if (isFaqTopic(second) && topic !== second &&
-        (answers.second_topic?.probabilities?.[second] ?? 0) >= FAQ_TOPIC_MIN) {
-        return json({ status: "answered", ...reply, topic: second, topics: [topic, second],
-          extra: faqReply(second, device ?? (previous.includes(second) ? previousDevice : undefined)),
-        });
-      }
-    } else {
-      return json({ status: "answered", ...reply, topic, topics: [topic] });
+  const partState: Record<string, string> = {};
+  const questions: Record<string, Q> = {};
+  for (const [index, part] of parts.entries()) {
+    const key = `質問${index + 1}`;
+    partState[key] = part;
+    for (const [id, spec] of Object.entries(FAQ_Q)) {
+      questions[`part${index}_${id}`] = {
+        ...spec, instructions: spec.instructions.replaceAll("`質問`", `\`${key}\``),
+      };
     }
   }
-  if (confidentFollowUp && (next === "unclear" || next === "multiple" || next === "unrelated")) {
-    return json({ status: next });
-  }
-  return json({ status: "unmatched" });
+  const results = await ask({ ...state, ...partState }, questions);
+  return json({ status: "multipart", parts: parts.map((_, index) => {
+    const answers = Object.fromEntries(Object.keys(FAQ_Q).map((id) => [id, results[`part${index}_${id}`]]));
+    return faqModelReply(answers, previous, previousDevice);
+  }) });
 }
 
 // ===================== 入口 =====================
