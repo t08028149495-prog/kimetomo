@@ -11,30 +11,37 @@
  const KEY='km-lite',DAYS=3,root=document.documentElement;
  const read=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}};
  const write=v=>{try{localStorage.setItem(KEY,JSON.stringify(v))}catch(e){}};
- let s=read();
+ let s=read(),ready=false;
  // iPhone・iPad は、どの機種でも CPU を「4コア（古いものは2コア）」と少なめに名乗る（機種を見分けられないようにするため）。
  // コア数では速い・遅いが分からないので、iPhone・iPad はコア数を見ずに、下の「なめらかさを測る」だけで決める（2026-11-26）
  const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  const weakSpec=()=>(navigator.deviceMemory&&navigator.deviceMemory<=4)||(!apple&&navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=4);
  const fresh=()=>typeof s.auto==='boolean'&&Date.now()-(s.at||0)<DAYS*864e5;
  function apply(){
-  const on=weakSpec()||(fresh()&&s.auto);
-  root.classList.toggle('km-lite',!!on);return on;
+  const weak=!!weakSpec(),cached=fresh();
+  ready=weak||cached;
+  root.classList.toggle('km-lite',weak||(cached&&s.auto));
+  window.dispatchEvent(new Event('km-lite-result'));
  }
- window.kmLite={get on(){return root.classList.contains('km-lite')}};
+ window.kmLite={
+  get on(){return root.classList.contains('km-lite')},
+  get ready(){return ready}
+ };
+ addEventListener('storage',event=>{if(event.key===KEY||event.key===null){s=read();apply()}});
 
  // なめらかさを測る（画面が見えているときだけ。途中で隠れたらやめる）
  function measure(){
   if(weakSpec()||fresh())return;
   if(document.visibilityState!=='visible'){document.addEventListener('visibilitychange',()=>setTimeout(measure,3000),{once:true});return}
   const gaps=[];let last=0,start=0,stop=false;
-  const onHide=()=>{stop=true};document.addEventListener('visibilitychange',onHide,{once:true});
+  const onHide=()=>{stop=true;setTimeout(measure,3000)};document.addEventListener('visibilitychange',onHide,{once:true});
   requestAnimationFrame(function tick(t){
    if(stop)return;
    if(last)gaps.push(t-last);else start=t;last=t;
    if(t-start<3000)return requestAnimationFrame(tick);
    document.removeEventListener('visibilitychange',onHide);
-   if(gaps.length<20)return;
+   if(fresh())return;
+   if(!gaps.length){setTimeout(measure,4000);return}
    const sorted=[...gaps].sort((a,b)=>a-b),median=sorted[sorted.length>>1],slow=gaps.filter(g=>g>50).length/gaps.length;
    s={...s,auto:median>40||slow>0.15,at:Date.now(),fps:Math.round(1000/median)};write(s);apply();
   });
