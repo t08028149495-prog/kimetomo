@@ -373,6 +373,7 @@
 
   function addResolution(entry, answer) {
     if (!answer.action || ['contact', 'bug_report'].includes(answer.action)) return;
+    let voteId;
     const notice = document.createElement('p');
     notice.setAttribute('role', 'status');
     const group = document.createElement('div');
@@ -384,11 +385,36 @@
       button.type = 'button';
       button.className = 'ghost';
       button.textContent = label;
-      button.addEventListener('click', () => {
+      button.addEventListener('click', async () => {
         if (send.disabled || !available() || entry.closest('.km-ai-faq-message') !== log.lastElementChild) return;
+        const { client, user } = session();
+        if (!client || !user) return;
+        const choices = [...group.querySelectorAll('button')];
+        choices.forEach(choice => { choice.disabled = true; });
+        notice.textContent = '集計に送信しています…';
+        group.append(notice);
+        const resolved = label === '解決した';
+        let recorded = false;
+        try {
+          voteId ??= crypto.randomUUID();
+          const { error } = await client.rpc('kimetomo_submit_ai_feedback', {
+            p_vote: voteId, p_category: answer.action, p_resolved: resolved,
+          });
+          recorded = !error;
+        } catch {
+          // Continue troubleshooting if feedback cannot be saved.
+        }
+        if (session().user?.id !== user.id) return;
+        if (!recorded && resolved) {
+          notice.textContent = '送信できませんでした。もう一度お試しください。';
+          choices.forEach(choice => { choice.disabled = false; });
+          return;
+        }
         group.replaceChildren(notice);
-        notice.textContent = label === '解決した' ? '解決したと回答しました。' : '次の案内を表示しました。';
-        if (label === '解決した') {
+        notice.textContent = resolved ? '解決したと回答しました。'
+          : recorded ? '次の案内を表示しました。' : '集計への送信に失敗しました。次の案内を表示しました。';
+        if (mode !== 'faq' || entry.closest('.km-ai-faq-message') !== log.lastElementChild) return;
+        if (resolved) {
           if (entry === log.lastElementChild) {
             previousTopics = [];
             previousDevice = null;

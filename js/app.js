@@ -1778,3 +1778,35 @@ const kmStart=()=>{try{
 const kmGo=async()=>{if(await window.kmMaintenanceCheck)return;kmStart()};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',kmGo,{once:true});else kmGo();
 })();
+
+const kmAiFeedback = document.getElementById('km-ai-feedback');
+kmAiFeedback?.addEventListener('toggle', async () => {
+  if (!kmAiFeedback.open || !window.kmIsAdmin || !current) return;
+  const memberId = current.id;
+  const result = document.getElementById('km-ai-feedback-result');
+  result.textContent = '読み込み中…';
+  try {
+    const { data, error } = await client.rpc('kimetomo_weekly_ai_feedback');
+    if (current?.id !== memberId || !window.kmIsAdmin) return;
+    if (error) throw error;
+    if (!data.length) {
+      result.textContent = 'まだ集計対象の回答がありません。';
+      return;
+    }
+    const labels = {
+      notifications: '通知', timeline: 'タイムライン', group: 'グループ', dm: 'DM',
+      safety: '安心の設定', profile: 'プロフィール', invite: '招待', blocked: 'ブロック',
+    };
+    const list = document.createElement('ul');
+    for (const row of data) {
+      const item = document.createElement('li');
+      item.textContent = `${row.week_start}の週・${labels[row.category]} — 解決 ${row.resolved_count}件、未解決 ${row.unresolved_count}件`;
+      list.append(item);
+    }
+    result.replaceChildren(list);
+  } catch {
+    if (current?.id === memberId && window.kmIsAdmin) {
+      result.textContent = '集計を読み込めませんでした。閉じてからもう一度開いてください。';
+    }
+  }
+});
