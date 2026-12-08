@@ -53,7 +53,19 @@ body:has(.km-ai-faq-dialog[open]) { overflow: hidden; }
 .km-ai-faq-dialog .km-ai-faq-panel a { color: #ffc8e2; }
 .km-ai-faq-dialog .small { font-size: .83rem; }
 .km-ai-faq-dialog label { display: block; }
-.km-ai-faq-dialog input { width: 100%; box-sizing: border-box; margin: 6px 0; padding: 10px; font-size: 16px; }
+#km-ai-faq-question {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 6px 0;
+  padding: 10px;
+  border: 1px solid #815069;
+  border-radius: 10px;
+  background: #25151f;
+  color: #fff1f8;
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
 .km-ai-faq-dialog #km-ai-faq-send { width: 100%; min-height: 44px; color: #331327 !important; }
 .km-ai-faq-dialog #km-ai-faq-log { max-height: 36dvh; }
 .km-ai-faq-actions,.km-ai-faq-controls,.km-ai-faq-suggestions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -67,6 +79,9 @@ body:has(.km-ai-faq-dialog[open]) { overflow: hidden; }
 #km-ai-faq-log p+p { margin-top: 8px; }
 .km-ai-faq-message { padding: 10px 14px; margin: 8px 0; border-radius: 12px; background: #33202a; }
 .km-ai-faq-message[data-self] { margin-left: 12%; background: #512b3d; }
+.km-ai-faq-message[data-self] p { white-space: pre-wrap; }
+.km-ai-faq-part + .km-ai-faq-part { border-top: 1px solid #815069; margin-top: 12px; padding-top: 10px; }
+.km-ai-faq-part h3 { margin: 0 0 5px; font-size: .95rem; }
 .km-ai-faq-message .km-ai-faq-suggestions { margin: 8px 0; }
 .km-ai-faq-action { display: inline-flex; align-items: center; min-height: 44px; margin: 4px 0 8px; padding: 5px 12px; border: 1px solid #a26382; border-radius: 8px; color: #ffdce9; text-decoration: none; }
 .km-ai-faq-intro {
