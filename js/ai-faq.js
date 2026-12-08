@@ -43,7 +43,7 @@
   launcher.className = 'km-ai-faq-launch';
   launcher.href = './?tab=ai';
   launcher.setAttribute('aria-label', 'キメ友AIに質問する');
-  launcher.innerHTML = '<img class="km-ai-avatar" src="./kimetomo-ai-avatar.png" width="26" height="26" alt="">AIに聞く';
+  launcher.textContent = 'AIに聞く';
   document.body.append(launcher);
 
   function sync() {
