@@ -47,7 +47,7 @@
         <summary>キメ友AIと雑談する</summary>
         <p class="small">返信を作るため、メッセージと直近3往復をAnthropicに送ります。個人情報は入力しないでください。</p>
         <label><input type="checkbox" data-remember> このブラウザーに会話を保存して、次回も続きから話す</label>
-        <p class="small">アカウントごとに直近20往復を保存します。共有端末では保存をオフにしてください。オフにすると保存済みの履歴が消えます。</p>
+        <p class="small">保存は初期設定でオンです。アカウントごとに直近20往復を保存します。共有端末では保存をオフにしてください。オフにすると保存済みの履歴が消えます。</p>
         <button class="ghost" type="button" data-clear>会話履歴を消去</button>
         <ol aria-label="雑談の履歴"></ol>
         <form>
@@ -432,8 +432,11 @@
 
     function read() {
       try {
-        const saved = key && JSON.parse(localStorage.getItem(key));
-        return saved?.turns instanceof Array ? {
+        if (!key) return null;
+        const saved = JSON.parse(localStorage.getItem(key));
+        if (saved?.disabled === true) return null;
+        if (!saved) return { id: 'default', turns: [] };
+        return Array.isArray(saved.turns) ? {
           id: saved.id,
           turns: saved.turns.filter(turn =>
             typeof turn?.user === 'string' && typeof turn?.assistant === 'string'
@@ -475,7 +478,7 @@
       syncAccount();
       if (!key) return;
       try {
-        localStorage.removeItem(key);
+        localStorage.setItem(key, JSON.stringify({ disabled: true }));
       } catch {
         remember.checked = !!read();
         status.textContent = '端末の履歴を削除できませんでした。';
