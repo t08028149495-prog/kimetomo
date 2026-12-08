@@ -10,18 +10,22 @@
     <h2 id="km-ai-faq-title" class="km-ai-faq-identity"><img class="km-ai-avatar" src="./kimetomo-ai-avatar.png" width="36" height="36" alt="">キメ友AI</h2>
     <div class="km-ai-faq-controls"><button id="km-ai-faq-reset" type="button" class="ghost" hidden>会話をリセット</button><button id="km-ai-faq-close" type="button" class="ghost" autofocus hidden>閉じる</button></div>
   </div>
+  <div class="km-ai-faq-modes" role="group" aria-label="キメ友AIでできること">
+    <button type="button" class="ghost" data-km-faq-mode="faq" aria-pressed="true">使い方を聞く</button>
+    <button type="button" class="ghost" data-km-faq-mode="smalltalk" aria-pressed="false">雑談する</button>
+  </div>
   <details id="km-ai-faq-prompt-list" open>
     <summary id="km-ai-faq-prompt-title">よくある質問</summary>
     <div id="km-ai-faq-suggestions" class="km-ai-faq-suggestions"></div>
   </details>
   <div id="km-ai-faq-log" role="log" aria-label="AIとのやりとり"></div>
   <form id="km-ai-faq-form">
-    <label for="km-ai-faq-question">キメ友の使い方について質問する</label>
+    <label id="km-ai-faq-label" for="km-ai-faq-question">キメ友の使い方について質問する</label>
     <textarea id="km-ai-faq-question" rows="2" maxlength="300" required autocomplete="off" placeholder="例：通知をオンにするには？"></textarea>
     <button id="km-ai-faq-send" class="full" type="submit">質問する</button>
   </form>
   <p id="km-ai-faq-status" class="small" role="status"></p>
-  <p class="small">質問はAIサービスに送られます。パスワードや個人情報は入力しないでください。</p>
+  <p id="km-ai-faq-privacy" class="small">質問はAIサービスに送られます。パスワードや個人情報は入力しないでください。</p>
   <p class="small"><a href="./guide.html">使い方ガイド</a> · <a href="./terms.html#contact">運営に問い合わせる</a></p>
 </section>
   `;
@@ -46,6 +50,9 @@
   const suggestions = document.getElementById('km-ai-faq-suggestions');
   const close = document.getElementById('km-ai-faq-close');
   const intro = document.getElementById('km-ai-faq-intro');
+  const modeButtons = [...panel.querySelectorAll('[data-km-faq-mode]')];
+  const inputLabel = document.getElementById('km-ai-faq-label');
+  const privacy = document.getElementById('km-ai-faq-privacy');
   const session = () => window.kmFaqSession?.() ?? {
     client: window.client ?? window.kmDb,
     user: window.current ?? window.kmMe,
@@ -119,6 +126,46 @@
   let request = 0;
   let previousTopics = [];
   let previousDevice = null;
+  let mode = 'faq';
+  let talkHistory = [];
+  const modeViews = {
+    faq: { draft: '', messages: document.createDocumentFragment() },
+    smalltalk: { draft: '', messages: document.createDocumentFragment() },
+  };
+  const talkPrompts = ['今日はちょっと疲れた', '最近の楽しみについて話したい', '気分転換に雑談したい'];
+
+  function setBusy(busy) {
+    send.disabled = busy;
+    for (const button of modeButtons) button.disabled = busy;
+  }
+
+  function showMode() {
+    const talking = mode === 'smalltalk';
+    inputLabel.textContent = talking ? '気軽に話しかけてください' : 'キメ友の使い方について質問する';
+    send.textContent = talking ? '送信する' : '質問する';
+    privacy.textContent = talking
+      ? '入力した内容と、この雑談の直近のやりとりをClaudeに送ります。パスワードや個人情報は入力しないでください。'
+      : '質問はAIサービスに送られます。パスワードや個人情報は入力しないでください。';
+    for (const button of modeButtons) button.setAttribute('aria-pressed', String(button.dataset.kmFaqMode === mode));
+    reset.hidden = !log.childElementCount;
+    refreshPrompts();
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function switchMode(next) {
+    if (next === mode || send.disabled) return;
+    modeViews[mode].draft = input.value;
+    modeViews[mode].messages.append(...log.childNodes);
+    mode = next;
+    log.append(modeViews[mode].messages);
+    input.value = modeViews[mode].draft;
+    status.textContent = '';
+    promptScreen = null;
+    showMode();
+  }
+  for (const button of modeButtons) {
+    button.addEventListener('click', () => switchMode(button.dataset.kmFaqMode));
+  }
 
   function aiAvatar(size) {
     const avatar = document.createElement('img');
@@ -154,13 +201,26 @@
   }
 
   function refreshPrompts() {
-    const screen = currentScreen();
+    const screen = mode === 'smalltalk' ? 'smalltalk' : currentScreen();
     if (screen === promptScreen) return;
     promptScreen = screen;
-    promptTitle.textContent = promptTitles[screen] ?? 'よくある質問';
     suggestions.replaceChildren();
-    addPromptButtons(suggestions, screen);
-    input.placeholder = '例：' + prompts[screen][0][1];
+    if (mode === 'smalltalk') {
+      promptTitle.textContent = '話しかけるきっかけ';
+      input.placeholder = '例：今日はちょっと疲れた';
+      for (const prompt of talkPrompts) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ghost';
+        button.textContent = prompt;
+        button.addEventListener('click', () => sendQuestion(prompt, currentScreen()));
+        suggestions.append(button);
+      }
+    } else {
+      promptTitle.textContent = promptTitles[screen] ?? 'よくある質問';
+      addPromptButtons(suggestions, screen);
+      input.placeholder = '例：' + prompts[screen][0][1];
+    }
     promptList.open = !log.childElementCount;
   }
 
@@ -168,7 +228,7 @@
     const enabled = available();
     const nextUser = enabled ? session().user.id : null;
     if (sessionUser !== nextUser) {
-      clearConversation();
+      clearConversation(true);
       sessionUser = nextUser;
       if (dialog.open) dialog.close();
     }
@@ -215,8 +275,9 @@
       return;
     }
     const topic = button.dataset.kmFaqQuestion;
-    if (topic && !send.disabled && openChat()) {
-      sendQuestion(button.textContent.trim(), 'timeline', topic);
+    if (topic && !send.disabled) {
+      switchMode('faq');
+      if (openChat()) sendQuestion(button.textContent.trim(), 'timeline', topic);
     }
   });
   close.addEventListener('click', () => dialog.close());
@@ -386,16 +447,27 @@
     promptList.open = false;
   }
 
-  function clearConversation() {
+  function clearConversation(all = false) {
     request++;
-    previousTopics = [];
-    previousDevice = null;
+    if (all || mode === 'faq') {
+      previousTopics = [];
+      previousDevice = null;
+    }
+    if (all || mode === 'smalltalk') talkHistory = [];
+    if (all) {
+      for (const view of Object.values(modeViews)) {
+        view.draft = '';
+        view.messages.replaceChildren();
+      }
+      mode = 'faq';
+    }
     input.value = '';
-    send.disabled = false;
+    setBusy(false);
     status.textContent = '';
     log.replaceChildren();
     reset.hidden = true;
-    promptList.open = true;
+    promptScreen = null;
+    showMode();
   }
   reset.addEventListener('click', () => {
     clearConversation();
@@ -416,20 +488,21 @@
     const userId = user?.id;
     if (!available() || !userId || !client || send.disabled) return;
     if (!question) {
-      status.textContent = '質問を入力してください。';
+      status.textContent = mode === 'smalltalk' ? 'メッセージを入力してください。' : '質問を入力してください。';
       input.focus();
       return;
     }
     const turn = ++request;
+    const talking = mode === 'smalltalk';
     const isCurrent = () => turn === request && available() && session().user?.id === userId;
     addQuestion(question);
     if (!quickTopic) input.value = '';
-    send.disabled = true;
-    status.textContent = '回答を探しています…';
+    setBusy(true);
+    status.textContent = talking ? '返事を考えています…' : '回答を探しています…';
 
     try {
       const { data, error } = await client.functions.invoke('kimetomo-typesafe', {
-        body: {
+        body: talking ? { mode: 'smalltalk', message: question, history: talkHistory } : {
           mode: 'faq', message: question, previous_topic: previousTopics.at(-1),
           previous_topics: previousTopics, previous_device: previousDevice,
           screen, quick_topic: quickTopic,
@@ -437,7 +510,10 @@
       });
       if (!isCurrent()) return;
       if (error) throw error;
-      if (data?.status === 'answered' && isGuideAnswer(data)) {
+      if (talking && data?.status === 'chatted' && typeof data.answer === 'string') {
+        talkHistory = [...talkHistory, { user: question, assistant: data.answer }].slice(-3);
+        addMessage('キメ友AI', data.answer);
+      } else if (data?.status === 'answered' && isGuideAnswer(data)) {
         finishIntro();
         const extra = isGuideAnswer(data.extra) ? data.extra : null;
         rememberAnswers([data]);
@@ -467,20 +543,21 @@
         addMessage('キメ友AI', noMatch, contactLink);
       } else if (data?.status === 'rate_limited') {
         if (!input.value) input.value = question;
-        addMessage('キメ友AI', '質問が混み合っています。少し時間をおいて、もう一度お試しください。');
+        addMessage('キメ友AI', '少し時間をおいて、もう一度送ってください。');
       } else {
         throw new Error('FAQ unavailable');
       }
     } catch {
       if (isCurrent()) {
         if (!input.value) input.value = question;
-        addMessage('キメ友AI', 'いまは回答できません。時間をおいて試すか、使い方ガイドをご覧ください。', {
+        if (talking) addMessage('キメ友AI', 'いまは雑談に返事ができません。少し時間をおいて、もう一度送ってください。');
+        else addMessage('キメ友AI', 'いまは回答できません。時間をおいて試すか、使い方ガイドをご覧ください。', {
           href: './guide.html', label: '使い方ガイドを開く',
         });
       }
     } finally {
       if (isCurrent()) {
-        send.disabled = false;
+        setBusy(false);
         status.textContent = '';
       }
     }
