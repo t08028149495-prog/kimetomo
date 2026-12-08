@@ -16,46 +16,50 @@
         <h2 id="km-ai-title">キメ友AI</h2>
         <button class="ghost km-ai-close" type="button" data-km-ai-close aria-label="AIチャットを閉じる">×</button>
       </header>
-      <div data-personal-chat>
-        <p class="small">返信を作るため、メッセージ、直近3往復、返し方の好みと話題に合う趣味をAnthropicに送ります。個人情報は入力しないでください。</p>
-        <p class="small" data-history-policy></p>
-        <ol aria-label="雑談の履歴"></ol>
-        <form>
-          <label for="km-personal-message">メッセージ</label>
-          <textarea id="km-personal-message" rows="2" maxlength="300" required></textarea>
-          <button type="submit">送信</button>
-        </form>
-        <p role="status"></p>
-        <div data-chat-recovery hidden><a class="km-ai-faq-action" href="./guide.html">使い方ガイドを開く</a></div>
-      </div>
-      <details class="km-ai-guided-help">
-        <summary>使い方・利用規約を聞く</summary>
-        <form data-help-search>
-          <label for="km-help-question">使い方や利用規約についての質問</label>
-          <input id="km-help-question" maxlength="300" placeholder="例：DMは何日で消える？">
-          <button type="submit">質問する</button>
-          <p class="small">関連する案内を探すため、質問と画面名をTypeSafeに送ります。個人情報は入力しないでください。</p>
-        </form>
-        <div class="km-ai-faq-suggestions">
-          <button class="ghost" type="button" data-help="notifications">通知が届かない</button>
-          <button class="ghost" type="button" data-help="dm">DMの受け取り方を変えたい</button>
-          <button class="ghost" type="button" data-help="safety">ブロック・通報したい</button>
-          <button class="ghost" type="button" data-help="bug">画面や投稿がおかしい</button>
-          <button class="ghost" type="button" data-help="topic">何を投稿すればいい？</button>
+      <div class="km-ai-layout">
+        <div data-personal-chat>
+          <p class="small">返信を作るため、メッセージ、直近3往復、返し方の好みと話題に合う趣味をAnthropicに送ります。個人情報は入力しないでください。</p>
+          <p class="small" data-history-policy></p>
+          <ol class="km-ai-transcript" role="list" aria-label="雑談の履歴" tabindex="0"></ol>
+          <form>
+            <label for="km-personal-message">メッセージ</label>
+            <textarea id="km-personal-message" rows="2" maxlength="300" required></textarea>
+            <button type="submit">送信</button>
+          </form>
+          <p role="status"></p>
+          <div data-chat-recovery hidden><a class="km-ai-faq-action" href="./guide.html">使い方ガイドを開く</a></div>
         </div>
-        <div data-help-answer></div>
-      </details>
-      <details class="km-ai-guided-help" data-room-finder>
-        <summary>話せる場所を探す</summary>
-        <form>
-          <label for="km-room-interest">どんな話がしたいですか？</label>
-          <input id="km-room-interest" maxlength="80" placeholder="例：雑談、趣味の話">
-          <button type="submit">探す</button>
-        </form>
-        <p role="status"></p>
-        <ul></ul>
-      </details>
-      <p class="small"><a href="./guide.html">使い方ガイド</a> · <a href="./terms.html#contact">運営に問い合わせる</a></p>
+        <aside class="km-ai-tools" aria-label="キメ友AIのサポートメニュー">
+          <details class="km-ai-guided-help">
+            <summary>使い方・利用規約を聞く</summary>
+            <form data-help-search>
+              <label for="km-help-question">使い方や利用規約についての質問</label>
+              <input id="km-help-question" maxlength="300" placeholder="例：DMは何日で消える？">
+              <button type="submit">質問する</button>
+              <p class="small">関連する案内を探すため、質問と画面名をTypeSafeに送ります。個人情報は入力しないでください。</p>
+            </form>
+            <div class="km-ai-faq-suggestions">
+              <button class="ghost" type="button" data-help="notifications">通知が届かない</button>
+              <button class="ghost" type="button" data-help="dm">DMの受け取り方を変えたい</button>
+              <button class="ghost" type="button" data-help="safety">ブロック・通報したい</button>
+              <button class="ghost" type="button" data-help="bug">画面や投稿がおかしい</button>
+              <button class="ghost" type="button" data-help="topic">何を投稿すればいい？</button>
+            </div>
+            <div data-help-answer></div>
+          </details>
+          <details class="km-ai-guided-help" data-room-finder>
+            <summary>話せる場所を探す</summary>
+            <form>
+              <label for="km-room-interest">どんな話がしたいですか？</label>
+              <input id="km-room-interest" maxlength="80" placeholder="例：雑談、趣味の話">
+              <button type="submit">探す</button>
+            </form>
+            <p role="status"></p>
+            <ul></ul>
+          </details>
+          <p class="small"><a href="./guide.html">使い方ガイド</a> · <a href="./terms.html#contact">運営に問い合わせる</a></p>
+        </aside>
+      </div>
     `;
     home.replaceChildren(panel);
     setupGuidedHelp(panel.querySelector('.km-ai-guided-help'));
@@ -703,10 +707,13 @@
     function render() {
       transcript.replaceChildren(...history.map(turn => {
         const row = document.createElement('li');
+        const message = document.createElement('p');
         const reply = document.createElement('p');
-        row.textContent = 'あなた：' + turn.user;
+        message.className = 'km-ai-user-message';
+        message.textContent = 'あなた：' + turn.user;
+        reply.className = 'km-ai-reply';
         reply.textContent = 'キメ友AI：' + turn.assistant;
-        row.append(reply);
+        row.append(message, reply);
         return row;
       }));
     }
@@ -770,6 +777,7 @@
         if (mode === 'save') save();
         if (input.value.trim() === message) input.value = '';
         render();
+        transcript.scrollTop = transcript.scrollHeight;
       } catch {
         if (active()) showSendFailure();
       } finally {

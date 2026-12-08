@@ -1,4 +1,78 @@
-.km-ai-panel { padding: 14px; }
+.km-ai-panel.panel {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+}
+.km-ai-layout { display: flex; flex-direction: column; gap: 12px; }
+.km-ai-layout > * { min-width: 0; }
+.km-ai-panel [data-personal-chat],
+.km-ai-tools > details {
+  padding: 12px;
+  border: 1px solid #69465a;
+  border-radius: 14px;
+  background: #281923;
+}
+.km-ai-tools { display: grid; align-content: start; gap: 10px; }
+.km-ai-tools > details { margin: 0; padding-block: 0; }
+.km-ai-tools > p,
+.km-ai-panel [data-personal-chat] > .small { margin: 0; }
+.km-ai-panel [data-personal-chat] > .small + .small { margin-top: 6px; }
+.km-ai-panel [data-personal-chat] form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px 8px;
+  margin-top: 14px;
+}
+.km-ai-panel [data-personal-chat] label { grid-column: 1 / -1; }
+.km-ai-panel input,
+.km-ai-panel textarea { font-size: 16px; min-width: 0; }
+.km-ai-panel [data-personal-chat] textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 8px;
+  resize: vertical;
+}
+.km-ai-panel [data-personal-chat] button {
+  min-height: 44px;
+  margin: 0;
+  padding-inline: 12px;
+}
+.km-ai-panel [data-personal-chat] [role="status"]:empty { margin: 0; }
+.km-ai-panel .km-ai-transcript {
+  max-height: 42vh;
+  max-height: 42dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin: 12px 0 0;
+  padding: 2px;
+  list-style: none;
+}
+.km-ai-transcript li { display: grid; gap: 6px; }
+.km-ai-transcript li + li { margin-top: 12px; }
+.km-ai-transcript p {
+  box-sizing: border-box;
+  max-width: 90%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #3a2633;
+  white-space: pre-wrap;
+}
+.km-ai-transcript .km-ai-user-message { justify-self: end; background: #512b3d; }
+.km-ai-transcript .km-ai-reply { justify-self: start; }
+
+@media (min-width: 900px) {
+  body.km-nav-ready[data-km-tab="ai"] main { max-width: 1040px; }
+  .km-ai-layout { flex-flow: row wrap; align-items: flex-start; gap: 16px; }
+  .km-ai-panel [data-personal-chat] { flex: 2 1 390px; padding: 18px; }
+  .km-ai-tools { flex: 1 1 220px; }
+  .km-ai-panel .km-ai-transcript { max-height: 52vh; max-height: 52dvh; }
+}
+
 .km-ai-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .km-ai-heading h2 { margin: 0; }
 .km-ai-heading .km-ai-close {
@@ -89,11 +163,3 @@ body:has(.km-ai-faq-dialog[open]) { overflow: hidden; }
 
 .km-faq-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
 .km-faq-draft { display: block; width: 100%; box-sizing: border-box; font: inherit; }
-
-[data-personal-chat] ol {
-  max-height: 20rem;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-[data-personal-chat] textarea { display: block; width: 100%; max-width: 100%; }
