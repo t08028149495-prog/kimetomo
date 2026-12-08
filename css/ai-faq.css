@@ -21,6 +21,19 @@
   text-decoration: none;
   cursor: pointer;
 }
+.km-ai-faq-launch { text-decoration: none; }
+.km-quickchat-panel { padding: 14px; }
+#km-quickchat-embedded {
+  width: 100%;
+  height: min(680px, 68dvh);
+  min-height: 480px;
+  overflow: hidden;
+  border-radius: 14px;
+}
+.km-quickchat-privacy { margin: 0 0 8px; }
+@media (max-width: 600px) {
+  #km-quickchat-embedded { height: 68dvh; min-height: 420px; }
+}
 body:not(.km-nav-ready) .km-ai-faq-launch { bottom: calc(16px + env(safe-area-inset-bottom)); }
 @media (min-width: 900px) {
   .km-ai-faq-launch { bottom: calc(22px + env(safe-area-inset-bottom)); }
