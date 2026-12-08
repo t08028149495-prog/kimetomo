@@ -85,8 +85,6 @@
     button.dataset.on = on ? '1' : '';
     show(on ? '通知はオンです。' : Notification.permission === 'denied'
       ? '通知がブロックされています。' + permissionHelp() : '通知はオフです。');
-    // 通知がオンの端末には「通知をオンにする方法」は要らないので隠す
-    document.getElementById('km-push-help')?.classList.toggle('hide', on);
   }
 
   async function turnOn() {
@@ -178,13 +176,19 @@
     nudge().catch(() => {});
   });
 
-  // 「通知をオンにする方法」は使っている端末の手順だけ出す
-  const help = document.getElementById('km-push-help');
-  if (help) {
-    const platform = isIos() ? 'ios' : android ? 'android' : 'desktop';
-    for (const item of ['ios', 'android', 'desktop']) {
-      if (item !== platform) document.getElementById('km-push-help-' + item)?.remove();
-    }
+  const helpDevice = document.getElementById('km-push-help-device');
+  if (helpDevice) {
+    const guides = ['ios', 'android', 'desktop'].map(
+      device => [device, document.getElementById('km-push-help-' + device)]
+    );
+    const showDeviceGuide = () => {
+      for (const [device, guide] of guides) {
+        if (guide) guide.hidden = device !== helpDevice.value;
+      }
+    };
+    helpDevice.value = isIos() ? 'ios' : android ? 'android' : 'desktop';
+    showDeviceGuide();
+    helpDevice.addEventListener('change', showDeviceGuide);
   }
 
   // 通知がオンの端末は、開いたときに登録をそっと送り直す（サーバー側で消えていても自動で戻る）
