@@ -28,11 +28,11 @@
         <div data-help-answer></div>
       </details>
       <details class="km-ai-guided-help" data-room-finder>
-        <summary>話せるルームを探す</summary>
+        <summary>話せる場所を探す</summary>
         <form>
           <label for="km-room-interest">どんな話がしたいですか？</label>
           <input id="km-room-interest" maxlength="80" placeholder="例：雑談、趣味の話">
-          <button type="submit">ルームを探す</button>
+          <button type="submit">探す</button>
         </form>
         <p role="status"></p>
         <ul></ul>
@@ -52,7 +52,7 @@
     const answers = {
       push: ['スマホの通知', 'プロフィールと端末の通知設定を確認します。iPhoneはホーム画面に追加したキメ友のアイコンから開いてください。', '通知の確認手順を開く', 'km-push-help'],
       email: ['メール通知', 'プロフィールでメール通知の登録状態を確認してください。登録確認メールが届かないときは、迷惑メールフォルダも確認してください。', 'メール通知の設定を開く', 'km-email-box'],
-      dm: ['DMの受け取り方', '「自分から送った相手からだけ受け取る」を選ぶと、知らない人から急にDMが届くことを防げます。', '安心の設定を開く', 'km-safety-box'],
+      dm: ['DMの受け取り方', '「自分から送った相手からだけ受け取る」を選ぶと、知らない人から急にDMが届くことを防げます。', 'DMの受信設定を開く', 'km-dm-policy'],
       safety: ['ブロック・通報', '相手のアイコンを押してプロフィールを開きます。相手の投稿や通知を避けたいときは「ブロック」、運営に知らせたいときは「通報」を選びます。', '安心して使うためのガイド', './guide.html#safety'],
       bug: ['不具合の報告', '画面を開き直しても直らないときは、不具合の報告フォームに、どの画面で何をしたときに起きたかを書いてください。', '不具合の報告フォームを開く', 'km-bug-fold'],
     };
@@ -153,7 +153,7 @@
     const normalize = (text) => text.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,
       (letter) => String.fromCharCode(letter.charCodeAt(0) - 96));
     const topics = [
-      ['雑談', 'おしゃべり', '気軽', 'ゆるく', '自由', '共通'],
+      ['雑談', 'おしゃべり', '誰かと話', '気軽', 'ゆるく', '自由', '共通'],
       ['趣味', '好きなこと'],
       ['音楽', '曲', 'アーティスト'],
       ['ゲーム', 'げーむ'],
@@ -181,45 +181,62 @@
       const run = ++request;
       const active = () => run === request && available() && session().user?.id === user.id;
       const interest = normalize(input.value.trim());
-      const words = interest.split(/[\s、,。・]+/).map((word) => word.replace(/(?:について話したい|の話がしたい|したい|の話|について)$/u, '')).filter(Boolean);
+      const words = interest.split(/[\s、,。・]+/).map((word) => word.replace(/(?:について話したい|の話がしたい|を話したい|話したい|したい|の話|について)$/u, '')).filter(Boolean);
       const related = topics.filter((group) => group.some((word) => interest.includes(word))).flat();
+      function match(text) {
+        const normalized = normalize(text);
+        if (words.some((word) => normalized.includes(word))) return 2;
+        return related.some((word) => normalized.includes(word)) ? 1 : 0;
+      }
       submit.disabled = true;
       list.replaceChildren();
-      status.textContent = '参加中のルームを確認しています…';
+      status.textContent = 'ルームと最近の投稿を探しています…';
       try {
-        const members = await client.from('circle_room_members').select('room_id').eq('user_id', user.id);
-        if (members.error) throw members.error;
+        const recentSince = new Date(Date.now() - 7 * 86400000).toISOString();
+        const [members, posts] = await Promise.all([
+          client.from('circle_room_members').select('room_id').eq('user_id', user.id),
+          client.from('kimetomo_timeline_posts').select('id,body,author_id')
+            .gte('created_at', recentSince).order('created_at', { ascending: false }).limit(60),
+        ]);
+        if (members.error || posts.error) throw members.error || posts.error;
         if (!active()) return;
         const ids = [...new Set(members.data.map((row) => row.room_id))];
-        if (!ids.length) {
-          status.textContent = '参加中のルームはありません。';
-          return;
-        }
-        const rooms = await client.from('circle_rooms').select('id,name').in('id', ids);
+        const rooms = ids.length ? await client.from('circle_rooms').select('id,name').in('id', ids) : { data: [] };
         if (rooms.error) throw rooms.error;
         if (!active()) return;
-        const candidates = rooms.data.map((room) => {
-          const name = normalize(room.name);
-          const direct = words.find((word) => name.includes(word));
-          const similar = related.find((word) => name.includes(word));
-          return { room, score: direct ? 2 : similar ? 1 : 0, reason: direct || similar };
-        }).sort((a, b) => b.score - a.score);
-        const matching = candidates.filter((candidate) => candidate.score > 0);
-        const selected = (matching.length ? matching : candidates).slice(0, 3);
-        const recentSince = new Date(Date.now() - 7 * 86400000).toISOString();
-        const results = await Promise.all(selected.map(async (candidate) => {
+        const candidates = rooms.data.map((room) => ({ room, score: match(room.name) }))
+          .sort((a, b) => b.score - a.score).slice(0, 6);
+        const roomResults = await Promise.all(candidates.map(async (candidate) => {
           const activity = await client.from('circle_messages').select('created_at')
             .eq('room_id', candidate.room.id).gte('created_at', recentSince).limit(1);
           return { ...candidate, recent: !activity.error && !!activity.data?.length };
         }));
         if (!active()) return;
-        results.sort((a, b) => b.score - a.score || Number(b.recent) - Number(a.recent));
-        status.textContent = !results.length ? '表示できるルームはありません。'
-          : matching.length ? '話題に近いルームです。'
-          : interest ? '話題に近いルームが見つかりませんでした。参加中のルームを表示します。'
-          : '参加中のルームです。';
-        for (const { room, reason, recent } of results) {
+        const postResults = posts.data
+          .filter((post) => post.author_id !== user.id && !window.kmIsBlocked?.(post.author_id)
+            && !window.kmIsMuted?.(post.author_id) && post.body?.trim() && post.body !== KM_IMAGE_ONLY)
+          .map((post) => ({ post, score: match(post.body), recent: true }));
+        const all = [...roomResults, ...postResults];
+        const matching = all.filter(({ score }) => score > 0);
+        const results = (matching.length ? matching : all)
+          .sort((a, b) => b.score - a.score || Number(b.recent) - Number(a.recent)).slice(0, 3);
+        status.textContent = !results.length ? '案内できる場所が見つかりませんでした。'
+          : matching.length ? '話題に近いルームや投稿です。'
+          : interest ? '話題に近い候補が見つからなかったため、参加中のルームや最近の投稿を表示します。'
+          : '参加中のルームや最近の投稿です。';
+        for (const { room, post, score, recent } of results) {
           const item = document.createElement('li');
+          if (post) {
+            const open = document.createElement('a');
+            open.href = './?post=' + encodeURIComponent(post.id);
+            const excerpt = post.body.trim().replace(/\s+/g, ' ');
+            open.textContent = excerpt.length > 70 ? excerpt.slice(0, 70) + '…' : excerpt;
+            const details = document.createElement('small');
+            details.textContent = score ? '話題に近い最近の投稿' : '最近のタイムライン投稿';
+            item.append(open, document.createElement('br'), details);
+            list.append(item);
+            continue;
+          }
           const open = document.createElement('button');
           open.type = 'button';
           open.className = 'ghost';
@@ -249,15 +266,15 @@
             }
           });
           item.append(open);
-          if (reason || recent) {
+          if (score || recent) {
             const details = document.createElement('small');
-            details.textContent = [reason && 'ルーム名が希望の話題に近い', recent && '直近7日間に会話あり'].filter(Boolean).join('・');
+            details.textContent = [score && 'ルーム名が希望の話題に近い', recent && '直近7日間に会話あり'].filter(Boolean).join('・');
             item.append(details);
           }
           list.append(item);
         }
       } catch {
-        if (active()) status.textContent = 'ルームを取得できませんでした。時間をおいてお試しください。';
+        if (active()) status.textContent = '候補を取得できませんでした。時間をおいてお試しください。';
       } finally {
         if (active()) submit.disabled = false;
       }
