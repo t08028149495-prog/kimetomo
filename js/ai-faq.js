@@ -350,12 +350,60 @@
         addQuestion(option.label);
         if (typeof option.topic === 'string') previousTopics = [option.topic];
         if (typeof option.device === 'string') previousDevice = option.device;
-        addMessage('キメ友AI', option.answer, guideLink(option.guide), option.action, option.options);
+        const reply = addMessage('キメ友AI', option.answer, guideLink(option.guide), option.action, option.options);
+        addResolution(reply, option);
         input.focus({ preventScroll: true });
       });
       group.append(button);
     }
     if (group.childElementCount) entry.append(group);
+  }
+
+  const bellChecks = [
+    { label: 'ベルには出ている', guide: 'help', action: 'bug_report',
+      answer: 'キメ友にはお知らせが届いています。次に、端末やブラウザでキメ友の通知が許可されているか確認してください。そこも許可済みなら、端末・ブラウザ・通知の種類・発生時刻を添えて運営に報告してください。' },
+    { label: 'ベルにも出ていない', guide: 'help', action: 'bug_report',
+      answer: '通知の元になったDMや返信がキメ友内に届いているか確認してください。届いているのにベルにも出ない場合は、通知の種類と発生時刻を添えて運営に報告してください。' },
+  ];
+
+  function askAboutBell() {
+    addMessage('キメ友AI', 'キメ友のベルには、届かなかった通知のお知らせが表示されていますか？',
+      null, null, bellChecks);
+  }
+
+  function addResolution(entry, answer) {
+    if (!answer.action || ['contact', 'bug_report'].includes(answer.action)) return;
+    const notice = document.createElement('p');
+    notice.setAttribute('role', 'status');
+    const group = document.createElement('div');
+    group.className = 'km-ai-faq-suggestions';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'この案内で解決しましたか？');
+    for (const label of ['解決した', 'まだ困っている']) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ghost';
+      button.textContent = label;
+      button.addEventListener('click', () => {
+        if (send.disabled || !available() || entry.closest('.km-ai-faq-message') !== log.lastElementChild) return;
+        group.replaceChildren(notice);
+        notice.textContent = label === '解決した' ? '解決したと回答しました。' : '次の案内を表示しました。';
+        if (label === '解決した') {
+          if (entry === log.lastElementChild) {
+            previousTopics = [];
+            previousDevice = null;
+          }
+        } else {
+          addQuestion(label);
+          if (answer.action === 'notifications' && ['notifications', 'notification_problem'].includes(answer.topic)) askAboutBell();
+          else addMessage('キメ友AI', 'どの手順で止まったか教えてください。操作しても画面が変わらない場合や、エラーが出る場合は運営に報告できます。',
+            null, 'bug_report');
+        }
+        input.focus({ preventScroll: true });
+      });
+      group.append(button);
+    }
+    entry.append(group);
   }
 
   function isGuideAnswer(value) {
@@ -420,6 +468,7 @@
         // 選択肢は、この回答のカードを基準に操作できるようにする。
         if (Array.isArray(part.options)) addReplyOptions(section, part.options);
         if (isGuideAnswer(part.extra) && Array.isArray(part.extra.options)) addReplyOptions(section, part.extra.options);
+        addResolution(section, part);
       } else if (part?.status === 'clarify') {
         addLine(section, followUp.clarify, null, null, part.options);
       } else if (part?.status === 'unrelated') {
@@ -436,7 +485,7 @@
   }
 
   function addQuestion(question) {
-    log.lastElementChild?.querySelectorAll(':scope > .km-ai-faq-suggestions button')
+    log.lastElementChild?.querySelectorAll('.km-ai-faq-suggestions button')
       .forEach(button => { button.disabled = true; });
     while (log.childElementCount >= 16) {
       log.firstElementChild.remove();
@@ -492,6 +541,30 @@
       input.focus();
       return;
     }
+    if (!quickTopic) {
+      // Split explicit topic changes while keeping the two modes' histories separate.
+      const mixed = question.match(/^(.+?)[。！!？?、\s]*(?:そういえば|ちなみに)[、,\s]*(.+)$/su);
+      const help = mixed?.[2];
+      if (mode === 'smalltalk' && help && /通知|ログイン|パスワード|DM|招待|ブロック|通報/iu.test(help)
+        && /届か|来な|できな|方法|どう|設定|忘れ|止ま|教えて/u.test(help)) {
+        addQuestion(question);
+        addMessage('キメ友AI', '聞かせてくれてありがとう。キメ友の操作については、使い方のチャットで確認しますね。');
+        input.value = '';
+        switchMode('faq');
+        return sendQuestion(help, screen);
+      }
+
+      const followUp = /^(?:(?:それ|設定|通知|通知の設定)は?)?(?:もう|すでに)?(?:確認した|試した|オンにした|オンにしてる|オンにしている|オンにしてある|許可した)(?:けど|が|のに)?[、,\s。]*(?:(?:まだ)?(?:通知が?)?(?:来ない|届かない|鳴らない))?[。！!？?]*$/u;
+      const hadNotificationProblem = previousTopics.some(topic => ['notifications', 'notification_problem'].includes(topic));
+      const explicitProblem = /^(?:通知|通知の設定)(?:は|を)?(?:もう|すでに)?(?:オンにした|オンにしてる|オンにしている|オンにしてある|確認した|許可した)(?:けど|が|のに)[、,\s]*(?:まだ)?(?:通知が?)?(?:来ない|届かない|鳴らない)[。！!？?]*$/u;
+      if (mode === 'faq' && (explicitProblem.test(question)
+        || (hadNotificationProblem && followUp.test(question)))) {
+        addQuestion(question);
+        input.value = '';
+        askAboutBell();
+        return;
+      }
+    }
     const turn = ++request;
     const talking = mode === 'smalltalk';
     const isCurrent = () => turn === request && available() && session().user?.id === userId;
@@ -517,7 +590,8 @@
         finishIntro();
         const extra = isGuideAnswer(data.extra) ? data.extra : null;
         rememberAnswers([data]);
-        addMessage('キメ友AI', data.answer, guideLink(data.guide), data.action, data.options, extra);
+        const reply = addMessage('キメ友AI', data.answer, guideLink(data.guide), data.action, data.options, extra);
+        addResolution(reply, data.action ? data : extra ?? data);
       } else if (data?.status === 'multipart' && Array.isArray(data.parts) && data.parts.length) {
         renderParts(data.parts);
       } else if (data?.status === 'clarify' && Array.isArray(data.options)) {
