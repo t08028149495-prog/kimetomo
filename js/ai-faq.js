@@ -14,8 +14,9 @@
     panel.className = 'panel km-quickchat-panel';
     panel.setAttribute('aria-labelledby', 'km-quickchat-title');
     panel.innerHTML = `
-      <div class="top">
+      <div class="km-quickchat-header">
         <h2 id="km-quickchat-title">キメ友AI</h2>
+        <button class="ghost" type="button" data-km-ai-close>閉じる</button>
       </div>
       <p class="small km-quickchat-privacy">このチャットの質問はQuickchat AIに送信されます。AIは個別のアカウント状態を確認できません。パスワード、認証コード、その他の個人情報は入力しないでください。</p>
       <div id="${containerId}" aria-label="キメ友AIチャット"></div>
