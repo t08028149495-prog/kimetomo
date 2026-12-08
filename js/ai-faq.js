@@ -45,7 +45,7 @@
       </details>
       <details class="km-ai-guided-help" data-personal-chat>
         <summary>キメ友AIと雑談する</summary>
-        <p class="small">返信を作るため、メッセージと直近3往復をAnthropicに送ります。個人情報は入力しないでください。</p>
+        <p class="small">返信を作るため、メッセージ、直近3往復、返し方の好みと話題に合う趣味をAnthropicに送ります。個人情報は入力しないでください。</p>
         <p class="small" data-history-policy></p>
         <ol aria-label="雑談の履歴"></ol>
         <form>
@@ -414,6 +414,41 @@
   }
 
 
+
+  const hobbyNames = [
+    '釣り', '読書', '小説', '映画', '音楽', '料理', 'ゲーム', '旅行', '写真',
+    '散歩', 'ランニング', 'キャンプ', '登山', '園芸', '漫画', 'アニメ', 'サッカー', '野球', '筋トレ',
+  ];
+
+  function learnPreferences(preferences, message) {
+    const next = { ...preferences, interests: [...preferences.interests] };
+    for (const sentence of message.normalize('NFKC').split(/[。！？!?\n]+/)) {
+      const text = sentence.trim().replace(/(?:です|だよ|なんだ)$/, '');
+      for (const topic of hobbyNames) {
+        if (['趣味は' + topic, '私の趣味は' + topic, topic + 'が好き', topic + 'が大好き', topic + 'が趣味'].includes(text)) {
+          next.interests = [...next.interests.filter(item => item !== topic), topic].slice(-12);
+        }
+        if ([topic + 'はもう好きじゃない', topic + 'は苦手', topic + 'は趣味じゃない'].includes(text)) {
+          next.interests = next.interests.filter(item => item !== topic);
+        }
+      }
+      if (/^(?:返事|返信|回答)(?:は|を)(?:短め|短く|簡潔)(?:で|にして|に)?(?:お願い|お願いします|がいい)?$/.test(text)) next.length = 'short';
+      if (/^(?:返事|返信|回答)(?:は|を)(?:詳しく|詳しめ|長め)(?:で|にして|に)?(?:お願い|お願いします|がいい)?$/.test(text)) next.length = 'detailed';
+      if (/^(?:返事|返信|回答)(?:は|を)(?:普通|いつも通り)(?:で|にして)?$/.test(text)) delete next.length;
+      if (/^(?:敬語|丁寧語)(?:で|で話して|がいい)$/.test(text)) next.tone = 'polite';
+      if (/^(?:タメ口|ため口)(?:で|で話して|がいい)$/.test(text)) next.tone = 'casual';
+    }
+    return next;
+  }
+
+  function relevantPreferences(preferences, message) {
+    const text = message.normalize('NFKC');
+    const interests = preferences.interests.filter(topic =>
+      /趣味|好きなこと/.test(text) || text.includes(topic)
+    ).slice(-2);
+    return { length: preferences.length, tone: preferences.tone, interests };
+  }
+
   function setupPersonalChat(panel) {
     const form = panel.querySelector('form');
     const input = panel.querySelector('textarea');
@@ -439,6 +474,32 @@
       } catch {
         return [];
       }
+    }
+
+    function readPreferences() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(key + ':preferences'));
+        return {
+          interests: Array.isArray(saved?.interests) ? saved.interests.filter(topic => hobbyNames.includes(topic)).slice(-12) : [],
+          length: ['short', 'detailed'].includes(saved?.length) ? saved.length : undefined,
+          tone: ['polite', 'casual'].includes(saved?.tone) ? saved.tone : undefined,
+        };
+      } catch {
+        return { interests: [] };
+      }
+    }
+
+    function remember(messages) {
+      const previous = readPreferences();
+      const next = messages.reduce(learnPreferences, previous);
+      if (JSON.stringify(previous) !== JSON.stringify(next)) {
+        try {
+          localStorage.setItem(key + ':preferences', JSON.stringify(next));
+        } catch {
+          status.textContent = 'この端末に好みを保存できませんでした。';
+        }
+      }
+      return next;
     }
 
     function save() {
@@ -472,13 +533,16 @@
       if (mode === 'save' && key) {
         const recent = previous === 'pending' ? history : [];
         history = [...read(), ...recent].slice(-limit);
-        if (recent.length) save();
+        if (recent.length) {
+          save();
+          remember(recent.map(turn => turn.user));
+        }
         render();
       }
       policy.textContent = {
         pending: '端末の動作を確認しています。',
         lite: '軽量設定の対象端末です。雑談の履歴はページを閉じると消えます。',
-        save: '雑談の直近20往復を、アカウントごとにこのブラウザーへ自動で保存します。',
+        save: '雑談の直近20往復と、会話で明言した趣味や返し方の好みをアカウントごとにこのブラウザーへ保存します。',
       }[mode];
     }
 
@@ -526,9 +590,10 @@
       const active = () => pending === request && available() && session().user?.id === user.id;
       send.disabled = true;
       status.textContent = '返信を待っています…';
+      const preferences = mode === 'save' ? relevantPreferences(remember([message]), message) : undefined;
       try {
         const { data, error } = await client.functions.invoke('kimetomo-typesafe', {
-          body: { mode: 'smalltalk', message, history: history.slice(-3) },
+          body: { mode: 'smalltalk', message, history: history.slice(-3), preferences },
         });
         if (!active()) return;
         if (error || data?.status !== 'chatted' || typeof data.answer !== 'string') {
