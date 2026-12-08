@@ -23,6 +23,9 @@
 }
 .km-ai-faq-launch { text-decoration: none; }
 .km-quickchat-panel { padding: 14px; }
+.km-quickchat-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.km-quickchat-header h2 { margin: 0; }
+.km-quickchat-header button { margin: 0; width: auto; min-height: 44px; flex-shrink: 0; }
 #km-quickchat-embedded {
   width: 100%;
   height: min(680px, 68dvh);

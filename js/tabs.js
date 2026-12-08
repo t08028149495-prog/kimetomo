@@ -23,11 +23,13 @@
  // 軽量モードになるスマホは多く、止めるとその人たちには何も出なくなるため（js/tap.js と同じ考え。2026-11-26）
  const reduceMotion=()=>!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
  let profileScroll=0;
+ let aiReturnTab='timeline';
  function editingProfile(){const form=document.getElementById('km-profile-edit');return !!form&&!form.classList.contains('hide')}
  function switchTo(next,animated){
    if(!document.body.classList.contains('km-nav-ready'))return;
    const previous=window.kmActiveTab;
    if(previous==='profile'&&next!=='profile')profileScroll=editingProfile()?window.scrollY:0;
+   if(next==='ai'&&previous!=='ai')aiReturnTab=previous;
    window.kmActiveTab=next;
    window.kmSetNavReady(true);
    const url=new URL(location.href);
@@ -65,6 +67,11 @@
      document.body.appendChild(s);setTimeout(()=>s.remove(),1150);
    }
  };
+ document.addEventListener('click',event=>{
+   if(window.kmActiveTab!=='ai'||!event.target.closest?.('[data-km-ai-close]'))return;
+   switchTo(aiReturnTab,true);
+   document.querySelector(`.km-bottom-nav [data-km-go="${aiReturnTab}"]`)?.focus({preventScroll:true});
+ });
  document.addEventListener('click',event=>{
    if(!event.target.closest?.('#km-ai-faq-entry, a.km-ai-faq-launch')||!document.body.classList.contains('km-nav-ready'))return;
    if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
