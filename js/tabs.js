@@ -65,7 +65,8 @@
      document.body.appendChild(s);setTimeout(()=>s.remove(),1150);
    }
  };
- document.getElementById('km-ai-faq-entry')?.addEventListener('click',event=>{
+ document.addEventListener('click',event=>{
+   if(!event.target.closest?.('#km-ai-faq-entry, a.km-ai-faq-launch')||!document.body.classList.contains('km-nav-ready'))return;
    if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
    event.preventDefault();switchTo('ai',false);
  });
