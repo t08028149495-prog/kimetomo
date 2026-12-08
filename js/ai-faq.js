@@ -8,6 +8,7 @@
   const scenarioId = 'y8gfoizekq';
   const containerId = 'km-quickchat-embedded';
   let quickchatLoaded = false;
+  let syncPersonalChat;
 
   if (home) {
     const panel = document.createElement('section');
@@ -42,6 +43,20 @@
         <p role="status"></p>
         <ul></ul>
       </details>
+      <details class="km-ai-guided-help" data-personal-chat>
+        <summary>キメ友AIと雑談する</summary>
+        <p class="small">返信を作るため、メッセージと直近3往復をAnthropicに送ります。個人情報は入力しないでください。</p>
+        <label><input type="checkbox" data-remember> このブラウザーに会話を保存して、次回も続きから話す</label>
+        <p class="small">アカウントごとに直近20往復を保存します。共有端末では保存をオフにしてください。オフにすると保存済みの履歴が消えます。</p>
+        <button class="ghost" type="button" data-clear>会話履歴を消去</button>
+        <ol aria-label="雑談の履歴"></ol>
+        <form>
+          <label for="km-personal-message">メッセージ</label>
+          <textarea id="km-personal-message" rows="2" maxlength="300" required></textarea>
+          <button type="submit">送信</button>
+        </form>
+        <p role="status"></p>
+      </details>
       <div class="km-quickchat-frame">
         <div id="${containerId}" aria-label="キメ友AIチャット"></div>
         <button class="ghost km-quickchat-close" type="button" data-km-ai-close aria-label="AIチャットを閉じる">×</button>
@@ -51,6 +66,7 @@
     home.replaceChildren(panel);
     setupGuidedHelp(panel.querySelector('.km-ai-guided-help'));
     setupRoomFinder(panel.querySelector('[data-room-finder]'));
+    syncPersonalChat = setupPersonalChat(panel.querySelector('[data-personal-chat]'));
   }
 
   function setupGuidedHelp(help) {
@@ -399,6 +415,158 @@
     });
   }
 
+
+  function setupPersonalChat(panel) {
+    const form = panel.querySelector('form');
+    const input = panel.querySelector('textarea');
+    const send = form.querySelector('button');
+    const remember = panel.querySelector('[data-remember]');
+    const clear = panel.querySelector('[data-clear]');
+    const transcript = panel.querySelector('ol');
+    const status = panel.querySelector('[role="status"]');
+    const limit = 20;
+    let account;
+    let key;
+    let history = [];
+    let pending;
+
+    function read() {
+      try {
+        const saved = key && JSON.parse(localStorage.getItem(key));
+        return saved?.turns instanceof Array ? {
+          id: saved.id,
+          turns: saved.turns.filter(turn =>
+            typeof turn?.user === 'string' && typeof turn?.assistant === 'string'
+          ).slice(-limit),
+        } : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function render() {
+      transcript.replaceChildren(...history.map(turn => {
+        const row = document.createElement('li');
+        const reply = document.createElement('p');
+        row.textContent = 'あなた：' + turn.user;
+        reply.textContent = 'キメ友AI：' + turn.assistant;
+        row.append(reply);
+        return row;
+      }));
+    }
+
+    function syncAccount() {
+      const id = available() ? session().user?.id : undefined;
+      if (id === account) return;
+      account = id;
+      key = id ? 'km-personal-ai-v1:' + id : undefined;
+      const saved = read();
+      history = saved?.turns ?? [];
+      pending = undefined;
+      remember.checked = !!saved;
+      send.disabled = false;
+      input.value = '';
+      status.textContent = '';
+      panel.open = false;
+      render();
+    }
+
+    function clearHistory() {
+      syncAccount();
+      if (!key) return;
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        remember.checked = !!read();
+        status.textContent = '端末の履歴を削除できませんでした。';
+        return;
+      }
+      remember.checked = false;
+      history = [];
+      pending = undefined;
+      send.disabled = false;
+      input.value = '';
+      render();
+      status.textContent = '会話履歴を消去しました。';
+    }
+
+    remember.addEventListener('change', () => {
+      if (!remember.checked) {
+        clearHistory();
+        return;
+      }
+      if (!key || !available() || session().user?.id !== account) return;
+      try {
+        localStorage.setItem(key, JSON.stringify({ id: crypto.randomUUID(), turns: history }));
+        status.textContent = 'このブラウザーに保存します。';
+      } catch {
+        remember.checked = false;
+        status.textContent = 'このブラウザーでは履歴を保存できません。';
+      }
+    });
+    clear.addEventListener('click', clearHistory);
+    window.addEventListener('storage', event => {
+      if (!key || (event.key !== key && event.key !== null)) return;
+      const saved = read();
+      remember.checked = !!saved;
+      history = saved?.turns ?? [];
+      if (!saved) {
+        pending = undefined;
+        send.disabled = false;
+        input.value = '';
+        status.textContent = '';
+      }
+      render();
+    });
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      syncAccount();
+      const { client, user } = session();
+      const message = input.value.trim();
+      if (!key || !client || pending || !message) return;
+      const request = {};
+      pending = request;
+      const saved = read();
+      const active = () => pending === request && available() && session().user?.id === user.id;
+      send.disabled = true;
+      status.textContent = '返信を待っています…';
+      try {
+        const { data, error } = await client.functions.invoke('kimetomo-typesafe', {
+          body: { mode: 'smalltalk', message, history: (saved?.turns ?? history).slice(-3) },
+        });
+        if (!active()) return;
+        if (error || data?.status !== 'chatted' || typeof data.answer !== 'string') {
+          status.textContent = '返信を取得できませんでした。少し待ってから再送してください。';
+          return;
+        }
+        const current = read();
+        if (saved && saved.id !== current?.id) return;
+        const turn = { user: message, assistant: data.answer };
+        history = [...(current?.turns ?? history), turn].slice(-limit);
+        status.textContent = '';
+        if (current) {
+          try {
+            localStorage.setItem(key, JSON.stringify({ id: current.id, turns: history }));
+          } catch {
+            status.textContent = 'この返信を端末に保存できませんでした。';
+          }
+        }
+        if (input.value.trim() === message) input.value = '';
+        render();
+      } catch {
+        if (active()) status.textContent = '返信を取得できませんでした。少し待ってから再送してください。';
+      } finally {
+        if (active()) {
+          pending = undefined;
+          send.disabled = false;
+          if (status.textContent === '返信を待っています…') status.textContent = '';
+        }
+      }
+    });
+    return syncAccount;
+  }
+
   function makeQuickchatEmbed() {
     if (!home || quickchatLoaded || !available() || window.kmActiveTab !== 'ai') return;
     quickchatLoaded = true;
@@ -424,6 +592,7 @@
   function sync() {
     const isAvailable = available();
     launcher.hidden = !isAvailable || (home && window.kmActiveTab === 'ai');
+    syncPersonalChat?.();
     makeQuickchatEmbed();
   }
 

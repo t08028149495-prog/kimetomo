@@ -127,3 +127,11 @@ body:has(.km-ai-faq-dialog[open]) { overflow: hidden; }
 
 .km-faq-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
 .km-faq-draft { display: block; width: 100%; box-sizing: border-box; font: inherit; }
+
+[data-personal-chat] ol {
+  max-height: 20rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+[data-personal-chat] textarea { display: block; width: 100%; max-width: 100%; }
