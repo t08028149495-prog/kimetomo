@@ -61,6 +61,28 @@
       safety: ['ブロック・通報', '相手のアイコンを押してプロフィールを開きます。相手の投稿や通知を避けたいときは「ブロック」、運営に知らせたいときは「通報」を選びます。', '安心して使うためのガイド', './guide.html#safety'],
       bug: ['不具合の報告', '画面を開き直しても直らないときは、不具合の報告フォームに、どの画面で何をしたときに起きたかを書いてください。', '不具合の報告フォームを開く', 'km-bug-fold'],
     };
+    const nextSteps = {
+      push: [
+        '端末やブラウザーの設定で、キメ友の通知が許可されているか確認してください。',
+        '特定の通知だけ届かない場合は、「通知する内容を選ぶ」でその項目がオンか確認してください。',
+      ],
+      email: [
+        '確認メールが見つからなければ、メール通知の設定から確認メールをもう一度送ってください。',
+        '登録済みの場合は、受け取りたい通知（コメント・返信、DM）のチェックを確認してください。',
+      ],
+      dm: [
+        '受信設定を選び直したら、設定欄に表示されるメッセージを確認してください。',
+        '特定の相手から受け取りたい場合は、自分からその相手に一度DMを送ると、返事を受け取れます。',
+      ],
+      safety: [
+        'ブロックできたか確認するには、プロフィールの「安心の設定」から「ブロックしたユーザーを管理」を開いてください。',
+        '通報ボタンが見つからない場合は、運営への問い合わせに、どの画面で困ったかを書いてください。',
+      ],
+      bug: [
+        '同じ操作でまた起きる場合は、報告フォームに画面名と押したボタン、表示されたエラーを書いてください。',
+        '報告フォームも開けない場合は、下のリンクから運営へ問い合わせてください。',
+      ],
+    };
     const output = help.querySelector('[data-help-answer]');
 
     function button(label, action) {
@@ -178,15 +200,8 @@
           : button(label, () => focusTarget('profile', destination));
         const feedback = document.createElement('div');
         feedback.className = 'km-ai-faq-suggestions';
-        const respond = async (resolved) => {
-          const status = document.createElement('p');
-          status.tabIndex = -1;
-          status.textContent = resolved ? '解決しました。' : '案内で解決しない場合は、運営に相談できます。';
-          feedback.replaceChildren(status);
-          if (!resolved) feedback.append(link('運営に問い合わせる', './terms.html#contact'));
-          status.focus();
-          if (resolved || !faq) return;
-
+        const sendUnresolved = async (status, retry) => {
+          if (retry) retry.disabled = true;
           status.textContent = '案内の改善に向けて送信中…';
           try {
             const { data, error } = await client.rpc('kimetomo_help_faq_unresolved', {
@@ -196,15 +211,44 @@
             if (error) throw error;
             if (!data) {
               status.textContent = '案内が更新されました。';
+              retry?.remove();
               feedback.append(button('新しい案内を読む', () => show(topic)));
               return;
             }
-            status.textContent = '報告を受け付けました。引き続きお困りの場合は運営に相談できます。';
+            status.textContent = '報告を受け付けました。';
+            retry?.remove();
           } catch {
             if (!active()) return;
             status.textContent = '報告を送信できませんでした。';
-            feedback.append(button('もう一度送る', () => respond(false)));
+            if (retry) retry.disabled = false;
+            else {
+              const retryButton = button('もう一度送る', () => sendUnresolved(status, retryButton));
+              feedback.append(retryButton);
+            }
           }
+        };
+        const respond = (resolved) => {
+          const heading = document.createElement(resolved ? 'p' : 'h4');
+          heading.tabIndex = -1;
+          heading.textContent = resolved ? '解決しました。' : '次に試せること';
+          feedback.classList.remove('km-ai-faq-suggestions');
+          feedback.replaceChildren(heading);
+          if (!resolved) {
+            const steps = document.createElement('ol');
+            for (const instruction of nextSteps[topic]) {
+              const step = document.createElement('li');
+              step.textContent = instruction;
+              steps.append(step);
+            }
+            feedback.append(steps, link('それでも解決しない場合は運営に問い合わせる', './terms.html#contact'));
+            if (faq) {
+              const status = document.createElement('p');
+              status.setAttribute('role', 'status');
+              feedback.append(status);
+              sendUnresolved(status);
+            }
+          }
+          heading.focus();
         };
         feedback.append(button('解決した', () => respond(true)), button('まだ困っている', () => respond(false)));
         output.append(action, feedback);
