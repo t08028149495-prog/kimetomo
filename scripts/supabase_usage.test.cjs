@@ -10,6 +10,8 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 test('visible avatars share one private request and an older avatar falls back to its original', async () => {
   let onIntersection;
   let owner = 'alice';
+  let now = Date.now();
+  let savings = false;
   let releaseDownload;
   const downloads = [];
   const revoked = [];
@@ -18,6 +20,7 @@ test('visible avatars share one private request and an older avatar falls back t
     window,
     document: { documentElement: {}, addEventListener() {} },
     localStorage: { removeItem() {} },
+    Date: class extends Date { static now() { return now; } },
     MutationObserver: class { observe() {} },
     IntersectionObserver: class {
       constructor(callback) { onIntersection = callback; }
@@ -32,7 +35,10 @@ test('visible avatars share one private request and an older avatar falls back t
     clearTimeout() {},
   };
   vm.runInNewContext(source('device-cache.js'), context);
-  const api = { storage: { from(bucket) {
+  const api = { from() {
+    return { select() { return this; }, eq() { return this; },
+      async maybeSingle() { return { data: { value: String(savings) } }; } };
+  }, storage: { from(bucket) {
     assert.equal(bucket, 'kimetomo-profile-avatars');
     return { async download(object, _, options) {
       downloads.push(object);
@@ -42,9 +48,9 @@ test('visible avatars share one private request and an older avatar falls back t
       return { data: { size: 10 } };
     } };
   } } };
-  const image = object => {
+  const image = (object, fallback = () => assert.fail('Unexpected fallback'), options) => {
     const node = { dataset: {}, isConnected: true };
-    window.kmDC.paintAvatar(node, api, () => owner, object, () => assert.fail('Unexpected fallback'));
+    window.kmDC.paintAvatar(node, api, () => owner, object, fallback, options);
     return node;
   };
   const a = image('alice/original.jpg');
@@ -65,6 +71,17 @@ test('visible avatars share one private request and an older avatar falls back t
   await settle();
   assert.equal(pending.src, undefined);
   assert.deepEqual(revoked, ['blob:avatar']);
+
+  savings = true;
+  now += 16 * 60000;
+  let initialShown = false;
+  const list = image('bob/list.jpg', () => { initialShown = true; });
+  const profile = image('bob/profile.jpg', undefined, { profile: true });
+  onIntersection([{ target: list, isIntersecting: true }, { target: profile, isIntersecting: true }]);
+  await settle();
+  assert.equal(initialShown, true);
+  assert.equal(profile.src, 'blob:avatar');
+  assert.equal(downloads.some(object => object.includes('/list.jpg')), false);
 });
 
 test('bell events merge with an in-flight unread snapshot and update it by id', async () => {

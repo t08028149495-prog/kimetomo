@@ -91,7 +91,7 @@ body.km-nav-ready[data-km-tab="profile"] #admin:not(.hide){display:block!importa
 </nav>
 <script id="km-maintenance" src="./js/maintenance.js?v=081fe847"></script>
 <script id="km-monitoring" src="./js/monitoring.js?v=36c4152e"></script>
-<script src="./js/soft-filter.js?v=f913459a"></script><script src="./js/close-control.js?v=1de0cdd4"></script><script src="./js/device-cache.js?v=737fefe6"></script><script src="./js/manager.js?v=907daaf8"></script><script src="./js/dm-extras.js?v=c60f5248"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+<script src="./js/soft-filter.js?v=f913459a"></script><script src="./js/close-control.js?v=1de0cdd4"></script><script src="./js/device-cache.js?v=591cee72"></script><script src="./js/manager.js?v=907daaf8"></script><script src="./js/dm-extras.js?v=c60f5248"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script>
 (()=>{'use strict';
 const kmDmTarget=new URLSearchParams(location.search).get('to');let kmDmTargetHandled=false;
@@ -117,7 +117,7 @@ async function fetchMemberPhotos(members){
   return map;
 }
 // uid が管理者なら金色の輪（km-admin-ring）、マネージャーならシルバーの輪（km-manager-ring）。css/insta.css。管理人の一覧はすでに読み込んだもの（kmAdminIds）を使う
-function makeMemberAvatar(name,path,uid){
+function makeMemberAvatar(name,path,uid,{profile=false}={}){
   const gold=window.kmRingClass?window.kmRingClass(uid,!!uid&&kmAdminIds.has(uid)):(uid&&kmAdminIds.has(uid)?' km-admin-ring':'');
   const fallback=document.createElement('span');fallback.className='avatar'+gold;fallback.textContent=name.slice(0,1)||'友';
   if(!path)return fallback;
@@ -125,7 +125,7 @@ function makeMemberAvatar(name,path,uid){
   window.kmDC.paintAvatar(img,db,()=>me?.id,path,()=>{
     for(const {name,value} of img.attributes)if(name!=='src'&&name!=='alt')fallback.setAttribute(name,value);
     img.replaceWith(fallback);
-  });
+  },{profile});
   return img;
 }
 
@@ -177,7 +177,7 @@ function kmMemberButton(person){
     member={...person,display_name:name};
     $('profile-name').textContent=name;{const kmB=kimetomoBadge(person.user_id,kmAdminIds);if(kmB)$('profile-name').append(kmB)}
     $('km-profile-av-wrap').dataset.kmPresence=person.user_id;
-    $('profile-avatar').replaceWith(makeMemberAvatar(name,photo.path,person.user_id));
+    $('profile-avatar').replaceWith(makeMemberAvatar(name,photo.path,person.user_id,{profile:true}));
     const profilePicture=document.querySelector('#profile-section .profile .avatar');
     if(profilePicture)profilePicture.id='profile-avatar';
     show('profile');$('profile-section').scrollIntoView({behavior:'smooth',block:'nearest'});
@@ -427,7 +427,7 @@ async function kmShowDmProfile(){
   const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
   const overlay=mk('div','km-pf-overlay'),card=mk('section','card km-pf-card');card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label','プロフィール');
   const close=mk('button','secondary','閉じる');close.type='button';const top=mk('div','km-pf-top');top.append(mk('h2','','プロフィール'),close);
-  const shown=escapeName(member.display_name);let avatar=makeMemberAvatar(shown,kmPhotoCache.get(uid)?.path,uid);
+  const shown=escapeName(member.display_name);let avatar=makeMemberAvatar(shown,kmPhotoCache.get(uid)?.path,uid,{profile:true});
   const name=mk('strong','km-pf-name',shown);const labels=mk('div');labels.append(name);
   const row=mk('div','km-pf-row');const avatarWrap=mk('span','km-presence-wrap');avatarWrap.dataset.kmPresence=uid;avatarWrap.append(avatar);row.append(avatarWrap,labels);const tags=mk('p','km-tags');const bio=mk('p','km-pf-bio','読み込み中…');
   card.append(top,row,tags,bio);overlay.append(card);document.body.append(overlay);
@@ -448,7 +448,7 @@ async function kmShowDmProfile(){
     if(!tags.childElementCount)tags.remove();
     bio.textContent=data?.bio?.trim()||'自己紹介はまだ設定されていません。';
     if(data?.avatar_path!==kmPhotoCache.get(uid)?.path&&overlay.isConnected){
-      const a=makeMemberAvatar(nm,data?.avatar_path,uid);avatar.replaceWith(a);avatar=a;
+      const a=makeMemberAvatar(nm,data?.avatar_path,uid,{profile:true});avatar.replaceWith(a);avatar=a;
     }
   }catch(err){bio.textContent='プロフィールを読み込めませんでした。';console.warn(err)}
 }
