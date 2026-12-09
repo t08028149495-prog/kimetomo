@@ -156,6 +156,12 @@ html:not(.km-lite) .km-ai-panel {
 .km-ai-panel [data-personal-chat] [role="status"]:empty { display: none; }
 .km-ai-chat-note { margin: 10px 0 2px; text-align: center; }
 .km-ai-chat-privacy { margin: 0; line-height: 1.65; }
+.km-ai-feedback { margin-block: 8px; }
+.km-ai-feedback summary { cursor: pointer; }
+.km-ai-feedback form { margin-top: 8px; }
+.km-ai-feedback textarea { width: 100%; }
+.km-ai-feedback summary, .km-ai-feedback p { overflow-wrap: anywhere; }
+
 .km-ai-chat-privacy summary {
   width: fit-content;
   margin-inline: auto;

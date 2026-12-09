@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import worker from './worker.js';
 import { supportContext } from './support.js';
 
-function fixture(t, { approved = true, allowed = true, failFaq = false } = {}) {
+function fixture(t, { approved = true, allowed = true, failFaq = false, faqPages } = {}) {
   const calls = [];
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
@@ -16,6 +16,7 @@ function fixture(t, { approved = true, allowed = true, failFaq = false } = {}) {
     if (url.includes('/kimetomo_help_faq?')) {
       assert.equal(init.headers.Authorization, 'Bearer member-session');
       if (failFaq) throw new Error('offline');
+      if (faqPages) return Response.json(faqPages(new URL(url)));
       return Response.json([{ question: '通知が届かない', answer: '公開済みの通知案内です。' }]);
     }
     throw new Error('Unexpected external call ' + url);
@@ -63,6 +64,25 @@ test('grounds chat answers in support material, retrieves published FAQ, bounds 
   assert.equal(prompt.filter(m => m.role === 'system').length, 1);
   assert.equal(f.calls.some(url => /quickchat|typesafe|freenewsapi/.test(url)), false);
 });
+test('finds a newly published FAQ on a later page without sending chat text to Supabase', async t => {
+  const question = '通知の確認手順はどこ？';
+  const faqPages = url => {
+    if (url.searchParams.get('topic') === 'gt.faq-099') {
+      return [{ topic: 'new-faq', question, answer: '公開された手順を案内します。' }];
+    }
+    return Array.from({ length: 100 }, (_, index) => ({
+      topic: 'faq-' + String(index).padStart(3, '0'),
+      question: '通知の設定', answer: '別の公開情報です。',
+    }));
+  };
+  const f = fixture(t, { faqPages });
+  assert.equal((await worker.fetch(f.request({ message: question }), f.env)).status, 200);
+  assert.match(f.prompt()[0].content, /公開された手順を案内します/);
+  const queries = f.calls.filter(url => url.includes('/kimetomo_help_faq?'));
+  assert.equal(queries.length, 2);
+  assert.ok(queries.every(url => !decodeURIComponent(url).includes(question)));
+});
+
 test('continues chat using packaged knowledge when live FAQ is unavailable', async t => {
   const f = fixture(t, { failFaq: true });
   assert.equal((await worker.fetch(f.request({ message: '今日は疲れた' }), f.env)).status, 200);

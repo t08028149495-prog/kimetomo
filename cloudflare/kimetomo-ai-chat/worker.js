@@ -226,20 +226,28 @@ function safeNewsContext(news, region) {
 }
 
 async function getPublishedFaq(env, authorization, message, history) {
+  const rows = [];
+  const pageSize = 100;
+  const signal = AbortSignal.timeout(2500);
   try {
     const url = new URL(`${env.SUPABASE_URL.replace(/\/$/, '')}/rest/v1/kimetomo_help_faq`);
-    url.searchParams.set('select', 'question,answer');
+    url.searchParams.set('select', 'topic,question,answer');
     url.searchParams.set('order', 'topic');
-    url.searchParams.set('limit', '50');
-    const response = await fetch(url, {
-      headers: supabaseHeaders(env, authorization), signal: AbortSignal.timeout(2500),
-    });
-    if (!response.ok) return '';
-    const rows = await response.json();
-    return Array.isArray(rows) ? publishedContext(rows, message, history) : '';
+    url.searchParams.set('limit', String(pageSize));
+    // Read approved FAQ pages only. Match in the Worker so chat text never enters the database query.
+    while (!signal.aborted) {
+      const response = await fetch(url, { headers: supabaseHeaders(env, authorization), signal });
+      if (!response.ok) break;
+      const page = await response.json();
+      if (!Array.isArray(page)) break;
+      rows.push(...page);
+      if (page.length < pageSize) break;
+      url.searchParams.set('topic', 'gt.' + page[page.length - 1].topic);
+    }
   } catch {
-    return ''; // Keep the maintained guide available during database failures.
+    // Use the available FAQ and packaged guide if a read fails.
   }
+  return publishedContext(rows, message, history);
 }
 
 async function handle(request, env) {
