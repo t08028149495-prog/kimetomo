@@ -40,6 +40,19 @@ function chatFixture({ lite = false, store = new Map(), sources, notification } 
   return { window, doc, submit, form, input, calls, reports, send, store, signIn(id) { account = id; } };
 }
 
+test('opens reporting from chat without sending the link to the model', async () => {
+  const f = chatFixture();
+  const link = 'https://kimetomo.com/?post=00000000-0000-4000-8000-000000000001';
+  const reports = [];
+  f.window.kmReportPostFromChat = async (...args) => { reports.push(args); return ''; };
+  await f.send(link + ' を通報したい');
+  assert.equal(f.calls.length, 0);
+  assert.equal(reports.length, 0);
+  assert.equal(f.doc.querySelector('input[aria-label="通報する投稿のリンク"]').value, link);
+  [...f.doc.querySelectorAll('.km-ai-faq-controls button')].find(b => b.textContent === '通報内容を入力').click();
+  assert.deepEqual(reports, [[link, 'member']]);
+});
+
 test('writes an explicit setting to the same account only after clicking save', async () => {
   const f = chatFixture();
   const updates = [];
