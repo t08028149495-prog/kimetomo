@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import { parseHTML } from 'linkedom';
 
-function chatFixture({ lite = false, store = new Map(), sources, notification } = {}) {
+function chatFixture({ lite = false, store = new Map(), sources, notification, answer = 'DMに写真は添付できません。<script>bad()</script>' } = {}) {
   const { window } = parseHTML('<html><body class="km-nav-ready"><div id="km-ai-faq-home"></div></body></html>');
   const calls = [];
   const reports = [];
@@ -22,11 +22,11 @@ function chatFixture({ lite = false, store = new Map(), sources, notification } 
   }
   const localStorage = { getItem: key => store.get(key) ?? null, setItem: (k, v) => store.set(k, v), removeItem: key => store.delete(key), get length() { return store.size; }, key: i => [...store.keys()][i] };
   const context = vm.createContext({ window, document: window.document, MutationObserver: window.MutationObserver,
-    localStorage, location: { origin: 'https://kimetomo.com', search: '' }, URL, URLSearchParams, AbortController, AbortSignal, TextDecoder, console,
+    localStorage, location: { origin: 'https://kimetomo.com', search: '' }, URL, URLSearchParams, Event: window.Event, AbortController, AbortSignal, TextDecoder, console,
     fetch: async (url, init) => {
       calls.push({ url, body: JSON.parse(init.body) });
       if (calls.at(-1).body.saveContinuation) return Response.json({ status: 'continuation', note: '週末の釣りに向けて、持ち物を相談したい。' });
-      return Response.json({ status: 'chatted', answer: 'DMに写真は添付できません。<script>bad()</script>', sources });
+      return Response.json({ status: 'chatted', answer, sources });
     },
   });
   for (const name of ['ai-settings.js', 'ai-faq.js']) {
@@ -284,4 +284,35 @@ test('renders validated sources as text links and retains them with saved chat',
     assert.match(links[0].textContent, /<b>大阪の公式案内<\/b>/);
     assert.equal(links[0].querySelector('b'), null);
   }
+});
+
+test('moves a draft only to the composer that opened chat and never submits', async () => {
+  const f = chatFixture({ answer: 'この文案はどう？\n【文案】\nありがとう、また話そう。' });
+  const composer = f.doc.createElement('textarea');
+  composer.value = '';
+  composer.maxLength = 1000;
+  let opened = 0, closed = 0, changed = 0;
+  composer.addEventListener('input', () => changed++);
+  await f.send('DMの文案を作って。');
+  const apply = () => [...f.doc.querySelectorAll('.km-ai-transcript button')].find(button => button.textContent === '入力欄に戻す');
+  assert.equal(apply(), undefined);
+  const target = { kind: 'dm', input: composer, open: () => opened++, close: () => closed++, valid: () => true };
+  f.window.kmStartAiDraft(target);
+  await f.submit(f.form);
+  assert.ok(apply());
+  assert.equal(opened, 1);
+  assert.equal(composer.value, '');
+  apply().click();
+  assert.equal(composer.value, 'ありがとう、また話そう。');
+  assert.equal(changed, 1);
+  assert.equal(closed, 1);
+
+  composer.value = '';
+  f.window.kmStartAiDraft(target);
+  await f.submit(f.form);
+  const stale = apply();
+  f.signIn('another-member');
+  stale.click();
+  assert.equal(composer.value, '');
+  assert.equal(closed, 1);
 });

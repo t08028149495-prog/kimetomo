@@ -30,6 +30,7 @@ self.addEventListener('push', event => {
         body: data.body || '新しい通知があります',
         icon: './icon-192.png',
         badge: './icon-192.png',
+        ...(typeof data.tag === 'string' ? { tag: data.tag } : {}),
         data: { url: data.url || './' }
       }
     )

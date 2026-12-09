@@ -32,3 +32,18 @@ class_name = "GlobalDailyLimit"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["GlobalDailyLimit"]
+
+[[queues.producers]]
+binding = "PUSH_RETRY"
+queue = "kimetomo-push-retry"
+
+[[queues.consumers]]
+queue = "kimetomo-push-retry"
+max_batch_size = 5
+max_batch_timeout = 5
+max_retries = 3
+retry_delay = 60
+
+[[send_email]]
+name = "EMAIL"
+allowed_sender_addresses = ["noreply@delivery.kimetomo.com"]

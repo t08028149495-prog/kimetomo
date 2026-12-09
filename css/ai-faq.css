@@ -1,4 +1,6 @@
 body.km-nav-ready[data-km-tab="ai"] main { max-width: 860px; }
+.km-dm-ai-dialog { width: min(94vw, 760px); max-height: 92dvh; padding: 0 12px; border: 0; border-radius: 20px; background: var(--km-paper, #fff); color: var(--km-ink, #241c31); }
+.km-dm-ai-dialog::backdrop { background: #231b36a8; }
 #km-ai-faq-home { padding-block: clamp(10px, 2vw, 22px); }
 
 .km-ai-panel.panel {

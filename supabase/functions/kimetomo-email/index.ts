@@ -10,7 +10,7 @@
 //   POST { action: "waitlist_auto" }（10分ごと）…… 管理者が送らなかった人へ自動で送る（supabase/waitlist_auto.sql）
 //   GET  ?verify=… / ?off=…&kind=…………………………… 以前に送ったメールのリンク用（そのまま使えるように残す）
 // メールの中のリンクは、迷惑メールと判断されにくいよう、差出人と同じ kimetomo.com にそろえる。
-// 送信には Resend を使う。Supabase の Secrets に RESEND_API_KEY を登録しておくこと。
+// 招待とパスワード関連のメールは、Resend が上限を返したとき Cloudflare Email Sending で送る。
 // （任意）EMAIL_FROM で差出人を変えられる。例：キメ友 <noreply@kimetomo.com>
 // メールには内容を書かず、お知らせだけを送る。verify_jwt は false（中で確かめる）。
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -66,6 +66,22 @@ async function sendMail(
       ...(attachments?.length ? { attachments } : {}),
     }),
   });
+  if (res.status === 429 && [
+    "【キメ友】招待リンクが届きました", "【キメ友】パスワードの再設定", "【キメ友】パスワードを変更しました",
+  ].includes(subject)) {
+    const key = await db.rpc("kimetomo_delivery_key");
+    if (key.error || !key.data) throw new Error("メールの予備経路を利用できません");
+    const fallback = await fetch("https://kimetomo-ai-chat.t08028149495.workers.dev/delivery/email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-kimetomo-delivery-key": key.data },
+      body: JSON.stringify({ to, subject, text, html, qr: attachments?.[0]?.content }),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (fallback.status === 202) return;
+    const blocked = new Error("メールの予備経路で送れませんでした");
+    blocked.name = "EmailOverflowError";
+    throw blocked;
+  }
   if (!res.ok) throw new Error(`メールを送れませんでした（Resend ${res.status}）: ${await res.text()}`);
 }
 
@@ -112,7 +128,7 @@ async function sendWaitlistInvites(rows: { id: number; email: string; code: stri
       try {
         await sendMail(r.email, "【キメ友】招待リンクが届きました", text, html, undefined, files);
       } catch (e) {
-        if (!files) throw e;
+        if (!files || (e instanceof Error && (e.name === 'EmailOverflowError' || e.name === 'TimeoutError'))) throw e;
         console.error("QRコード付きで送れなかったので、URLだけで送り直します", e);
         await sendMail(r.email, "【キメ友】招待リンクが届きました", text, html);
       }

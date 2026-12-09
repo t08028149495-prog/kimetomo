@@ -1,3 +1,5 @@
+import { readVoice, SPEECH_MODEL } from './voice.js';
+import { deliver, retryPush } from './delivery.js';
 import { supportContext, publishedContext, KNOWLEDGE_REVISION } from './support.js';
 import { searchPublicWeb } from "./web-search.js";
 import { HELP_SEARCH_INSTRUCTION, HELP_UNAVAILABLE, searchHelp } from "./help-search.js";
@@ -212,10 +214,12 @@ async function handle(request, env) {
         if (response.ok) liveRevision = (await response.json()).revision;
       } catch {}
     }
-    return json({ status: "ok", provider: "cloudflare", model: MODEL, knowledgeRevision: liveRevision ?? KNOWLEDGE_REVISION, knowledgeSource: liveRevision ? "synced" : "bundled", webSearchConfigured: true, helpSearchConfigured: Boolean(env.HELP_SEARCH), streaming: true, screenshotModel: VISION_MODEL });
+    return json({ status: "ok", provider: "cloudflare", model: MODEL, knowledgeRevision: liveRevision ?? KNOWLEDGE_REVISION, knowledgeSource: liveRevision ? "synced" : "bundled", webSearchConfigured: true, helpSearchConfigured: Boolean(env.HELP_SEARCH), streaming: true, screenshotModel: VISION_MODEL, speechModel: SPEECH_MODEL, pushRetries: Boolean(env.PUSH_RETRY && env.DELIVERY_KEY), emailOverflow: Boolean(env.EMAIL && env.DELIVERY_KEY) });
   }
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (request.method !== "POST") return json({ status: "method_not_allowed" }, 405);
+  if (path === '/delivery/push' || path === '/delivery/email') return deliver(request, env, path, readBoundedJson);
+  if (!['/', '/screenshot', '/transcribe'].includes(path)) return json({ status: 'not_found' }, 404);
   if (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY || !env.AI || !env.GLOBAL_DAILY_LIMIT) {
     return json({ status: "unavailable" }, 503);
   }
@@ -230,6 +234,16 @@ async function handle(request, env) {
   if (member.error === "unauthorized") return json({ status: "unauthorized" }, 401);
   if (member.error === "not_approved") return json({ status: "not_approved" }, 403);
 
+  if (path === '/transcribe') {
+    const audio = await readVoice(request);
+    if (!audio) return json({ status: 'invalid_audio' }, 400);
+    if (!await claimDailyUse(env, authorization) || !(await claimGlobalDailyUse(env)).allowed) {
+      return json({ status: 'daily_limit' }, 429);
+    }
+    const reply = await env.AI.run(SPEECH_MODEL, { audio, language: 'ja', task: 'transcribe', vad_filter: true });
+    if (typeof reply?.text !== 'string') return json({ status: 'unavailable' }, 502);
+    return json({ status: 'transcribed', text: reply.text.trim().slice(0, MAX_MESSAGE_LENGTH) });
+  }
   const parsed = await readBoundedJson(request, screenshot ? 760000 : 12000);
   if (parsed.tooLarge) return json({ status: "invalid_message" }, 413);
   if (parsed.invalid) return json({ status: "invalid_message" }, 400);
@@ -344,6 +358,7 @@ async function generateChat(body, message, env, authorization, knowledge, emit, 
 }
 
 export default {
+  queue: retryPush,
   async scheduled(_event, env) {
     const reply = await globalState(env).fetch("https://quota.internal/knowledge", { method: "POST" });
     if (!reply.ok) throw new Error("Knowledge synchronization failed");

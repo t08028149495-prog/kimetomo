@@ -5,8 +5,29 @@
     client: window.client ?? window.kmDb,
     user: window.current ?? window.kmMe,
   };
-  const available = () => document.body.matches('.km-nav-ready, .km-faq-auth-ready') && !!session().user;
+  const available = () => (document.body.matches('.km-nav-ready, .km-faq-auth-ready')
+    || document.getElementById('km-dm-ai-dialog')?.open === true) && !!session().user;
   let syncPersonalChat;
+  let draftTarget;
+  let refreshDraft;
+  let clearDraft;
+  window.kmStartAiDraft = target => {
+    const owner = session().user?.id;
+    if (!owner || !home || typeof target.input?.value !== 'string') return;
+    clearDraft?.();
+    target.open();
+    draftTarget = { ...target, owner, original: target.input.value };
+    refreshDraft?.(draftTarget);
+  };
+  window.kmEndAiDraft = () => {
+    draftTarget = undefined;
+    clearDraft?.();
+  };
+  document.addEventListener('click', event => {
+    if (!draftTarget || draftTarget.kind !== 'timeline') return;
+    const nav = event.target.closest?.('.km-bottom-nav [data-km-go]');
+    if (event.target.closest?.('[data-km-ai-close]') || (nav && nav.dataset.kmGo !== 'ai')) window.kmEndAiDraft();
+  });
 
   if (home) {
     const panel = document.createElement('section');
@@ -48,6 +69,7 @@
             <div class="km-ai-crop-actions"><button type="button" class="ghost" data-ai-crop-close>やめる</button><button type="button" data-ai-crop-apply>この範囲を添付</button></div>
           </dialog>
           <p role="status"></p>
+          <div data-saved-post-results hidden></div>
           <details class="small km-ai-feedback" data-chat-feedback hidden>
             <summary>回答の改善に協力する</summary>
             <form>
@@ -368,11 +390,59 @@
     const form = panel.querySelector('form');
     const input = panel.querySelector('textarea');
     const send = form.querySelector('button');
+    const savedResults = panel.querySelector('[data-saved-post-results]');
+    let savedRequest;
+    if (window.kmSavedPosts) {
+      window.kmShowSavedPosts = () => {
+        window.kmOpenAiFromTimeline?.();
+        void showSavedPosts('');
+      };
+    }
+    async function showSavedPosts(query) {
+      const { client, user } = session();
+      if (!user || !client) return;
+      const request = savedRequest = {};
+      const active = () => savedRequest === request && session().user?.id === user.id;
+      savedResults.hidden = false;
+      savedResults.textContent = '保存した投稿を確認しています…';
+      try {
+        const matches = await window.kmSavedPosts.find(client, user.id, query);
+        if (!active()) return;
+        savedResults.replaceChildren();
+        if (!matches.length) savedResults.textContent = '今読める保存済みの投稿に、該当するものがありませんでした。';
+        for (const post of matches) {
+          const row = document.createElement('p');
+          const link = document.createElement('a');
+          link.href = './?post=' + encodeURIComponent(post.id);
+          link.textContent = post.body.replace(/\s+/g, ' ').trim().slice(0, 110) || '投稿を開く';
+          const remove = document.createElement('button');
+          remove.className = 'ghost';
+          remove.type = 'button';
+          remove.textContent = '保存を外す';
+          remove.addEventListener('click', async () => {
+            if (!active()) return;
+            remove.disabled = true;
+            try {
+              await window.kmSavedPosts.remove(client, user.id, post.id);
+              if (active()) void showSavedPosts(query);
+            } catch {
+              remove.disabled = false;
+              if (active()) status.textContent = '保存を外せませんでした。';
+            }
+          });
+          row.append(link, ' ', remove);
+          savedResults.append(row);
+        }
+      } catch {
+        if (active()) savedResults.textContent = '保存した投稿を読み込めませんでした。';
+      }
+    }
     const policy = panel.querySelector('[data-history-policy]');
     const welcome = panel.querySelector('[data-chat-welcome]');
     const transcript = panel.querySelector('ol');
     const status = panel.querySelector('[role="status"]');
     const recovery = panel.querySelector('[data-chat-recovery]');
+    const voice = window.kmAiVoice?.attach(form, input, status, session, available, KIMETOMO_AI_CHAT_URL);
     const feedback = panel.querySelector('[data-chat-feedback]');
     const feedbackForm = feedback.querySelector('form');
     const feedbackInput = feedbackForm.querySelector('textarea');
@@ -513,6 +583,26 @@
       }[mode];
     }
 
+    refreshDraft = target => {
+      syncAccount();
+      const prompt = target.kind === 'dm' ? 'DMの文案を作って。' : '投稿の文案を作って。';
+      const original = target.original.trim();
+      input.value = original && prompt.length + original.length + 1 <= 300 ? prompt + '\n' + original : prompt;
+      render();
+      input.focus();
+    };
+    clearDraft = () => {
+      voice?.cancel();
+      if (!pending?.draftTarget) return;
+      pending.controller.abort();
+      pending = undefined;
+      send.disabled = false;
+      attachment.busy(false);
+      input.value = '';
+      status.textContent = '';
+      render();
+    };
+
     function render() {
       welcome.hidden = history.length > 0 || !!pending?.message;
       feedback.hidden = history.length === 0;
@@ -547,6 +637,30 @@
             }
           });
           row.append(copy);
+          if (turn.draftTarget && turn.draftTarget === draftTarget) {
+            const apply = document.createElement('button');
+            apply.type = 'button';
+            apply.className = 'ghost';
+            apply.textContent = '入力欄に戻す';
+            apply.addEventListener('click', () => {
+              const target = turn.draftTarget;
+              if (target !== draftTarget || session().user?.id !== target.owner || !target.valid()) {
+                status.textContent = '元の入力欄を確認できません。必要なら文案をコピーしてください。';
+                return;
+              }
+              if (target.input.value !== target.original || (target.input.maxLength >= 0 && draft.length > target.input.maxLength)) {
+                status.textContent = '元の入力欄の内容や文字数を確認してください。文案はコピーできます。';
+                return;
+              }
+              if (target.original.trim() && !confirm('入力欄の書きかけを、この文案に置き換えますか？')) return;
+              target.input.value = draft;
+              target.input.dispatchEvent(new Event('input', { bubbles: true }));
+              target.close();
+              window.kmEndAiDraft();
+              target.input.focus();
+            });
+            row.append(apply);
+          }
         }
         if (turn.report && typeof window.kmReportPostFromChat === 'function') {
           const reportOwner = account;
@@ -584,6 +698,10 @@
           link.href = './?tab=profile&aiHelp=' + turn.setting;
           link.textContent = settingsLinks[turn.setting];
           row.append(link);
+          if (turn.setting === 'push') {
+            const test = window.kmPushTestControl?.(session);
+            if (test) row.append(test);
+          }
         }
         if (draftSetting?.turn === turn) {
           const controls = document.createElement('div');
@@ -643,9 +761,14 @@
       const id = available() ? session().user?.id : undefined;
       if (id === account) return;
       account = id;
+      if (draftTarget?.owner !== id) draftTarget = undefined;
       key = id ? prefix + id : undefined;
       temporaryPreferences = {};
+      savedRequest = undefined;
+      savedResults.hidden = true;
+      savedResults.replaceChildren();
       history = key && mode === 'save' ? read() : [];
+      voice?.cancel();
       pending?.controller.abort();
       pending = undefined;
       draftSetting = settingSave = undefined;
@@ -720,6 +843,9 @@
       const turn = { user: message, assistant: answer, ...(setting ? { setting } : {}), ...(Array.isArray(sources) ? { sources: sources.slice(0, 3) } : {}), ...(local ? { local } : {}) };
       const sameKind = history.filter(item => !!item.local === local);
       const oldest = sameKind.length >= (local ? noteLimit : limit) ? sameKind[0] : undefined;
+      if (!local && pending?.draftTarget === draftTarget && draftTarget) {
+        Object.defineProperty(turn, 'draftTarget', { value: draftTarget });
+      }
       if (report) turn.report = report;
       history = [...history.filter(item => item !== oldest), turn];
       if (proposal) draftSetting = { proposal, turn, account, expires: Date.now() + 120000 };
@@ -774,7 +900,16 @@
       const { client, user } = session();
       const image = attachment.image();
       const message = input.value.trim() || (image ? 'この画面で次に何をすればいい？' : '');
-      if (!key || !client || pending || settingSave || !message) return;
+      if (!key || !client || pending || settingSave || !message || voice?.busy()) return;
+      const savedQuery = !image && window.kmSavedPosts?.query(message);
+      if (typeof savedQuery === 'string') {
+        input.value = '';
+        void showSavedPosts(savedQuery);
+        return;
+      }
+      savedRequest = undefined;
+      savedResults.hidden = true;
+      savedResults.replaceChildren();
       if (draftSetting) {
         draftSetting = undefined;
         render();
@@ -818,7 +953,7 @@
         return;
       }
 
-      const request = { controller: new AbortController(), message, partial: '' };
+      const request = { controller: new AbortController(), message, partial: '', draftTarget };
       pending = request;
       const active = () => pending === request && available() && session().user?.id === user.id;
       send.disabled = true;
@@ -901,7 +1036,10 @@
         }
       }
     });
-    return syncAccount;
+    return () => {
+      syncAccount();
+      if (window.kmActiveTab && window.kmActiveTab !== 'ai' && !document.getElementById('km-dm-ai-dialog')?.open) voice?.cancel();
+    };
   }
 
   function sync() {
