@@ -47,6 +47,26 @@
    // 別のタブへ切り替えたときは一瞬で上へ。同じタブを押したときは、するするっと上へ
    window.scrollTo({top:0,behavior:animated?'instant':'smooth'});
  }
+ window.addEventListener('km-nav-ready',()=>{
+   const url=new URL(location.href);
+   const target={push:'push-settings',dm:'km-dm-policy'};
+   const action=url.searchParams.get('aiHelp');
+   if(window.kmActiveTab!=='profile'||!Object.hasOwn(target,action))return;
+   const section=document.getElementById(target[action]);
+   if(!section)return;
+   url.searchParams.delete('aiHelp');
+   history.replaceState(null,'',url.pathname+url.search+url.hash);
+   switchTo('profile',true);
+   const box=section.closest('details');
+   if(box)box.open=true;
+   requestAnimationFrame(()=>{
+     if(window.kmActiveTab!=='profile')return;
+     section.scrollIntoView({block:'start'});
+     const focus=action==='dm'?section:section.querySelector('h2');
+     if(focus&&action==='push')focus.tabIndex=-1;
+     focus?.focus({preventScroll:true});
+   });
+ });
  // きらめき ✧ を要素のまわりに飛ばす（ほかの機能からも window.kmSparkle(要素) で使える）
  // 2026-11-26「タブももうちょっと派手に」：6→8 個・色と大きさをばらばらに・少し遠くへ・光の輪を足した。
  // 見た目は css/tap.css の 6（.km-nav-spark と .km-nav-ring）。元の強さは 6 個・13px・26〜42px 先まで・輪なし

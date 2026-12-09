@@ -329,6 +329,40 @@
     };
   }
 
+  const settingsLinks = {
+    push: '通知設定を開く',
+    dm: 'DMの受信設定を開く',
+  };
+
+  function settingsIntent(message) {
+    const text = message.normalize('NFKC').trim()
+      .replace(/[？?！!。\s]+$/u, '')
+      .replace(/[。\s]+(?:どこを見たらいい|どうしたらいい|どうすればいい|設定を教えて|確認して)$/u, '')
+      .replace(/^(?:スマホ|iPhone|Android|パソコン|この端末)(?:の|で)/iu, '');
+    if (/^(?:(?:キメ友の?)?(?:プッシュ)?通知(?:が|は)?(?:来ない|こない|届かない|出ない|鳴らない|を?(?:オン|オフ|設定)(?:にする|にしたい|するには|したい)?)|(?:プッシュ)?通知設定(?:を開(?:く|いて)|はどこ|の場所を教えて)?)(?:んだけど|んですが|のですが)?$/u.test(text)) return 'push';
+    if (/^(?:DM|個人チャット)(?:を受け取る相手を変えたい|の(?:受信|受け取り)設定(?:を開(?:く|いて)|はどこ|を変えたい)?|を受け取る相手はどこで変える)$/iu.test(text)) return 'dm';
+  }
+
+  async function settingsAnswer(kind) {
+    if (kind === 'dm') return '「安心の設定」で、誰から個人チャット（DM）を受け取るか選べます。設定を開いて確認してみてください。';
+    const permission = window.Notification?.permission;
+    if (permission === 'denied') return 'このブラウザーでは通知が許可されていません。通知設定を開くと、端末ごとの確認手順が見られます。';
+    if (!window.Notification || !window.navigator?.serviceWorker || !window.PushManager) {
+      return 'この画面ではプッシュ通知の状態を確認できません。通知設定から、この端末での使い方を確認できます。';
+    }
+    if (permission !== 'granted') return 'このブラウザーではまだ通知が許可されていません。通知設定からオンにできます。';
+    let timer;
+    try {
+      const registered = await Promise.race([
+        window.navigator.serviceWorker.getRegistration().then(async reg => !!(await reg?.pushManager.getSubscription())),
+        new Promise(resolve => { timer = setTimeout(resolve, 1000); }),
+      ]);
+      if (registered === true) return 'このブラウザーでは通知の許可と登録があります。届かない種類があるときは、通知設定の「通知する内容を選ぶ」を確認してください。';
+      if (registered === false) return '通知の許可はありますが、このブラウザーで登録を確認できませんでした。通知設定からオンにできるか確認してください。';
+    } catch {} finally { clearTimeout(timer); }
+    return 'このブラウザーの通知登録を確認できませんでした。通知設定から状態を確認してください。';
+  }
+
   function setupPersonalChat(panel) {
     const form = panel.querySelector('form');
     const input = panel.querySelector('textarea');
@@ -493,6 +527,13 @@
         assistant.textContent = 'キメ友AI';
         reply.append(assistant, turn.assistant);
         row.append(message, reply);
+        if (Object.hasOwn(settingsLinks, turn.setting)) {
+          const link = document.createElement('a');
+          link.className = 'km-ai-faq-action';
+          link.href = './?tab=profile&aiHelp=' + turn.setting;
+          link.textContent = settingsLinks[turn.setting];
+          row.append(link);
+        }
         if (turn.news && typeof turn.news.title === 'string' && typeof turn.news.url === 'string') {
           try {
             const link = new URL(turn.news.url);
@@ -620,9 +661,9 @@
       recovery.hidden = false;
     }
 
-    function finishTurn(message, answer, { news, sources, local = false } = {}) {
+    function finishTurn(message, answer, { news, sources, setting, local = false } = {}) {
       if (pending) pending.message = '';
-      const turn = { user: message, assistant: answer, ...(news ? { news } : {}), ...(Array.isArray(sources) ? { sources: sources.slice(0, 3) } : {}), ...(local ? { local } : {}) };
+      const turn = { user: message, assistant: answer, ...(setting ? { setting } : {}), ...(news ? { news } : {}), ...(Array.isArray(sources) ? { sources: sources.slice(0, 3) } : {}), ...(local ? { local } : {}) };
       const sameKind = history.filter(item => !!item.local === local);
       const oldest = sameKind.length >= (local ? noteLimit : limit) ? sameKind[0] : undefined;
       history = [...history.filter(item => item !== oldest), turn];
@@ -686,6 +727,12 @@
       const changes = image ? [] : preferenceChanges(message);
       const preferences = relevantPreferences(updatePreferences(changes, false), message);
       try {
+        const setting = image ? undefined : settingsIntent(message);
+        if (setting) {
+          const answer = await settingsAnswer(setting);
+          if (active()) finishTurn(message, answer, { setting, local: true });
+          return;
+        }
         const { data: authData, error: authError } = await client.auth.getSession();
         if (!active()) return;
         if (authData?.session?.user?.id && authData.session.user.id !== user.id) {

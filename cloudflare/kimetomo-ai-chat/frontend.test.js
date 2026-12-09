@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import { parseHTML } from 'linkedom';
 
-function chatFixture({ lite = false, store = new Map(), sources } = {}) {
+function chatFixture({ lite = false, store = new Map(), sources, notification } = {}) {
   const { window } = parseHTML('<html><body class="km-nav-ready"><div id="km-ai-faq-home"></div></body></html>');
   const calls = [];
   const reports = [];
@@ -14,6 +14,11 @@ function chatFixture({ lite = false, store = new Map(), sources } = {}) {
   };
   window.kmFaqSession = () => ({ client, user: { id: 'member' } });
   window.kmLite = { ready: true, on: lite };
+  if (notification) {
+    window.Notification = { permission: notification };
+    window.PushManager = function () {};
+    window.navigator.serviceWorker = { getRegistration: async () => ({ pushManager: { getSubscription: async () => null } }) };
+  }
   const localStorage = { getItem: key => store.get(key) ?? null, setItem: (k, v) => store.set(k, v), removeItem: key => store.delete(key), get length() { return store.size; }, key: i => [...store.keys()][i] };
   const context = vm.createContext({ window, document: window.document, MutationObserver: window.MutationObserver,
     localStorage, location: { origin: 'https://kimetomo.com', search: '' }, URL, URLSearchParams, AbortController, AbortSignal, TextDecoder, console,
@@ -31,6 +36,17 @@ function chatFixture({ lite = false, store = new Map(), sources } = {}) {
   const send = async message => { input.value = message; await submit(form); };
   return { doc, submit, form, input, calls, reports, send, store };
 }
+
+test('answers a settings question on the device and offers only its corresponding link', async () => {
+  const { doc, send, calls } = chatFixture({ lite: true, notification: 'denied' });
+  assert.equal(doc.querySelector('.km-ai-transcript a'), null);
+  await send('スマホの通知が来ない。どこを見たらいい？');
+  assert.match(doc.querySelector('.km-ai-reply').textContent, /通知が許可されていません/);
+  assert.ok(doc.querySelector('.km-ai-transcript a[href="./?tab=profile&aiHelp=push"]'));
+  await send('DMの受信設定はどこ？');
+  assert.ok(doc.querySelector('.km-ai-transcript a[href="./?tab=profile&aiHelp=dm"]'));
+  assert.equal(calls.length, 0);
+});
 
 test('one chat form handles support questions, follow-ups and casual messages', async () => {
   const { doc, submit, form, input, calls, reports } = chatFixture({ lite: true });
