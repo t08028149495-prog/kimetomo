@@ -199,12 +199,28 @@ async function checkSession(){
 let kmAllMembers=[],kmMemberShown=0,kmAdminIds=new Set(),kmPhotoCache=new Map();
 let kmMembersLoadSeq=0,kmMemberLoginTimer=null;
 const KM_PAGE=20;
-const kmLoginMinutes=new Intl.NumberFormat('ja-JP');
+const KM_MINUTE_MS=60000,KM_HOUR_MS=60*KM_MINUTE_MS,KM_DAY_MS=24*KM_HOUR_MS;
+const kmLoginNumber=new Intl.NumberFormat('ja-JP');
 function kmLastLoginText(dateTime,now=Date.now()){
   const at=Date.parse(dateTime);
   if(!Number.isFinite(at))return '最終ログインの記録なし';
-  const minutes=Math.floor((now-at)/60000);
-  return minutes<1?'最終ログイン 1分以内':'最終ログイン '+kmLoginMinutes.format(minutes)+'分前';
+  const elapsed=now-at;
+  if(elapsed<KM_MINUTE_MS)return 'たった今ログイン';
+  if(elapsed<KM_HOUR_MS)return kmLoginNumber.format(Math.floor(elapsed/KM_MINUTE_MS))+'分前にログイン';
+  if(elapsed<KM_DAY_MS)return kmLoginNumber.format(Math.floor(elapsed/KM_HOUR_MS))+'時間前にログイン';
+  return kmLoginNumber.format(Math.floor(elapsed/KM_DAY_MS))+'日前にログイン';
+}
+function kmOrderAdminMembers(people,now=Date.now()){
+  const recent=[],older=[],unknown=[];
+  const cutoff=now-2*KM_DAY_MS;
+  // サーバーの優先順を保ちながら、48時間以上と記録なしを一覧の末尾へ移す。
+  for(const person of people){
+    const at=Date.parse(person.last_sign_in_at);
+    if(!Number.isFinite(at))unknown.push(person);
+    else if(at<=cutoff)older.push(person);
+    else recent.push(person);
+  }
+  return [...recent,...older,...unknown];
 }
 function kmResetMembers(){
   ++kmMembersLoadSeq;++kmRenderSeq;
@@ -248,13 +264,13 @@ function kmMemberButton(person){
   return button;
 }
 let kmRenderSeq=0;
-async function kmRenderMembers(reset){
+async function kmRenderMembers(reset,pageSize=KM_PAGE){
   const seq=reset?++kmRenderSeq:kmRenderSeq;
   const list=$('member-list'),q=($('km-member-search')?.value||'').trim().normalize('NFKC').toLowerCase();
   const pool=q?kmAllMembers.filter(p=>kmNameOf(p).normalize('NFKC').toLowerCase().includes(q)||(p.display_name||'').normalize('NFKC').toLowerCase().includes(q)):kmAllMembers;
   if(reset){list.replaceChildren();kmMemberShown=0}
   list.querySelector('.km-more')?.remove();list.querySelector('.km-none')?.remove();
-  const slice=pool.slice(kmMemberShown,kmMemberShown+KM_PAGE);
+  const slice=pool.slice(kmMemberShown,kmMemberShown+pageSize);
   await kmEnsurePhotos(slice);
   if(seq!==kmRenderSeq)return;
   for(const person of slice)list.append(kmMemberButton(person));
@@ -332,7 +348,7 @@ async function loadMembers(){
   const showLogins=data!==null;
   if(showLogins){
     for(const p of data)kmPhotoCache.set(p.user_id,{name:p.display_name,path:p.avatar_path});
-    kmAllMembers=data;
+    kmAllMembers=kmOrderAdminMembers(data);
   }else{
     if(kmAllMembers.some(p=>Object.hasOwn(p,'last_sign_in_at'))){
       ++kmRenderSeq;kmAllMembers=[];list.replaceChildren();
@@ -361,7 +377,14 @@ async function loadMembers(){
   if(!current())return;
   if(showLogins){
     kmMemberLoginTimer=setInterval(()=>{
+      if(!current())return;
       const now=Date.now();
+      const ordered=kmOrderAdminMembers(data,now);
+      if(ordered.some((person,index)=>person!==kmAllMembers[index])){
+        kmAllMembers=ordered;
+        kmRenderMembers(true,Math.max(KM_PAGE,kmMemberShown));
+        return;
+      }
       for(const login of list.querySelectorAll('time[data-km-member-login]')){
         login.textContent=kmLastLoginText(login.dateTime,now);
       }
