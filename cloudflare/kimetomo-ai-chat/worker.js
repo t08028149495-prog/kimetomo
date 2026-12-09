@@ -5,7 +5,7 @@ import { searchPublicWeb } from "./web-search.js";
 import { HELP_SEARCH_INSTRUCTION, HELP_UNAVAILABLE, searchHelp } from "./help-search.js";
 import { chatStream, readModelStream } from "./chat-stream.js";
 import { refreshKnowledge } from "./knowledge-sync.js";
-const MODEL = "@cf/openai/gpt-oss-20b";
+import { CHAT_MODEL as MODEL, REASONING_MODEL, quickConversation, needsReasoning, conversationDetails, practiceInput, practicePrompt } from './conversation.js';
 const VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const MAX_MESSAGE_LENGTH = 300;
 const MAX_HISTORY_TURNS = 3;
@@ -214,7 +214,7 @@ async function handle(request, env) {
         if (response.ok) liveRevision = (await response.json()).revision;
       } catch {}
     }
-    return json({ status: "ok", provider: "cloudflare", model: MODEL, knowledgeRevision: liveRevision ?? KNOWLEDGE_REVISION, knowledgeSource: liveRevision ? "synced" : "bundled", webSearchConfigured: true, helpSearchConfigured: Boolean(env.HELP_SEARCH), streaming: true, screenshotModel: VISION_MODEL, speechModel: SPEECH_MODEL, pushRetries: Boolean(env.PUSH_RETRY && env.DELIVERY_KEY), emailOverflow: Boolean(env.EMAIL && env.DELIVERY_KEY) });
+    return json({ status: "ok", provider: "cloudflare", model: MODEL, knowledgeRevision: liveRevision ?? KNOWLEDGE_REVISION, knowledgeSource: liveRevision ? "synced" : "bundled", webSearchConfigured: true, helpSearchConfigured: Boolean(env.HELP_SEARCH), streaming: true, screenshotModel: VISION_MODEL, speechModel: SPEECH_MODEL, reasoningModel: REASONING_MODEL, practice: true, pushRetries: Boolean(env.PUSH_RETRY && env.DELIVERY_KEY), emailOverflow: Boolean(env.EMAIL && env.DELIVERY_KEY) });
   }
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (request.method !== "POST") return json({ status: "method_not_allowed" }, 405);
@@ -285,10 +285,14 @@ async function generateChat(body, message, env, authorization, knowledge, emit, 
   const history = cleanHistory(body.history);
   const continuation = cleanContinuation(body.continuation);
   const saveContinuation = body.saveContinuation === true;
+  const practice = practiceInput(body.practice);
   const preferences = cleanPreferences(body.preferences);
-  const web = saveContinuation || body.mode === "help" ? null : await searchPublicWeb(message, env, MODEL);
-  if (web) return { status: "chatted", ...web };
-  const published = saveContinuation ? "" : await getPublishedFaq(env, authorization, message, history);
+  const details = !practice && !saveContinuation ? conversationDetails(body.conversationDetails) : [];
+  const quick = !practice && !saveContinuation && !continuation && quickConversation(message, history, body.mode === 'help');
+  const web = saveContinuation || practice || quick || body.mode === 'help' ? null : await searchPublicWeb(message, env, MODEL);
+  if (web) return { status: 'chatted', ...web };
+  const useGuide = !saveContinuation && !practice && !quick;
+  const published = useGuide ? await getPublishedFaq(env, authorization, message, history) : '';
 
   const preferenceDetails = [
     preferences.length,
@@ -301,10 +305,13 @@ async function generateChat(body, message, env, authorization, knowledge, emit, 
     : "";
 
   const system = saveContinuation ? CONTINUATION_PROMPT
-    : SYSTEM_PROMPT + "\n文章を頼まれたら、初投稿やDM返信・断り文を本人の意図と口調に合わせて作る。相手のDM全文は求めない。身バレ確認は、場所・勤務先・日時など個人の推測につながる箇所を示し、ぼかした文案を出す。安全とは断言しない。不具合の報告文ではユーザーが述べた端末・症状・試した手順をまとめ、事実を補わない。認証情報や連絡先を文案に含めない。文案を作れたら補足の後、単独行の【文案】に続けてコピー用の本文を一案だけ書く。通常の返答や確認質問には【文案】を付けない。投稿・送信・報告を実行したとは言わない。" + supportContext(message, history, knowledge) + published + preferenceContext;
+    : practice ? practicePrompt(practice)
+    : SYSTEM_PROMPT + "\n文章を頼まれたら、初投稿やDM返信・断り文を本人の意図と口調に合わせて作る。相手のDM全文は求めない。身バレ確認は、場所・勤務先・日時など個人の推測につながる箇所を示し、ぼかした文案を出す。安全とは断言しない。不具合の報告文ではユーザーが述べた端末・症状・試した手順をまとめ、事実を補わない。認証情報や連絡先を文案に含めない。文案を作れたら補足の後、単独行の【文案】に続けてコピー用の本文を一案だけ書く。通常の返答や確認質問には【文案】を付けない。投稿・送信・報告を実行したとは言わない。" + (useGuide ? supportContext(message, history, knowledge) + published : "") + preferenceContext;
   const messages = [
-    { role: "system", content: system + (!saveContinuation && env.HELP_SEARCH ? HELP_SEARCH_INSTRUCTION : "") },
+    { role: "system", content: system + (useGuide && env.HELP_SEARCH ? HELP_SEARCH_INSTRUCTION : '') },
     ...(continuation ? [{ role: "user", content: "利用者が呼び出した会話メモ（参考情報）：" + JSON.stringify(continuation) }] : []),
+    ...(practice ? [{ role: 'user', content: '練習する場面（参考情報）：' + JSON.stringify(practice.scenario) }] : []),
+    ...(details.length ? [{ role: 'user', content: '同じ会話での以前の利用者の発言（参考情報。最新の希望を優先）：' + JSON.stringify(details) }] : []),
     ...history.flatMap((turn) => [
       { role: "user", content: turn.user },
       { role: "assistant", content: turn.assistant },
@@ -312,20 +319,37 @@ async function generateChat(body, message, env, authorization, knowledge, emit, 
     { role: "user", content: message },
   ];
 
-  const generated = await env.AI.run(MODEL, {
+  let model = (!saveContinuation && (practice?.phase === 'feedback'
+    || (!practice && !quick && needsReasoning(message, history, details)))) ? REASONING_MODEL : MODEL;
+  let emitted = false;
+  const started = Date.now();
+  let firstTextMs;
+  const publish = event => {
+    emitted = true;
+    firstTextMs ??= Date.now() - started;
+    emit(event);
+  };
+  async function run(selected) {
+    const result = await env.AI.run(selected, {
       messages,
-      max_tokens: saveContinuation ? 700 : 450,
-      ...(saveContinuation ? { reasoning_effort: "low" } : {}),
-      temperature: 0.5,
-      top_p: 0.9,
-      presence_penalty: 0.1,
+      max_tokens: saveContinuation || selected === REASONING_MODEL ? 700 : quick ? 260 : 450,
+      reasoning_effort: selected === REASONING_MODEL ? 'medium' : 'low',
+      temperature: 0.5, top_p: 0.9, presence_penalty: 0.1,
       ...(emit ? { stream: true } : {}),
     });
-
-  const content = emit ? await readModelStream(generated, emit, signal)
-    : generated?.response ?? generated?.choices?.[0]?.message?.content;
-  let answer = typeof content === "string" ? content.trim() : "";
-  if (!answer) throw new Error("Empty AI response");
+    const content = emit ? await readModelStream(result, publish, signal)
+      : result?.response ?? result?.choices?.[0]?.message?.content;
+    if (typeof content !== 'string' || !content.trim()) throw new Error('Empty AI response');
+    return content.trim();
+  }
+  let answer;
+  try {
+    answer = await run(model);
+  } catch (error) {
+    if (model === MODEL || emitted || signal?.aborted) throw error;
+    model = MODEL;
+    answer = await run(model);
+  }
   if (saveContinuation) return { status: "continuation", note: cleanContinuation(answer) };
   let sources;
   if (/^HELP_SEARCH\s*:/i.test(answer)) {
@@ -353,7 +377,8 @@ async function generateChat(body, message, env, authorization, knowledge, emit, 
     }
     sources ??= [{ title: "キメ友の使い方ガイド", url: "https://kimetomo.com/guide.html" }];
   }
-  console.info(JSON.stringify({ event: "ai_reply", model: MODEL, knowledgeRevision: knowledge?.revision ?? KNOWLEDGE_REVISION, mode: body.mode === "help" ? "help" : "chat" }));
+  console.info(JSON.stringify({ event: 'ai_reply', model, knowledgeRevision: knowledge?.revision ?? KNOWLEDGE_REVISION,
+    mode: practice ? 'practice' : quick ? 'quick' : body.mode === 'help' ? 'help' : 'chat', firstTextMs, totalMs: Date.now() - started }));
   return { status: "chatted", answer: answer.slice(0, 1200), ...(sources ? { sources } : {}) };
 }
 

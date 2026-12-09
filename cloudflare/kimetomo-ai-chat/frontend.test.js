@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import { parseHTML } from 'linkedom';
 
-function chatFixture({ lite = false, store = new Map(), sources, notification, answer = 'DMに写真は添付できません。<script>bad()</script>' } = {}) {
+function chatFixture({ lite = false, store = new Map(), sources, notification, member, answer = 'DMに写真は添付できません。<script>bad()</script>' } = {}) {
   const { window } = parseHTML('<html><body class="km-nav-ready"><div id="km-ai-faq-home"></div></body></html>');
   const calls = [];
   const reports = [];
@@ -12,6 +12,7 @@ function chatFixture({ lite = false, store = new Map(), sources, notification, a
     auth: { getSession: async () => ({ data: { session: { access_token: 'test-token' } } }) },
     rpc: async (name, payload) => { reports.push([name, { ...payload }]); return { error: null }; },
   };
+  if (member) client.from = member;
   let account = 'member';
   window.kmFaqSession = () => ({ client, user: { id: account } });
   window.kmLite = { ready: true, on: lite };
@@ -29,7 +30,7 @@ function chatFixture({ lite = false, store = new Map(), sources, notification, a
       return Response.json({ status: 'chatted', answer, sources });
     },
   });
-  for (const name of ['ai-settings.js', 'ai-faq.js']) {
+  for (const name of ['ai-settings.js', 'ai-member.js', 'ai-faq.js']) {
     vm.runInContext(fs.readFileSync(new URL('../../js/' + name, import.meta.url), 'utf8'), context);
   }
   const submit = async form => { form.dispatchEvent(new window.Event('submit', { cancelable: true })); await new Promise(resolve => setTimeout(resolve, 10)); };
@@ -340,4 +341,65 @@ test('saved-post lookup matches a natural phrase and does not return hidden auth
   assert.equal(query('前に保存した、夜の散歩コースの投稿を開いて'), '夜の散歩コース');
   const results = await find(db, 'member', query('前に保存した、夜の散歩コースの投稿を開いて'));
   assert.deepEqual(Array.from(results, post => post.id), ['shown']);
+});
+
+test('checks the signed-in member’s settings and notification counts locally', async () => {
+  const calls = [];
+  const f = chatFixture({ member(table) {
+    const query = [];
+    const builder = {};
+    calls.push(query);
+    for (const name of ['select', 'eq', 'in', 'gte', 'lt', 'is', 'order']) {
+      builder[name] = (...args) => (query.push([table, name, ...args]), builder);
+    }
+    builder.limit = async () => query.some(row => row[1] === 'is')
+      ? { count: 1, data: [{ kind: 'dm', actor_id: '22222222-2222-2222-2222-222222222222' }] }
+      : { count: 2, data: [{ kind: 'reply', ref_id: '11111111-1111-1111-1111-111111111111' }] };
+    builder.maybeSingle = async () => ({ data: { dm_policy: 'known' } });
+    return builder;
+  } });
+  assert.equal(f.window.kmAiMember.intent('DMの通知が届かない？'), undefined);
+  await f.send('知らない人からDMが来る設定？');
+  assert.match(f.doc.querySelector('.km-ai-transcript').textContent, /自分からDMを送った相手/);
+  await f.send('昨日から私への返信ある？');
+  const transcript = f.doc.querySelector('.km-ai-transcript');
+  assert.match(transcript.textContent, /昨日からの返信・コメントは2件/);
+  assert.match(transcript.textContent, /未読DMは1件/);
+  assert.ok(transcript.querySelector('a[href="./?post=11111111-1111-1111-1111-111111111111"]'));
+  assert.ok(transcript.querySelector('a[href="./dm.html?to=22222222-2222-2222-2222-222222222222"]'));
+  assert.ok(calls.flat().filter(row => row[1] === 'eq').every(row => row[3] === 'member'));
+  const range = calls.flat().find(row => row[1] === 'gte');
+  assert.ok(range && range[3].endsWith('T15:00:00.000Z'));
+  assert.equal(f.calls.length, 0);
+});
+
+test('sends older context only from the open chat until the topic changes', async () => {
+  const f = chatFixture();
+  for (const text of ['最初に試したことは散歩です', '二番目の話です', '三番目の話です', '四番目の話です', '五番目の話です']) await f.send(text);
+  assert.equal(f.calls.at(-1).body.history.length, 3);
+  assert.deepEqual(Array.from(f.calls.at(-1).body.conversationDetails), ['最初に試したことは散歩です']);
+  await f.send('話題を変えたい');
+  await f.send('昼ごはんの話をしよう');
+  assert.equal(f.calls.at(-1).body.history.length, 0);
+  assert.equal(f.calls.at(-1).body.conversationDetails, undefined);
+});
+
+test('isolates rehearsal and feedback from saved ordinary conversation', async () => {
+  const f = chatFixture({ answer: '今度いっしょに出かけない？' });
+  await f.send('普段の相談を始めます');
+  const saved = JSON.stringify([...f.store]);
+  await f.send('誘いを断る練習がしたい');
+  assert.equal(f.calls.at(-1).body.practice.phase, 'start');
+  assert.equal(f.calls.at(-1).body.history.length, 0);
+  assert.equal(f.doc.querySelector('[data-practice-end]').hidden, false);
+  await f.send('誘ってくれてありがとう。今日は難しいです。');
+  assert.equal(f.calls.at(-1).body.practice.phase, 'reply');
+  assert.equal(f.calls.at(-1).body.history.length, 1);
+  await f.send('練習を終える');
+  assert.equal(f.calls.at(-1).body.practice.phase, 'feedback');
+  assert.equal(f.doc.querySelector('[data-practice-end]').hidden, true);
+  assert.equal(JSON.stringify([...f.store]), saved);
+  await f.send('普段の話に戻ります');
+  assert.equal(f.calls.at(-1).body.history.length, 1);
+  assert.equal(f.calls.at(-1).body.practice, undefined);
 });

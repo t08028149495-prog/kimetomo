@@ -315,3 +315,42 @@ test('never enqueues or sends mail for an unauthenticated bridge call', async ()
     assert.equal(response.status, 403);
   }
 });
+
+test('skips FAQ reads on clear small talk and keeps guide retrieval for app questions', async t => {
+  const f = fixture(t);
+  await worker.fetch(f.request({ message: '久しぶりの散歩が楽しかった。' }), f.env);
+  assert.equal(f.calls.some(url => url.includes('kimetomo_help_faq')), false);
+  await worker.fetch(f.request({ message: 'DMの受信設定はどこで変えられる？' }), f.env);
+  assert.ok(f.calls.some(url => url.includes('kimetomo_help_faq')));
+  assert.match(f.prompt()[0].content, /本人が指定した設定の変更を確認して保存/);
+});
+
+test('routes multiple conditions to 120B and falls back before any answer is shown', async t => {
+  const f = fixture(t);
+  const models = [];
+  f.env.AI.run = async (model, options) => {
+    models.push(model);
+    assert.ok(options.messages.some(turn => turn.content.includes('先に試した内容')));
+    if (model.endsWith('120b')) throw new Error('model unavailable');
+    return { response: '条件を整理しました。' };
+  };
+  const response = await worker.fetch(f.request({
+    message: '知り合いに返事をしたい。参加の条件を整理して、理由と文案をそれぞれ考えて。',
+    conversationDetails: ['先に試した内容'],
+  }), f.env);
+  assert.deepEqual(models, ['@cf/openai/gpt-oss-120b', '@cf/openai/gpt-oss-20b']);
+  assert.equal((await response.json()).answer, '条件を整理しました。');
+});
+
+test('rehearses with the selected scenario and omits guides and ordinary preferences', async t => {
+  const f = fixture(t);
+  const response = await worker.fetch(f.request({
+    message: '練習を終える', practice: { phase: 'feedback', scenario: '予定が合わない誘いを断る' },
+    conversationDetails: ['練習とは無関係の発言'],
+  }), f.env);
+  assert.equal(response.status, 200);
+  assert.match(f.prompt()[0].content, /自然にできた点を一つ/);
+  assert.match(f.prompt()[1].content, /予定が合わない/);
+  assert.equal(f.prompt().some(turn => turn.content.includes('無関係の発言')), false);
+  assert.equal(f.calls.some(url => url.includes('kimetomo_help_faq')), false);
+});
