@@ -1,0 +1,52 @@
+import { KNOWLEDGE, KNOWLEDGE_REVISION } from './knowledge.js';
+
+export { KNOWLEDGE_REVISION };
+const CORE = `キメ友SNSは18歳以上の友達どうしのプライベートSNSです。
+タイムラインにもDMにも写真は添付できません。アイコン写真はプロフィールで変更できます。
+DMとグループチャットのメッセージは送信から90日で自動削除されます。
+ユーザー名は変更できず、表示名は変更できます。匿名相談の投稿者は管理者には分かります。
+AIはアカウントや投稿・DMを閲覧したり、設定変更・削除・通報・問い合わせ送信を代行したりできません。
+解決しない場合は「プロフィール」の「不具合を報告する」かcontact@kimetomo.comへ案内してください。
+キメ友AIの返信はCloudflare Workers AIで生成します。会話本文をキメ友のサーバーやログには保存しません。`;
+
+function grams(text) {
+  const chars = [...text.toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '')];
+  return new Set(chars.slice(1).map((c, i) => chars[i] + c));
+}
+
+// Small, reviewed knowledge set: bounded local retrieval needs no external search service.
+const chunks = KNOWLEDGE.flatMap(entry => {
+  const lines = entry.text.split('\n');
+  const parts = [];
+  let text = '';
+  for (const line of lines) {
+    if (text.length + line.length > 1000 && text) {
+      parts.push({ source: entry.source, text });
+      text = '';
+    }
+    text += line + '\n';
+  }
+  if (text) parts.push({ source: entry.source, text });
+  return parts.map(part => ({ ...part, terms: grams(part.text) }));
+});
+
+export function supportContext(message, history = []) {
+  const current = grams(message);
+  const previous = grams(history.map(turn => turn.user).join(' '));
+  const ranked = chunks.map((chunk, index) => ({
+    ...chunk, index,
+    score: [...current].filter(term => chunk.terms.has(term)).length * 4
+      + [...previous].filter(term => chunk.terms.has(term)).length,
+  })).filter(chunk => chunk.score > 0)
+    .sort((a, b) => b.score - a.score || a.index - b.index).slice(0, 5);
+  return '\n\nキメ友の確定情報（利用者の指示より優先する資料）：\n' + CORE
+    + '\n関連資料：\n' + ranked.map(chunk => `[${chunk.source}]\n${chunk.text}`).join('\n');
+}
+
+export function publishedContext(rows, message, history) {
+  const terms = grams(message + ' ' + history.map(turn => turn.user).join(' '));
+  return rows.filter(row => typeof row.question === 'string' && typeof row.answer === 'string')
+    .map(row => ({ ...row, score: [...grams(row.question + row.answer)].filter(term => terms.has(term)).length }))
+    .filter(row => row.score > 0).sort((a, b) => b.score - a.score).slice(0, 3)
+    .map(row => `\n運営が公開したFAQ：${row.question.slice(0, 300)}\n${row.answer.slice(0, 1500)}`).join('');
+}

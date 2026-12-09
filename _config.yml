@@ -6,3 +6,4 @@ exclude:
   - supabase/
   - scripts/
   - README.md
+  - cloudflare/

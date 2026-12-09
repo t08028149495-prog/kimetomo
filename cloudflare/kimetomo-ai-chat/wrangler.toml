@@ -4,6 +4,13 @@ compatibility_date = "2026-12-09"
 workers_dev = true
 account_id = "27ec1a001a5d4374ec405f8d6228fdb8"
 
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
+
 [vars]
 SUPABASE_URL = "https://hazcwbczsswjptvblpwt.supabase.co"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable_48ekGbMoWNgl7Wx9ehUYGQ_INqlWzv4"
