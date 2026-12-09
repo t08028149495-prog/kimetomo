@@ -52,7 +52,7 @@
     return [...fields].some(field => {
       if (field.dataset.kmDirty || field.files?.length) return true;
       if (field.matches('#km-username, #km-email-input, #km-profile-edit *, [type=checkbox], [type=radio], [type=hidden]')) return false;
-      const composer = field.matches('#timeline-body, #chat-text, #km-personal-message, #km-help-question');
+      const composer = field.matches('#timeline-body, #chat-text, #km-personal-message');
       return (composer || field.getClientRects().length > 0) &&
         !!field.value?.trim() && field.value !== field.defaultValue;
     });
