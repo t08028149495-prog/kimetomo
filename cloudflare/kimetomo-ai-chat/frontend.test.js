@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import { parseHTML } from 'linkedom';
 
-test('both input forms use Cloudflare, help retains follow-up context and renders answers as text', async () => {
+test('one chat form handles support questions, follow-ups and casual messages', async () => {
   const { window } = parseHTML('<html><body class="km-nav-ready"><div id="km-ai-faq-home"></div></body></html>');
   const calls = [];
   const client = { auth: { getSession: async () => ({ data: { session: { access_token: 'test-token' } } }) } };
@@ -22,17 +22,23 @@ test('both input forms use Cloudflare, help retains follow-up context and render
   vm.runInContext(fs.readFileSync(new URL('../../js/ai-faq.js', import.meta.url), 'utf8'), context);
   const submit = async form => { form.dispatchEvent(new window.Event('submit', { cancelable: true })); await new Promise(resolve => setTimeout(resolve, 10)); };
   const doc = window.document;
-  doc.querySelector('[data-help-search] input').value = 'DMに写真を送れる？';
-  await submit(doc.querySelector('[data-help-search]'));
-  assert.match(doc.querySelector('[data-help-answer]').textContent, /DMに写真/);
-  assert.equal(doc.querySelector('[data-help-answer] script'), null);
-  doc.querySelector('[data-help-search] input').value = 'どうすればいい？';
-  await submit(doc.querySelector('[data-help-search]'));
+  const form = doc.querySelector('[data-personal-chat] form');
+  const input = form.querySelector('textarea');
+  const transcript = doc.querySelector('.km-ai-transcript');
+  assert.equal(doc.querySelectorAll('#km-ai-faq-home form').length, 1);
+  assert.equal(doc.querySelector('.km-ai-tools a[href="./guide.html"]').textContent, '使い方ガイド');
+  assert.equal(doc.querySelector('.km-ai-tools a[href="./terms.html#contact"]').textContent, '運営に問い合わせる');
+  input.value = 'DMに写真を送れる？';
+  await submit(form);
+  assert.match(transcript.querySelector('.km-ai-reply').textContent, /DMに写真は添付できません/);
+  assert.equal(transcript.querySelector('script'), null);
+  input.value = 'どうすればいい？';
+  await submit(form);
   assert.equal(calls[1].body.history[0].user, 'DMに写真を送れる？');
-  doc.querySelector('[data-personal-chat] textarea').value = '今日は疲れた';
-  await submit(doc.querySelector('[data-personal-chat] form'));
+  input.value = '今日は疲れた';
+  await submit(form);
   assert.equal(calls.length, 3);
   assert.ok(calls.every(call => call.url.startsWith('https://kimetomo-ai-chat.')));
-  assert.equal(calls[0].body.mode, 'help');
-  assert.match(doc.querySelector('.km-ai-transcript').textContent, /キメ友AI/);
+  assert.ok(calls.every(call => call.body.mode === undefined));
+  assert.match(transcript.textContent, /今日は疲れた/);
 });

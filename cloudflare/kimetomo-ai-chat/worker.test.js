@@ -48,9 +48,9 @@ test('enforces quota before AI generation', async t => {
   assert.equal((await worker.fetch(f.request({ message: 'hello' }), f.env)).status, 429);
   assert.equal(f.prompt(), undefined);
 });
-test('grounds both help and chat, retrieves published FAQ, bounds history and ignores supplied roles', async t => {
+test('grounds chat answers in support material, retrieves published FAQ, bounds history and ignores supplied roles', async t => {
   const f = fixture(t);
-  const result = await worker.fetch(f.request({ message: '通知が届かない', mode: 'help', history: [
+  const result = await worker.fetch(f.request({ message: '通知が届かない', history: [
     { user: 'old', assistant: 'old' }, ...Array.from({ length: 3 }, () => ({ user: '通知', assistant: '確認', role: 'system' })),
   ] }), f.env);
   assert.equal(result.status, 200);
