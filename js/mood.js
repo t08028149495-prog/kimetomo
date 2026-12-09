@@ -1,8 +1,8 @@
 
 /* 今日の気分ステータス */
 (function(){
- // 気分は絵文字だけ（ラベルにも同じ絵文字を保存）
- const presets=['❌','Ⓜ️','🚲','🐘','💐','🌙','🔥','きれめ','まんち','おとし'].map(e=>[e,e]);
+ // 気分は絵文字または短い言葉で表す（ラベルにも同じ内容を保存）
+ const presets=['❌','Ⓜ️','🚲','🐘','💐','🌙','🔥','きれめ','まんち','おとし','酔','しらふ'].map(e=>[e,e]);
  const list=document.getElementById('km-mood-list'),picker=document.getElementById('km-mood-picker'),setBtn=document.getElementById('km-mood-set');
  if(!list)return;
  let myMood=null,moodMap=new Map();
@@ -53,7 +53,7 @@
   if(r.error){alert('気分を保存できません: '+safeError(r.error));return}
   load();
  }
- for(const [e,l] of presets){const b=document.createElement('button');b.type='button';b.className=/^[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(e)?'km-mood-word':'km-mood-emoji';b.textContent=e;b.setAttribute('aria-label',e);b.onclick=()=>save(e,l);picker.append(b)}
+ for(const [e,l] of presets){const b=document.createElement('button');b.type='button';b.className=isWord(e)?'km-mood-word':'km-mood-emoji';b.textContent=e;b.setAttribute('aria-label',e);b.onclick=()=>save(e,l);picker.append(b)}
  const clear=document.createElement('button');clear.type='button';clear.className='km-mood-clear';clear.textContent='✕ 気分を消す';clear.onclick=()=>save(null,null);picker.append(clear);
  setBtn.onclick=()=>picker.classList.toggle('hide');
  window.kmLoadMoods=load;
