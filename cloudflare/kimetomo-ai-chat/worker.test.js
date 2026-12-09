@@ -133,6 +133,15 @@ test('continues chat using packaged knowledge when live FAQ is unavailable', asy
   assert.equal((await worker.fetch(f.request({ message: '今日は疲れた' }), f.env)).status, 200);
   assert.match(f.prompt()[0].content, /気持ちを受け止め/);
 });
+test('includes restrained next-topic guidance in regular chat prompts', async t => {
+  const f = fixture(t);
+  assert.equal((await worker.fetch(f.request({ message: '今日はありがとう' }), f.env)).status, 200);
+  const system = f.prompt()[0].content;
+  assert.match(system, /会話の終わり際/);
+  assert.match(system, /次に話せる話題.*一つだけ/);
+  assert.match(system, /会話を続けなくてもよい言い方/);
+  assert.match(system, /深刻な悩みや危機への対応が優先される場合は提案しません/);
+});
 test('accepts the GPT OSS chat-completion envelope returned by Cloudflare', async t => {
   const f = fixture(t);
   f.env.AI.run = async () => ({ choices: [{ message: { content: 'DMに写真は添付できません。', reasoning_content: 'private reasoning' } }] });
