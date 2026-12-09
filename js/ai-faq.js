@@ -335,7 +335,10 @@
   };
 
   function settingsIntent(message) {
-    const text = message.normalize('NFKC').trim().replace(/[？?！!。\s]+$/u, '');
+    const text = message.normalize('NFKC').trim()
+      .replace(/[？?！!。\s]+$/u, '')
+      .replace(/[。\s]+(?:どこを見たらいい|どうしたらいい|どうすればいい|設定を教えて|確認して)$/u, '')
+      .replace(/^(?:スマホ|iPhone|Android|パソコン|この端末)(?:の|で)/iu, '');
     if (/^(?:(?:キメ友の?)?(?:プッシュ)?通知(?:が|は)?(?:来ない|こない|届かない|出ない|鳴らない|を?(?:オン|オフ|設定)(?:にする|にしたい|するには|したい)?)|(?:プッシュ)?通知設定(?:を開(?:く|いて)|はどこ|の場所を教えて)?)(?:んだけど|んですが|のですが)?$/u.test(text)) return 'push';
     if (/^(?:DM|個人チャット)(?:を受け取る相手を変えたい|の(?:受信|受け取り)設定(?:を開(?:く|いて)|はどこ|を変えたい)?|を受け取る相手はどこで変える)$/iu.test(text)) return 'dm';
   }

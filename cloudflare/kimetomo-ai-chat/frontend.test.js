@@ -40,7 +40,7 @@ function chatFixture({ lite = false, store = new Map(), sources, notification } 
 test('answers a settings question on the device and offers only its corresponding link', async () => {
   const { doc, send, calls } = chatFixture({ lite: true, notification: 'denied' });
   assert.equal(doc.querySelector('.km-ai-transcript a'), null);
-  await send('通知が来ない');
+  await send('スマホの通知が来ない。どこを見たらいい？');
   assert.match(doc.querySelector('.km-ai-reply').textContent, /通知が許可されていません/);
   assert.ok(doc.querySelector('.km-ai-transcript a[href="./?tab=profile&aiHelp=push"]'));
   await send('DMの受信設定はどこ？');
