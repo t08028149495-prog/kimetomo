@@ -19,24 +19,23 @@
       </header>
       <div class="km-ai-layout">
         <div data-personal-chat>
-          <p class="small">返信のため、メッセージ、直近3往復、返し方の好みをCloudflareへ送ります。地域を設定し、ニュース取得が有効な場合は、送信のたびに地域名だけをFree News APIへ送り、候補の見出しを検索します。チャット本文やプロフィールIDはニュースAPIへ送りません。見出しを取得できない場合も会話は続けられます。個人を特定する情報や秘密は入力しないでください。会話本文はキメ友のサーバーには保存しません。</p>
-          <p class="small" data-history-policy></p>
-          <div class="km-ai-chat-welcome" data-chat-welcome>
-            <p>こんにちは、キメ友AIだよ。今日のことや、ちょっと聞いてほしいことを気軽に話してね。キメ友の使い方も聞いて大丈夫だよ。</p>
-            <div class="km-ai-chat-starters" role="group" aria-label="会話のきっかけ">
-              <button class="ghost" type="button" data-chat-starter="今日のことを話したい">今日のことを話したい</button>
-              <button class="ghost" type="button" data-chat-starter="ちょっと相談したい">ちょっと相談したい</button>
-              <button class="ghost" type="button" data-chat-starter="キメ友の使い方を知りたい">キメ友の使い方を知りたい</button>
-            </div>
-          </div>
+          <p class="km-ai-chat-welcome" data-chat-welcome>今日あったことや、ちょっと聞いてほしいこと。気軽に話してね。</p>
           <ol class="km-ai-transcript" role="list" aria-label="雑談の履歴" tabindex="0"></ol>
           <form>
             <label for="km-personal-message">メッセージ</label>
-            <textarea id="km-personal-message" rows="2" maxlength="300" required></textarea>
+            <textarea id="km-personal-message" rows="2" maxlength="300" required aria-describedby="km-ai-chat-note"></textarea>
             <button type="submit">送信</button>
           </form>
           <p role="status"></p>
           <div data-chat-recovery hidden><a class="km-ai-faq-action" href="./guide.html">使い方ガイドを開く</a></div>
+          <p class="small km-ai-chat-note" id="km-ai-chat-note">個人情報や秘密は書かないでね。</p>
+          <details class="small km-ai-chat-privacy">
+            <summary>会話の送信と保存について</summary>
+            <p>返信を作るため、メッセージ、直近3往復の会話、返し方の好みや話題に合う趣味をCloudflareに送ります。</p>
+            <p>地域を設定していてニュース取得が有効な場合は、メッセージを送るたびに地域名だけをFree News APIに送り、ニュースの見出しを探します。</p>
+            <p>会話はキメ友のサーバーには保存しません。</p>
+            <p data-history-policy></p>
+          </details>
         </div>
         <aside class="km-ai-tools" aria-label="キメ友AIのサポートメニュー">
           <details class="km-ai-guided-help">
@@ -708,9 +707,9 @@
         render();
       }
       policy.textContent = {
-        pending: '端末の動作を確認しています。',
-        lite: '軽量設定の対象端末です。雑談の履歴はページを閉じると消えます。',
-        save: '雑談の直近20往復と、会話で明言した趣味や返し方の好みをアカウントごとにこのブラウザーへ保存します。',
+        pending: 'このブラウザーに履歴を残せるか確認しています。',
+        lite: '軽量設定がオンの間は、ページを閉じると会話の履歴が消えます。',
+        save: 'このブラウザーには、最近の会話20往復までと、あなたが話した趣味や返し方の好みがアカウントごとに残ります。',
       }[mode];
     }
 
@@ -746,13 +745,6 @@
         return row;
       }));
     }
-
-    panel.querySelectorAll('[data-chat-starter]').forEach(button => {
-      button.addEventListener('click', () => {
-        input.value = button.dataset.chatStarter || '';
-        input.focus();
-      });
-    });
 
     function syncAccount() {
       syncPolicy();
