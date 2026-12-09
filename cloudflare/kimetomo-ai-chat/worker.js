@@ -3,7 +3,7 @@ const MODEL = "@cf/openai/gpt-oss-20b";
 const NEWS_API_URL = "https://freenewsapi.ai/v1/search";
 const MAX_MESSAGE_LENGTH = 300;
 const MAX_HISTORY_TURNS = 3;
-const MAX_DAILY_REQUESTS = 50;
+const MAX_DAILY_REQUESTS = 500;
 
 const ALLOWED_REGIONS = new Set([
   "全国", "北海道・東北", "関東", "中部", "関西", "中国・四国", "九州・沖縄",
