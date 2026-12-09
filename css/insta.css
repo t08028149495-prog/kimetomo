@@ -145,14 +145,13 @@ body.km-nav-ready .brand .muted{display:none}
   /* 赤い数字を出すので、赤い点はいらない（数字の上に重なって、数字が読めなくなっていた） */
   body.km-nav-ready #km-notify-button.km-has-unread::after{display:none}
 
-  /* 下のタブ：ホームバーと左右の安全領域を空ける。 */
+  /* 下のタブは画面下端まで伸ばし、ホームバーの安全領域を背景の内側に含める。 */
   .km-bottom-nav{
-    left:max(8px,env(safe-area-inset-left))!important;
-    right:max(8px,env(safe-area-inset-right))!important;
-    bottom:max(8px,env(safe-area-inset-bottom))!important;
-    border:1px solid var(--km-line)!important;border-radius:20px!important;
-    box-shadow:0 6px 24px #30243c15!important;
-    padding:4px!important;gap:0!important}
+    left:0!important;right:0!important;bottom:0!important;
+    border:0!important;border-top:1px solid var(--km-line)!important;border-radius:0!important;
+    box-shadow:none!important;
+    padding:4px max(6px,env(safe-area-inset-left)) calc(4px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-right))!important;
+    gap:0!important}
   .km-bottom-nav a,.km-bottom-nav button{min-height:50px!important;gap:2px!important;padding:4px 0 2px!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:var(--ig-sub)!important;position:relative}
   .km-bottom-nav a>span:not(.km-icon):not(.km-nav-badge),.km-bottom-nav button>span:not(.km-icon):not(.km-nav-badge){font-size:10px;line-height:1.2;font-weight:600;white-space:nowrap;letter-spacing:0}
   .km-bottom-nav .km-current{color:var(--km-rose)!important}
