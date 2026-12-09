@@ -85,6 +85,28 @@
   font-size: 24px;
   line-height: 1;
 }
+.km-ai-chat-welcome {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid #815069;
+  border-radius: 12px;
+  background: #34212b;
+}
+.km-ai-chat-welcome p { margin: 0; }
+.km-ai-chat-starters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.km-ai-chat-starters button { width: auto; min-height: 40px; margin: 0; padding: 6px 10px; }
+.km-ai-news-card {
+  display: block;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid #815069;
+  border-radius: 10px;
+  color: #ffd9ea;
+  font-size: .88rem;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.km-ai-news-card:focus-visible { outline: 2px solid #ffc8e2; outline-offset: 2px; }
 [data-personal-chat] ol:empty { display: none; }
 #km-ai-faq [hidden] { display: none; }
 .km-ai-faq-message .km-ai-faq-identity { display: inline-block; margin-bottom: 4px; }
