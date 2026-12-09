@@ -123,8 +123,9 @@ test('applies the listening preference and treats a recalled note as conversatio
 test('summarizes an explicitly requested note without external knowledge or a second model call', async t => {
   const f = fixture(t);
   let inferences = 0;
-  f.env.AI.run = async (_, { messages }) => {
+  f.env.AI.run = async (_, { messages, reasoning_effort }) => {
     inferences++;
+    assert.equal(reasoning_effort, 'low');
     assert.match(messages[0].content, /あとで会話を再開するためのメモ/);
     assert.equal(messages[1].content, '週末に釣りへ行きたい');
     return { response: '週末の釣りで持っていく物を考える。' };

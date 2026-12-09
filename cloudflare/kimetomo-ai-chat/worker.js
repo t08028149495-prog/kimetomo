@@ -329,7 +329,8 @@ async function handle(request, env) {
   try {
     generated = await env.AI.run(MODEL, {
       messages,
-      max_tokens: 450,
+      max_tokens: saveContinuation ? 700 : 450,
+      ...(saveContinuation ? { reasoning_effort: "low" } : {}),
       temperature: 0.5,
       top_p: 0.9,
       presence_penalty: 0.1,
