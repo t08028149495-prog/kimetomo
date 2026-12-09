@@ -1255,7 +1255,23 @@ $('timeline-submit').onclick=async()=>{
   catch(e){timelineStatus('投稿できません: '+safeError(e))}
   finally{busy('timeline-submit',false)}
 };
-$('timeline-reload').onclick=()=>{if(!kmConfirmTimelineRefresh())return;try{window.kmTopicNext?.()}catch{}return loadTimeline()};
+$('timeline-reload').onclick=async e=>{
+ const button=e.currentTarget;
+ busy(button.id,true);
+ const refreshTimeline=()=>{
+  if(!kmConfirmTimelineRefresh())return false;
+  try{window.kmTopicNext?.()}catch{}
+  return loadTimeline();
+ };
+ try{
+  const result=await (window.kmRefreshPage?.(refreshTimeline)??refreshTimeline());
+  if(result==='reloading')return;
+  if(result==='version-check-failed')timelineStatus('最新版を確認できませんでした。もう一度お試しください。');
+ }catch{
+  timelineStatus('更新できませんでした。もう一度お試しください。');
+ }
+ busy(button.id,false);
+};
 $('km-poll-toggle').onclick=()=>{const c=$('km-poll-compose');c.classList.toggle('hide');$('km-poll-toggle').textContent=c.classList.contains('hide')?'📊 アンケート':'✕ アンケート'};
 
 let activeRoom='';

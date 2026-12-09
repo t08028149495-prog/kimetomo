@@ -17,7 +17,7 @@
 - 色は「夜のローズ」（暗いボルドー＋ローズピンク）にそろえる。
 - タブの切り替えはエフェクトなし・いちばん速く（ユーザーの決定。付け直さない）。
 - `trade-guard` の言葉の一覧は、JS と SQL の `kimetomo_trade_patterns` を同じにそろえる。
-- `css/` `js/` を直したら、commit の前に `python scripts/bump_version.py` を実行する。
+- `index.html` `dm.html` `sw.js` や画面が読み込むCSS・JavaScriptを直したら、commit の前に `python scripts/bump_version.py` を実行する。開いているアプリが、画面のバージョン番号を見て更新を知らせる。
 - 画面の幅 390〜412px で見やすく作る（開発の目安。メンバーに機種名は出さない）。対応は iOS 16.4 以降の Safari・Android の最新 Chrome。
 
 ## 作業の分担

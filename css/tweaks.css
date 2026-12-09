@@ -79,7 +79,6 @@ body.km-nav-ready[data-km-tab="chat"] .brand{display:none}
 
 /* ホーム画面から開いたときは「引っぱって更新」があるので「更新」ボタンを隠す */
 html.km-ptr-active{overscroll-behavior-y:contain}
-@media(pointer:coarse){body.km-standalone #timeline-reload{display:none}}
 
 /* 投稿に付けるもの（画像・アンケート・コメントなし など）を小さなボタン1列に */
 .km-opts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
