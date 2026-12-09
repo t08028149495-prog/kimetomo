@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import worker from './worker.js';
 import { supportContext } from './support.js';
 
-function fixture(t, { approved = true, allowed = true, failFaq = false, faqPages } = {}) {
+function fixture(t, { approved = true, allowed = true, failFaq = false, faqPages, publicFetch } = {}) {
   const calls = [];
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
@@ -19,6 +19,7 @@ function fixture(t, { approved = true, allowed = true, failFaq = false, faqPages
       if (faqPages) return Response.json(faqPages(new URL(url)));
       return Response.json([{ question: '通知が届かない', answer: '公開済みの通知案内です。' }]);
     }
+    if (publicFetch) return publicFetch(new URL(url), init);
     throw new Error('Unexpected external call ' + url);
   };
   t.after(() => { globalThis.fetch = oldFetch; });
@@ -150,43 +151,35 @@ test('summarizes an explicitly requested note without external knowledge or a se
   assert.equal(f.calls.some(url => url.includes('help_faq') || url.includes('freenewsapi')), false);
 });
 
-test('searches just the current public query and returns bounded, validated sources', async t => {
-  const f = fixture(t);
-  const calls = [];
-  f.env.WEB_SEARCH_GATEWAY_ID = 'search-gateway';
-  f.env.AI = {
-    run: async (_, { messages }) => {
-      calls.push(messages);
-      return { response: calls.length === 1 ? '大阪 今週末 イベント' : '大阪のイベントが見つかったよ。' };
-    },
-    websearch: async options => {
-      assert.deepEqual(options, { gatewayId: 'search-gateway', query: '大阪 今週末 イベント', provider: 'ceramic', limit: 3 });
-      return Response.json({ items: [
-        { url: 'https://events.example/osaka#part', title: '大阪のイベント', description: '市内の催しの案内。' },
-        { url: 'javascript:alert(1)', title: '無効なリンク', description: '表示しない。' },
-        { url: 'https://events.example/osaka', title: '同じページ', description: '表示しない。' },
-      ] });
-    },
+
+test('looks up titles on Wikipedia with one inference and only the current public query', async t => {
+  const f = fixture(t, { publicFetch: (url, options) => {
+    assert.equal(url.origin, 'https://ja.wikipedia.org');
+    assert.equal(url.searchParams.get('q'), '富士山');
+    assert.equal(url.searchParams.get('limit'), '3');
+    assert.match(options.headers['User-Agent'], /kimetomo\.com/);
+    return Response.json({ pages: [{ title: '富士山', key: '富士山', description: '静岡県・山梨県にある山' }] });
+  } });
+  let calls = 0;
+  f.env.AI.run = async (_, options) => {
+    calls++;
+    assert.equal(options.messages.length, 2);
+    assert.equal(options.messages[1].content, '富士山について調べて');
+    return { response: '富士山' };
   };
   const response = await worker.fetch(f.request({
-    message: '大阪の今週末のイベントを調べて',
+    message: '富士山について調べて',
     history: [{ user: '端末だけの話', assistant: '了解' }],
     continuation: '前の相談のメモ',
   }), f.env);
-  assert.deepEqual(await response.json(), {
-    status: 'chatted', answer: '大阪のイベントが見つかったよ。', news: null,
-    sources: [{ title: '大阪のイベント', url: 'https://events.example/osaka' }],
-  });
-  assert.doesNotMatch(JSON.stringify(calls), /端末だけの話|前の相談のメモ/);
-  assert.match(calls[1][1].content, /市内の催しの案内/);
-  assert.doesNotMatch(calls[1][1].content, /https:|無効なリンク/);
+  const body = await response.json();
+  assert.match(body.answer, /静岡県・山梨県にある山/);
+  assert.deepEqual(body.sources, [{ title: '富士山（Wikipedia）', url: 'https://ja.wikipedia.org/wiki/%E5%AF%8C%E5%A3%AB%E5%B1%B1' }]);
+  assert.equal(calls, 1);
 });
 
-test('leaves chat, help and private subjects on the normal path', async t => {
-  const f = fixture(t);
-  f.env.WEB_SEARCH_GATEWAY_ID = 'search-gateway';
-  let searches = 0;
-  f.env.AI.websearch = async () => { searches++; throw new Error('unexpected search'); };
+test('does not look up chat, help or private subjects on public sources', async t => {
+  const f = fixture(t, { publicFetch: () => assert.fail('unexpected public lookup') });
   for (const body of [
     { message: '最近ちょっと疲れてる' },
     { message: 'キメ友の招待方法を調べて' },
@@ -196,16 +189,31 @@ test('leaves chat, help and private subjects on the normal path', async t => {
     const response = await worker.fetch(f.request(body), f.env);
     assert.equal((await response.json()).answer, '確認用の返答です。');
   }
-  assert.equal(searches, 0);
+  assert.equal(f.calls.some(url => /wikipedia|jma\.go\.jp/.test(url)), false);
 });
 
-test('says that search failed when the provider rejects the request', async t => {
-  const f = fixture(t);
-  f.env.WEB_SEARCH_GATEWAY_ID = 'search-gateway';
+test('returns a current JMA forecast and a reviewed event link without inference', async t => {
+  const date = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  const f = fixture(t, { publicFetch: url => {
+    assert.equal(url.href, 'https://www.jma.go.jp/bosai/forecast/data/forecast/270000.json');
+    return Response.json([{ timeSeries: [{ timeDefines: [date + 'T00:00:00+09:00'], areas: [
+      { area: { name: '大阪府' }, weathers: ['晴れ'] },
+    ] }] }]);
+  } });
+  f.env.AI.run = async () => assert.fail('weather and events need no inference');
+  const forecast = await worker.fetch(f.request({ message: '今日の大阪の天気は？' }), f.env);
+  assert.match((await forecast.json()).answer, /大阪府は晴れ/);
+  const event = await worker.fetch(f.request({ message: '今週末の大阪のイベントを調べて' }), f.env);
+  assert.equal((await event.json()).sources[0].url, 'https://osaka-info.jp/event/');
+  assert.equal(f.calls.filter(url => /wikipedia|jma\.go\.jp/.test(url)).length, 1);
+});
+
+test('handles a public API rate limit without retrying or starting another AI call', async t => {
+  const f = fixture(t, { publicFetch: () => new Response(null, { status: 429 }) });
   let inferences = 0;
-  f.env.AI.run = async () => { inferences++; return { response: '大阪 明日 天気' }; };
-  f.env.AI.websearch = async () => new Response(null, { status: 402 });
-  const response = await worker.fetch(f.request({ message: '大阪の明日の天気は？' }), f.env);
-  assert.match((await response.json()).answer, /Web検索で確認できなかった/);
+  f.env.AI.run = async () => { inferences++; return { response: '富士山' }; };
+  const response = await worker.fetch(f.request({ message: '富士山について調べて' }), f.env);
+  assert.match((await response.json()).answer, /Wikipediaを確認できなかった/);
   assert.equal(inferences, 1);
+  assert.equal(f.calls.filter(url => url.includes('wikipedia')).length, 1);
 });
