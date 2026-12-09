@@ -3,6 +3,7 @@
 //   その日のお題がまだなければ、1人だけが AI（Claude Haiku 5.5）に3つ作ってもらって保存する。
 //   1日に AI を呼ぶのは基本1回だけ（失敗したときだけ10分あけてやり直す）。
 // Supabase の Secrets に ANTHROPIC_API_KEY を登録しておくこと（女性だけの部屋の AI 確認と同じ鍵）。
+import { measureAiCall } from "../_shared/ai-metrics.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
 
@@ -142,7 +143,7 @@ Deno.serve(async (req) => {
 
   let topics: Topic[] = [];
   try {
-    topics = await askAI(label, recent);
+    topics = await measureAiCall("topic", MODEL, () => askAI(label, recent));
   } catch (e) {
     console.error("ai-topic: AI error", (e as { status?: number })?.status ?? "unknown");
   }

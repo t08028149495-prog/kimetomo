@@ -4,6 +4,7 @@
 //   まだ仕分けていない未対応の通報を最大5件取り出し、AI（Claude Haiku 5.5）に仕分けてもらって保存する。
 //   AI に送るのは種類・理由・くわしい内容・写しだけ。名前は送らない。ログにも中身は出さない。
 // Supabase の Secrets に ANTHROPIC_API_KEY を登録しておくこと（ほかの AI 機能と同じ鍵）。
+import { measureAiCall } from "../_shared/ai-metrics.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
 
@@ -122,7 +123,7 @@ Deno.serve(async (req) => {
   const ai = new Anthropic({ apiKey: ANTHROPIC_API_KEY });
   const results = await Promise.all((list as Report[] ?? []).map(async (r) => {
     try {
-      const v = await askAI(ai, r);
+      const v = await measureAiCall("report", MODEL, () => askAI(ai, r));
       if (!v) return 0;
       const { error: e } = await db.rpc("kimetomo_report_ai_save", { p_id: r.id, p_label: v.label, p_reason: v.reason });
       if (e) console.error("report-ai: save error", e.code);
