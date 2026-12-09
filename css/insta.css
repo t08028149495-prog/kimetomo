@@ -124,15 +124,17 @@ body.km-nav-ready .brand .muted{display:none}
     place-items: center;
     width: 42px;
     height: 30px;
-    border-radius: 9px;
-    background:
-      radial-gradient(ellipse at 88% 0%, #68dcff 0%, transparent 65%),
-      linear-gradient(145deg, #102759 8%, #1869c9 52%, #16438d 72%, #398bdc 100%);
-    box-shadow: inset 0 0 0 1px #bcecff80;
+    border-radius: 12px;
+    background-image:
+      radial-gradient(ellipse at 90% 0%, #e0e6ff55, transparent 68%),
+      radial-gradient(ellipse at 0% 100%, #db9ac332, transparent 64%),
+      linear-gradient(145deg, #a9b9ff30, #a9b9ff12);
+    box-shadow: inset 0 0 0 1px #c7d1ff44;
   }
   .km-ai-tab-art img { width: 26px; height: 26px; }
   .km-current .km-ai-tab-art {
-    box-shadow: inset 0 0 0 1px #d4f5ff, 0 0 8px #459cff80;
+    background-color: #7e8ac945;
+    box-shadow: inset 0 0 0 1px #e2deffb3, 0 0 9px #b5a9f140;
   }
 }
 
