@@ -545,6 +545,13 @@ async function kmOpenMemberProfile(userId,initialProfile,admin){
   dmButton.textContent='✉ 個人チャットを送る';
   dmButton.style.cssText='width:100%;margin:12px 0 3px;min-height:44px';
   dmButton.onclick=()=>{window.location.href='./dm.html?to='+encodeURIComponent(userId)};
+  const inviteButton=window.kmIsAdmin?document.createElement('button'):null;
+  if(inviteButton){
+    inviteButton.type='button';inviteButton.className='ghost full';
+    inviteButton.textContent='投稿の案内をDMで送る';
+    inviteButton.style.cssText='width:100%;margin:8px 0 0;min-height:44px';
+    inviteButton.onclick=()=>{window.location.href='./dm.html?to='+encodeURIComponent(userId)+'&draft=post-invite'};
+  }
   const blockButton=document.createElement('button');blockButton.type='button';blockButton.className='ghost';blockButton.style.cssText='width:100%;margin:8px 0 0;min-height:44px';
   const paintBlock=()=>{const on=kmBlocked.has(userId);blockButton.textContent=on?'ブロックを解除する':'🚫 ブロックする';blockButton.className=on?'ghost':'danger'};paintBlock();
   blockButton.onclick=async()=>{const on=kmBlocked.has(userId);const who=name.textContent.replace(/管理者$/,'')||'このメンバー';
@@ -557,7 +564,7 @@ async function kmOpenMemberProfile(userId,initialProfile,admin){
   const muteButton=window.kmMuteButton?.(userId,()=>name.textContent.replace(/管理者$/,''));if(muteButton)muteButton.style.cssText='width:100%;margin:8px 0 0;min-height:44px';
   const reportButton=userId!==current?.id&&!window.kmIsAdmin&&window.kmReportButton?window.kmReportButton(()=>({kind:'user',id:userId,userId,who:name.textContent.replace(/管理者$/,'')})):null;if(reportButton){reportButton.textContent='🚩 このメンバーを通報する';reportButton.style.cssText='width:100%;margin:10px 0 0;min-height:40px'}
   window.kmAfterReportBlock=async()=>{await kmLoadBlocks();paintBlock()};
-  card.append(top,avatarRow,bio,dmButton,...(muteButton?[muteButton]:[]),blockButton,...(reportButton?[reportButton]:[]));overlay.append(card);document.body.append(overlay);
+  card.append(top,avatarRow,bio,dmButton,...(inviteButton?[inviteButton]:[]),...(muteButton?[muteButton]:[]),blockButton,...(reportButton?[reportButton]:[]));overlay.append(card);document.body.append(overlay);
   const origin=document.activeElement;
   kmCloseProfile=window.kmCloseControl(()=>{
     overlay.remove();kmCloseProfile=null;

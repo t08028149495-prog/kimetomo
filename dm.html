@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#faf9fb"><link rel="stylesheet" href="./css/theme.css?v=d898a78b">
 <title>キメ友SNS | 個人チャット</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><script src="./js/lite.js?v=cfa43a56"></script><script src="./js/page-fx.js?v=8126b533"></script><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap"><link rel="manifest" href="./manifest.webmanifest?v=c81828d6"><link rel="icon" type="image/png" href="./icon-192.png?v=1c76ab2d"><link rel="apple-touch-icon" href="./apple-touch-icon.png?v=14b8af00">
 <style>
-:root{color-scheme:light;font-family:'Zen Maru Gothic',-apple-system,BlinkMacSystemFont,'Hiragino Kaku Gothic ProN',sans-serif;background:var(--km-bg);color:var(--km-ink)}*{box-sizing:border-box}body{margin:0;min-height:100dvh;background:radial-gradient(ellipse at 50% -15%,var(--km-lavender) 0%,var(--km-bg) 55%)}button,input,textarea,select{font:inherit}button{cursor:pointer;border:0}button:disabled{opacity:.55;cursor:default}a{color:var(--km-rose)}header{position:sticky;top:0;z-index:2;background:var(--km-paper);backdrop-filter:blur(14px);border-bottom:1px solid var(--km-line);padding:calc(16px + env(safe-area-inset-top)) max(18px,env(safe-area-inset-left)) 16px;display:flex;align-items:center;justify-content:space-between}header strong{font-size:21px;letter-spacing:.05em}.shell{max-width:680px;margin:auto;padding:22px 16px 100px}.card{background:var(--km-paper);border:1px solid var(--km-line);border-radius:22px;padding:18px;margin-bottom:15px;box-shadow:0 12px 32px #0003}.muted{color:var(--km-muted);font-size:13px;line-height:1.6}.primary{background:var(--km-rose);color:var(--km-on-accent);font-weight:700;border-radius:13px;padding:12px 16px}.secondary{background:var(--km-surface-strong);color:var(--km-rose);border:1px solid var(--km-line);border-radius:13px;padding:11px 14px}.full{width:100%}.topline{display:flex;align-items:center;justify-content:space-between;gap:10px}.avatar{width:49px;height:49px;display:grid;place-items:center;object-fit:cover;border-radius:50%;background:var(--km-lavender);color:var(--km-lavender-ink);font-weight:700;font-size:19px;flex-shrink:0}.person{width:100%;display:flex;align-items:center;text-align:left;gap:12px;background:var(--km-surface);color:var(--km-ink);border:1px solid var(--km-line);border-radius:15px;padding:11px;margin:9px 0}.person .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.person .hint{display:block;color:var(--km-muted);font-size:12px;margin-top:3px}.chevron{color:var(--km-muted)}.hidden{display:none!important}.error{color:var(--km-danger);white-space:pre-wrap;overflow-wrap:anywhere}.status{font-size:12px;color:var(--km-muted);min-height:18px}.profile{display:flex;gap:14px;align-items:center;margin:20px 0}.profile .avatar{width:72px;height:72px;font-size:26px}.profile h2{margin:0 0 6px}.chat-head{display:flex;align-items:center;gap:10px;margin:0 0 15px}.chat-head h2{font-size:18px;margin:0}.messages{height:min(54dvh,520px);min-height:270px;overflow-y:auto;background:var(--km-paper);border:1px solid var(--km-line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}.bubble{max-width:85%;align-self:flex-start;background:var(--km-surface-strong);border-radius:16px 16px 16px 4px;padding:10px 13px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5}.bubble.mine{align-self:flex-end;background:var(--km-rose);border-radius:16px 16px 4px 16px}.time{font-size:10px;color:var(--km-ink);opacity:.8;margin-top:5px}.compose{display:flex;gap:8px;margin-top:12px}.compose input{flex:1;min-width:0;background:var(--km-paper);border:1px solid var(--km-line);border-radius:12px;padding:13px;color:var(--km-ink)}.empty{color:var(--km-muted);text-align:center;padding:25px 8px;font-size:13px}.mini{font-size:12px}.navlink{font-size:13px;text-decoration:none}.login-note{padding:16px;background:var(--km-surface);border-radius:13px}.pill{font-size:11px;color:var(--km-rose);background:var(--km-surface-strong);border-radius:999px;padding:6px 9px}#auth-section input{display:block;width:100%;background:var(--km-paper);color:var(--km-ink);border:1px solid var(--km-line);border-radius:12px;padding:13px;margin:10px 0}#auth-section h2{margin-top:6px}footer{text-align:center;font-size:11px;color:var(--km-muted);margin-top:20px}
+:root{color-scheme:light;font-family:'Zen Maru Gothic',-apple-system,BlinkMacSystemFont,'Hiragino Kaku Gothic ProN',sans-serif;background:var(--km-bg);color:var(--km-ink)}*{box-sizing:border-box}body{margin:0;min-height:100dvh;background:radial-gradient(ellipse at 50% -15%,var(--km-lavender) 0%,var(--km-bg) 55%)}button,input,textarea,select{font:inherit}button{cursor:pointer;border:0}button:disabled{opacity:.55;cursor:default}a{color:var(--km-rose)}header{position:sticky;top:0;z-index:2;background:var(--km-paper);backdrop-filter:blur(14px);border-bottom:1px solid var(--km-line);padding:calc(16px + env(safe-area-inset-top)) max(18px,env(safe-area-inset-left)) 16px;display:flex;align-items:center;justify-content:space-between}header strong{font-size:21px;letter-spacing:.05em}.shell{max-width:680px;margin:auto;padding:22px 16px 100px}.card{background:var(--km-paper);border:1px solid var(--km-line);border-radius:22px;padding:18px;margin-bottom:15px;box-shadow:0 12px 32px #0003}.muted{color:var(--km-muted);font-size:13px;line-height:1.6}.primary{background:var(--km-rose);color:var(--km-on-accent);font-weight:700;border-radius:13px;padding:12px 16px}.secondary{background:var(--km-surface-strong);color:var(--km-rose);border:1px solid var(--km-line);border-radius:13px;padding:11px 14px}.full{width:100%}.topline{display:flex;align-items:center;justify-content:space-between;gap:10px}.avatar{width:49px;height:49px;display:grid;place-items:center;object-fit:cover;border-radius:50%;background:var(--km-lavender);color:var(--km-lavender-ink);font-weight:700;font-size:19px;flex-shrink:0}.person{width:100%;display:flex;align-items:center;text-align:left;gap:12px;background:var(--km-surface);color:var(--km-ink);border:1px solid var(--km-line);border-radius:15px;padding:11px;margin:9px 0}.person .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.person .hint{display:block;color:var(--km-muted);font-size:12px;margin-top:3px}.chevron{color:var(--km-muted)}.hidden{display:none!important}.error{color:var(--km-danger);white-space:pre-wrap;overflow-wrap:anywhere}.status{font-size:12px;color:var(--km-muted);min-height:18px}.profile{display:flex;gap:14px;align-items:center;margin:20px 0}.profile .avatar{width:72px;height:72px;font-size:26px}.profile h2{margin:0 0 6px}.chat-head{display:flex;align-items:center;gap:10px;margin:0 0 15px}.chat-head h2{font-size:18px;margin:0}.messages{height:min(54dvh,520px);min-height:270px;overflow-y:auto;background:var(--km-paper);border:1px solid var(--km-line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}.bubble{max-width:85%;align-self:flex-start;background:var(--km-surface-strong);border-radius:16px 16px 16px 4px;padding:10px 13px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5}.bubble.mine{align-self:flex-end;background:var(--km-rose);border-radius:16px 16px 4px 16px}.time{font-size:10px;color:var(--km-ink);opacity:.8;margin-top:5px}.compose{display:flex;align-items:flex-end;gap:8px;margin-top:12px}.compose textarea{flex:1;min-width:0;resize:vertical;background:var(--km-paper);border:1px solid var(--km-line);border-radius:12px;padding:13px;color:var(--km-ink)}.empty{color:var(--km-muted);text-align:center;padding:25px 8px;font-size:13px}.mini{font-size:12px}.navlink{font-size:13px;text-decoration:none}.login-note{padding:16px;background:var(--km-surface);border-radius:13px}.pill{font-size:11px;color:var(--km-rose);background:var(--km-surface-strong);border-radius:999px;padding:6px 9px}#auth-section input{display:block;width:100%;background:var(--km-paper);color:var(--km-ink);border:1px solid var(--km-line);border-radius:12px;padding:13px;margin:10px 0}#auth-section h2{margin-top:6px}footer{text-align:center;font-size:11px;color:var(--km-muted);margin-top:20px}
 
 /* 管理人限定・金色の王冠 */
 .kimetomo-crown{display:inline-flex;align-items:center;justify-content:center;width:fit-content;max-width:max-content;align-self:flex-start;flex:none;margin-left:6px;padding:1px 5px;border-radius:999px;vertical-align:middle;background:linear-gradient(130deg,#4a3208,#b98a2a 35%,#d9bd6e 50%,#8e6416 80%,#3a2706);border:1px solid #b8964a;box-shadow:0 0 4px #c9960f55,inset 0 1px 1px #fff4;font-size:12px;line-height:1.2;gap:2px;animation:kimetomo-crown-shine 2.8s ease-in-out infinite;white-space:nowrap}.kimetomo-crown-icon{font-size:11px}.kimetomo-crown-label{font-size:10px;font-weight:800;color:#2e1d00;letter-spacing:0}
@@ -78,7 +78,7 @@ body.km-nav-ready[data-km-tab="profile"] #admin:not(.hide){display:block!importa
 
 <section id="auth-section" class="card hidden"><h2>ログインしてください</h2><p class="muted">個人チャットを使うには、キメ友SNSのトップページでログインしてください。</p><a href="./" class="primary full" style="display:block;text-align:center;text-decoration:none;padding:12px;border-radius:12px">ログイン画面へ</a></section>
 <section id="pending-section" class="card hidden"><h2>利用できません</h2><p class="muted">このアカウントでは個人チャットを利用できません。詳しくは管理者に確認してください。</p><button id="pending-refresh" class="secondary full">もう一度確認する</button></section>
-<div id="app-section" class="hidden"><section id="recent-section" class="card hidden"><h2 style="margin:0 0 4px">最近のやりとり</h2><div id="recent-list"></div></section><section class="card"><div class="topline"><div><h2 style="margin:0">メンバー</h2><p id="km-member-count" class="muted" style="margin:6px 0 0"></p></div><button id="refresh-members" class="secondary mini">更新</button></div><input id="km-member-search" type="search" placeholder="🔍 名前で探す" autocomplete="off" style="margin-top:10px"><div id="member-list" class="empty">読み込み中…</div></section><section id="profile-section" class="card hidden"><button id="profile-close" class="secondary">← 戻る</button><div class="profile"><span id="km-profile-av-wrap" class="km-presence-wrap"><div id="profile-avatar" class="avatar"></div></span><div><h2 id="profile-name"></h2><div class="muted">メンバー</div></div></div><button id="profile-chat" class="primary full">この人と個人チャット</button></section><section id="chat-section" class="card hidden"><div class="chat-head"><button id="chat-close" class="secondary">←</button><div id="chat-who" class="km-chat-who" role="button" tabindex="0" aria-label="相手のプロフィールを見る"><span id="km-chat-av-wrap" class="km-presence-wrap sm"><span id="chat-avatar" class="avatar"></span></span><div><h2 id="chat-title">個人チャット</h2><span class="muted">プロフィールを見る ›</span></div></div></div><div id="message-list" class="messages"></div><p id="km-dm-closed" class="muted hidden" style="margin:10px 0;line-height:1.6">🔕 この人は「自分から送った相手からだけ受け取る」設定にしているため、個人チャットを送れません。</p><form id="message-form" class="compose"><input id="message-input" maxlength="4000" placeholder="メッセージを入力" autocomplete="off"><button id="message-send" class="primary" type="submit">送信</button></form><button id="reload-messages" class="secondary full hidden" style="margin-top:10px">メッセージを再取得</button></section></div>
+<div id="app-section" class="hidden"><section id="recent-section" class="card hidden"><h2 style="margin:0 0 4px">最近のやりとり</h2><div id="recent-list"></div></section><section class="card"><div class="topline"><div><h2 style="margin:0">メンバー</h2><p id="km-member-count" class="muted" style="margin:6px 0 0"></p></div><button id="refresh-members" class="secondary mini">更新</button></div><input id="km-member-search" type="search" placeholder="🔍 名前で探す" autocomplete="off" style="margin-top:10px"><div id="member-list" class="empty">読み込み中…</div></section><section id="profile-section" class="card hidden"><button id="profile-close" class="secondary">← 戻る</button><div class="profile"><span id="km-profile-av-wrap" class="km-presence-wrap"><div id="profile-avatar" class="avatar"></div></span><div><h2 id="profile-name"></h2><div class="muted">メンバー</div></div></div><button id="profile-chat" class="primary full">この人と個人チャット</button><button id="profile-post-invite" type="button" class="secondary full hidden" style="margin-top:8px">投稿の案内をDMで送る</button></section><section id="chat-section" class="card hidden"><div class="chat-head"><button id="chat-close" class="secondary">←</button><div id="chat-who" class="km-chat-who" role="button" tabindex="0" aria-label="相手のプロフィールを見る"><span id="km-chat-av-wrap" class="km-presence-wrap sm"><span id="chat-avatar" class="avatar"></span></span><div><h2 id="chat-title">個人チャット</h2><span class="muted">プロフィールを見る ›</span></div></div></div><div id="message-list" class="messages"></div><p id="km-dm-closed" class="muted hidden" style="margin:10px 0;line-height:1.6">🔕 この人は「自分から送った相手からだけ受け取る」設定にしているため、個人チャットを送れません。</p><form id="message-form" class="compose"><textarea id="message-input" rows="1" maxlength="4000" placeholder="メッセージを入力" aria-label="メッセージを入力" autocomplete="off"></textarea><button id="message-send" class="primary" type="submit">送信</button></form><button id="reload-messages" class="secondary full hidden" style="margin-top:10px">メッセージを再取得</button></section></div>
 <p id="notice" class="status" role="status"></p><p id="error" class="error" role="alert"></p><footer>キメ友SNS · Private Space</footer>
 </main>
 <nav class="km-bottom-nav" aria-label="メインナビゲーション">
@@ -94,7 +94,9 @@ body.km-nav-ready[data-km-tab="profile"] #admin:not(.hide){display:block!importa
 <script src="./js/soft-filter.js?v=1ae9367d"></script><script src="./js/close-control.js?v=1de0cdd4"></script><script src="./js/device-cache.js?v=591cee72"></script><script src="./js/manager.js?v=907daaf8"></script><script src="./js/dm-extras.js?v=c60f5248"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script>
 (()=>{'use strict';
-const kmDmTarget=new URLSearchParams(location.search).get('to');let kmDmTargetHandled=false;
+const kmDmParams=new URLSearchParams(location.search);
+const kmDmTarget=kmDmParams.get('to'),kmDmInviteRequested=kmDmParams.get('draft')==='post-invite';
+let kmDmTargetHandled=false;
 const $=id=>document.getElementById(id);Object.defineProperty(window,'kmDb',{get:()=>db,configurable:true});Object.defineProperty(window,'kmMe',{get:()=>me,configurable:true});let db=null,me=null,member=null,conversation=null,channel=null,channelVersion=0,sessionBusy=false,loadVersion=0;const hide=(id,yes)=>$(id).classList.toggle('hidden',yes);const notice=t=>$('notice').textContent=t||'';const error=e=>$('error').textContent=e?((e.message||String(e)).includes('管理者になりすます事はできません')?'管理者になりすます事はできません。':(e.message||String(e))):'';const escapeName=s=>(s||'メンバー').trim()||'メンバー';
 async function fetchMemberPhotos(members){
   const map=new Map();
@@ -172,7 +174,7 @@ async function checkSession(){
     if(!me){
       kmDmBlockOwner=null;kmDmOwnBlocks.clear();window.kmDC?.clearAll();
       ++kmOpenSeq;conversation=null;member=null;kmDraftConv=null;kmCloseDmProfile?.();
-      $('message-input').value='';
+      kmSetDmDraft();
       for(const x of ['message-list','recent-list'])$(x).replaceChildren();
       document.body.classList.remove('km-nav-ready');
       hide('auth-section',false);hide('pending-section',true);hide('app-section',true);
@@ -240,6 +242,7 @@ function kmMemberButton(person){
     $('profile-avatar').replaceWith(makeMemberAvatar(name,photo.path,person.user_id,{profile:true}));
     const profilePicture=document.querySelector('#profile-section .profile .avatar');
     if(profilePicture)profilePicture.id='profile-avatar';
+    hide('profile-post-invite',!kmAdminIds.has(me?.id));
     show('profile');$('profile-section').scrollIntoView({behavior:'smooth',block:'nearest'});
   };
   return button;
@@ -375,16 +378,17 @@ async function loadMembers(){
       await kmEnsurePhotos([target]);
       if(me?.id!==uid)return;
       member={...target,display_name:kmNameOf(target)};
-      await openChat();
+      const chatId=await openChat();
+      if(chatId&&kmDmInviteRequested&&kmAdminIds.has(uid))await kmApplyPostInvite(target.user_id);
     }else{
       notice('指定された相手が見つかりません。メンバー一覧から選び直してください。');
     }
-    const clean=new URL(location.href);clean.searchParams.delete('to');
+    const clean=new URL(location.href);clean.searchParams.delete('to');if(kmDmInviteRequested)clean.searchParams.delete('draft');
     history.replaceState(null,'',clean.pathname+clean.search+clean.hash);
   }
 }
 let kmOpenSeq=0,kmDraftConv=null;
-async function openChat(){if(!db||!me||!member)return;const seq=++kmOpenSeq,who=member;error('');$('profile-chat').disabled=true;try{const [user_a,user_b]=[me.id,who.user_id].sort();let {data,error:e}=await db.from('kimetomo_direct_conversations').select('id').eq('user_a',user_a).eq('user_b',user_b).maybeSingle();if(e)throw e;if(!data){const created=await db.from('kimetomo_direct_conversations').insert({user_a,user_b}).select('id').single();if(created.error){if(created.error.code!=='23505')throw created.error;const existing=await db.from('kimetomo_direct_conversations').select('id').eq('user_a',user_a).eq('user_b',user_b).single();if(existing.error)throw existing.error;data=existing.data;}else data=created.data;}if(seq!==kmOpenSeq)return;await stopChannel();const admins=await kimetomoFetchAdmins(db);if(seq!==kmOpenSeq)return;/* 別の会話を開くときは、書きかけと前の相手の画面を消す */kmSendError('');if(kmDraftConv!==data.id){kmDraftConv=data.id;$('message-input').value='';$('message-list').replaceChildren()}conversation=data.id;$('chat-title').textContent=escapeName(who.display_name);$('chat-avatar').replaceWith(Object.assign(makeMemberAvatar(escapeName(who.display_name),kmPhotoCache.get(who.user_id)?.path,who.user_id),{id:'chat-avatar'}));$('chat-title').dataset.kmUid=who.user_id;$('km-chat-av-wrap').dataset.kmPresence=who.user_id;{const kmB=kimetomoBadge(who.user_id,admins);if(kmB)$('chat-title').append(kmB)}kmDmPrepareComposer();show('chat');await loadMessages();if(seq!==kmOpenSeq)return;startRealtime(conversation);kmDmMarkRead(true);$('chat-section').scrollIntoView({behavior:'smooth',block:'start'});}catch(e){error(e)}finally{$('profile-chat').disabled=false}}
+async function openChat(){if(!db||!me||!member)return;const seq=++kmOpenSeq,who=member;error('');$('profile-chat').disabled=true;try{const [user_a,user_b]=[me.id,who.user_id].sort();let {data,error:e}=await db.from('kimetomo_direct_conversations').select('id').eq('user_a',user_a).eq('user_b',user_b).maybeSingle();if(e)throw e;if(!data){const created=await db.from('kimetomo_direct_conversations').insert({user_a,user_b}).select('id').single();if(created.error){if(created.error.code!=='23505')throw created.error;const existing=await db.from('kimetomo_direct_conversations').select('id').eq('user_a',user_a).eq('user_b',user_b).single();if(existing.error)throw existing.error;data=existing.data;}else data=created.data;}if(seq!==kmOpenSeq)return;await stopChannel();const admins=await kimetomoFetchAdmins(db);if(seq!==kmOpenSeq)return;/* 別の会話を開くときは、書きかけと前の相手の画面を消す */kmSendError('');if(kmDraftConv!==data.id){kmDraftConv=data.id;kmSetDmDraft();$('message-list').replaceChildren()}conversation=data.id;$('chat-title').textContent=escapeName(who.display_name);$('chat-avatar').replaceWith(Object.assign(makeMemberAvatar(escapeName(who.display_name),kmPhotoCache.get(who.user_id)?.path,who.user_id),{id:'chat-avatar'}));$('chat-title').dataset.kmUid=who.user_id;$('km-chat-av-wrap').dataset.kmPresence=who.user_id;{const kmB=kimetomoBadge(who.user_id,admins);if(kmB)$('chat-title').append(kmB)}kmDmPrepareComposer();show('chat');await loadMessages();if(seq!==kmOpenSeq)return;startRealtime(conversation);kmDmMarkRead(true);$('chat-section').scrollIntoView({behavior:'smooth',block:'start'});return data.id;}catch(e){error(e)}finally{$('profile-chat').disabled=false}}
 let kmDmIds=new Set(),kmDmMineAt=0,kmDmLive=false;
 /* 会話の中：最初は新しい100件だけ。いちばん上までスクロールするか「前のメッセージを見る」で、その前の100件ずつ読む（前の分は端末に覚えない） */
 let kmDmOldest=null,kmDmOlderBusy=false,kmDmOlderWired=false;
@@ -570,7 +574,37 @@ function kmDmWarnOk(text){
 }
 /* stamp：スタンプ（js/dm-extras.js）を送るときの文字。入力欄の書きかけは消さない */
 function kmSendError(text){let p=$('km-send-error');if(!p){if(!text)return;p=document.createElement('p');p.id='km-send-error';p.className='error';p.setAttribute('role','alert');$('message-form').before(p)}p.textContent=text;p.classList.toggle('hidden',!text);if(text)p.scrollIntoView({block:'nearest'})}
-async function sendMessage(ev,stamp){ev?.preventDefault();const body=stamp||$('message-input').value.trim(),id=conversation;if(!body||!id||!me||$('message-input').disabled)return;if(!stamp&&!kmDmWarnOk(body))return;$('message-send').disabled=true;error('');kmSendError('');try{const {error:e}=await db.from('kimetomo_direct_messages').insert({conversation_id:id,sender_id:me.id,body});if(e)throw e;if(conversation===id&&!stamp)$('message-input').value='';const sentAt=Date.now();if(!kmDmLive)await loadMessages();else setTimeout(()=>{if(conversation===id&&kmDmMineAt<sentAt)loadMessages()},3000);}catch(e){const why=e?.code==='42501'?(kmDmIsBlocked(member?.user_id)?'あなたがブロックしているため、この人には送れません。':'相手の設定で、この人には個人チャットを送れません。'):(e?.message||String(e));error(why);if(conversation===id)kmSendError('送れませんでした：'+why)}finally{$('message-send').disabled=$('message-input').disabled}}
+async function sendMessage(ev,stamp){ev?.preventDefault();const body=stamp||$('message-input').value.trim(),id=conversation;if(!body||!id||!me||$('message-input').disabled)return;if(!stamp&&!kmDmWarnOk(body))return;$('message-send').disabled=true;error('');kmSendError('');try{const {error:e}=await db.from('kimetomo_direct_messages').insert({conversation_id:id,sender_id:me.id,body});if(e)throw e;if(conversation===id&&!stamp)kmSetDmDraft();const sentAt=Date.now();if(!kmDmLive)await loadMessages();else setTimeout(()=>{if(conversation===id&&kmDmMineAt<sentAt)loadMessages()},3000);}catch(e){const why=e?.code==='42501'?(kmDmIsBlocked(member?.user_id)?'あなたがブロックしているため、この人には送れません。':'相手の設定で、この人には個人チャットを送れません。'):(e?.message||String(e));error(why);if(conversation===id)kmSendError('送れませんでした：'+why)}finally{$('message-send').disabled=$('message-input').disabled}}
+
+const KM_POST_INVITE=`キメ友SNSは全体的に秘匿性の高い通信でやりとりされていますのでご安心してご利用ください。
+
+こんにちは、キメ友運営です🌷
+
+よかったら、タイムラインにひとこと書いてみませんか？ 「今日はこんな気分」「最近これにハマってる」みたいな、ちょっとした話も大歓迎です！
+
+何を書こうか迷ったら、キメ友AIに「今日の気分を短い投稿にして」って話しかけてみてください。「この文章、もう少しやわらかくして」みたいなお願いもできます。投稿する気分じゃない日は、ちょっとした雑談にもどうぞ☺️
+
+「女性だけの部屋」に参加している方は、その部屋のメンバーだけに見える投稿もできます。
+
+投稿の仕方がわからなかったら、このDMで気軽に聞いてくださいね。`;
+function kmSetDmDraft(text=''){
+  const input=$('message-input');input.value=text;input.rows=text.includes('\n')?5:1;
+}
+async function kmApplyPostInvite(target){
+  const uid=me?.id,id=conversation,seq=kmOpenSeq;
+  if(!uid||!id||member?.user_id!==target||!kmAdminIds.has(uid))return;
+  const {data:allowed,error:e}=await db.rpc('kimetomo_caller_is_admin');
+  if(me?.id!==uid||seq!==kmOpenSeq||conversation!==id||member?.user_id!==target)return;
+  if(e||allowed!==true){kmSendError('管理者の権限を確認できませんでした。');return;}
+  const input=$('message-input');
+  if(input.value.trim()&&input.value!==KM_POST_INVITE){
+    kmSendError('書きかけのメッセージがあります。送信または消去してから定型文を入れてください。');
+    return;
+  }
+  kmSendError('');
+  kmSetDmDraft(KM_POST_INVITE);
+  input.focus({preventScroll:true});
+}
 
 /* DMの相手の名前を押すと、その場でプロフィールを開く（チャットは閉じない） */
 const KM_AGE={'18-25':'18〜25歳','26-30':'26〜30歳','31-37':'31〜37歳','38-43':'38〜43歳','44-50':'44〜50歳','51+':'51歳以上'};
@@ -585,6 +619,12 @@ async function kmShowDmProfile(){
   const row=mk('div','km-pf-row');const avatarWrap=mk('span','km-presence-wrap');avatarWrap.dataset.kmPresence=uid;avatarWrap.append(avatar);row.append(avatarWrap,labels);const tags=mk('p','km-tags');const bio=mk('p','km-pf-bio','読み込み中…');
   card.append(top,row,tags,bio);overlay.append(card);document.body.append(overlay);
   const done=kmCloseDmProfile=window.kmCloseControl(()=>{overlay.remove();kmCloseDmProfile=null;$('chat-who')?.focus({preventScroll:true})});
+  if(kmAdminIds.has(me?.id)){
+    const invite=mk('button','secondary full','投稿の案内をDMで送る');
+    invite.type='button';
+    invite.onclick=()=>{done();kmApplyPostInvite(uid);};
+    card.append(invite);
+  }
   close.onclick=done;overlay.addEventListener('click',e=>{if(e.target===overlay)done()});close.focus();
   try{
     const q=c=>db.from('kimetomo_user_profiles').select(c).eq('user_id',uid).maybeSingle();
@@ -606,7 +646,16 @@ async function kmShowDmProfile(){
   }catch(err){bio.textContent='プロフィールを読み込めませんでした。';console.warn(err)}
 }
 $('chat-who').onclick=kmShowDmProfile;$('chat-who').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();kmShowDmProfile()}};
-$('pending-refresh').onclick=checkSession;$('refresh-members').onclick=()=>{if(me)window.kmDC?.del('members-'+me.id);loadMembers()};let kmSearchTimer=null;$('km-member-search').addEventListener('input',()=>{clearTimeout(kmSearchTimer);kmSearchTimer=setTimeout(()=>kmRenderMembers(true),250)});$('profile-close').onclick=()=>show('list');$('profile-chat').onclick=openChat;$('chat-close').onclick=kmDmCloseChat;$('message-form').addEventListener('submit',sendMessage);window.kmDmSend=text=>sendMessage(null,text);$('reload-messages').onclick=loadMessages;
+$('pending-refresh').onclick=checkSession;$('refresh-members').onclick=()=>{if(me)window.kmDC?.del('members-'+me.id);loadMembers()};let kmSearchTimer=null;$('km-member-search').addEventListener('input',()=>{clearTimeout(kmSearchTimer);kmSearchTimer=setTimeout(()=>kmRenderMembers(true),250)});$('profile-close').onclick=()=>show('list');$('profile-chat').onclick=openChat;
+$('profile-post-invite').onclick=async()=>{
+  const target=member?.user_id;
+  if(target&&kmAdminIds.has(me?.id)&&await openChat())await kmApplyPostInvite(target);
+};
+$('message-input').addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.shiftKey||e.isComposing||e.keyCode===229||$('message-send').disabled)return;
+  e.preventDefault();$('message-form').requestSubmit($('message-send'));
+});
+$('chat-close').onclick=kmDmCloseChat;$('message-form').addEventListener('submit',sendMessage);window.kmDmSend=text=>sendMessage(null,text);$('reload-messages').onclick=loadMessages;
 (async()=>{if(await window.kmMaintenanceCheck)return;const c=config()||{url:'https://hazcwbczsswjptvblpwt.supabase.co',key:'sb_publishable_48ekGbMoWNgl7Wx9ehUYGQ_INqlWzv4'};try{createClient(c);await checkSession();}catch(e){error(e)}})();
 })();
 </script>
