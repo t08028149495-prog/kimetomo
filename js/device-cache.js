@@ -50,14 +50,36 @@
   return entry.promise;
  }
  const avatarSelector='img[data-km-avatar]';
+ let avatarMode={enabled:false,until:0,pending:null};
+ async function useAvatarInitials(api){
+  if(avatarMode.pending)return avatarMode.pending;
+  if(Date.now()<avatarMode.until)return avatarMode.enabled;
+  avatarMode.pending=(async()=>{
+   try{
+    const {data,error}=await api.from('kimetomo_app_settings').select('value')
+     .eq('key','avatar_egress_savings').maybeSingle();
+    if(error)throw error;
+    avatarMode.enabled=data?.value==='true';
+    avatarMode.until=Date.now()+15*60000;
+   }catch{
+    avatarMode.until=Date.now()+60000;
+   }
+   return avatarMode.enabled;
+  })();
+  try{return await avatarMode.pending}
+  finally{avatarMode.pending=null}
+ }
  async function loadAvatar(img){
   const target=avatarTargets.get(img);
   if(!target||!img.isConnected||document.hidden)return;
-  const {api,owner,path,fallback}=target,uid=owner();
+  const {api,owner,path,fallback,profile}=target,uid=owner();
   if(!uid||uid!==target.uid)return;
   avatarTargets.delete(img);
   delete img.dataset.kmAvatar;
   avatarObserver?.unobserve(img);
+  const initials=!profile&&await useAvatarInitials(api);
+  if(!img.isConnected||owner()!==uid)return;
+  if(initials){fallback();return}
   const url=await avatarUrl(api,uid,path);
   if(!img.isConnected||owner()!==uid)return;
   if(!url){fallback();return}
@@ -86,10 +108,10 @@
    watchAvatar(img);
   });
  });
- function paintAvatar(img,api,owner,path,fallback){
+ function paintAvatar(img,api,owner,path,fallback,{profile=false}={}){
   const uid=owner();
   if(!api||!uid||!path)return;
-  avatarTargets.set(img,{api,uid,owner,path,fallback});
+  avatarTargets.set(img,{api,uid,owner,path,fallback,profile});
   img.dataset.kmAvatar='';
   if(img.isConnected)watchAvatar(img);
  }

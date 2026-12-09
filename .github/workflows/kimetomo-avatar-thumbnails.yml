@@ -2,6 +2,8 @@ name: Kimetomo private avatar thumbnails
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '20 19 * * 0'
 
 permissions:
   contents: read
