@@ -16,7 +16,7 @@ function chatFixture({ lite = false, store = new Map(), sources } = {}) {
   window.kmLite = { ready: true, on: lite };
   const localStorage = { getItem: key => store.get(key) ?? null, setItem: (k, v) => store.set(k, v), removeItem: key => store.delete(key), get length() { return store.size; }, key: i => [...store.keys()][i] };
   const context = vm.createContext({ window, document: window.document, MutationObserver: window.MutationObserver,
-    localStorage, location: { origin: 'https://kimetomo.com', search: '' }, URL, URLSearchParams, AbortSignal, console,
+    localStorage, location: { origin: 'https://kimetomo.com', search: '' }, URL, URLSearchParams, AbortController, AbortSignal, TextDecoder, console,
     fetch: async (url, init) => {
       calls.push({ url, body: JSON.parse(init.body) });
       if (calls.at(-1).body.saveContinuation) return Response.json({ status: 'continuation', note: '週末の釣りに向けて、持ち物を相談したい。' });

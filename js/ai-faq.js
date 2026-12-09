@@ -29,7 +29,24 @@
             <label for="km-personal-message" class="km-sr-only">メッセージ</label>
             <textarea id="km-personal-message" rows="2" maxlength="300" required placeholder="メッセージを入力" aria-describedby="km-ai-chat-note"></textarea>
             <button type="submit">送信</button>
+            <button class="ghost km-ai-image-button" type="button" data-ai-image aria-label="操作を聞きたい画面のスクショを選ぶ" title="スクショで操作を聞く">📎</button>
+            <input type="file" accept="image/png,image/jpeg,image/webp" data-ai-image-file hidden>
           </form>
+          <div class="km-ai-image-preview" data-ai-image-preview hidden>
+            <img alt="送信する範囲"><button type="button" class="ghost">スクショを外す</button>
+          </div>
+          <dialog class="km-ai-faq-dialog km-ai-crop" aria-label="スクショの送信範囲を選ぶ">
+            <p>左・右・上・下を調整して、質問に必要な所だけ残してください。</p>
+            <canvas role="img" aria-label="明るい部分が送信範囲です"></canvas>
+            <div class="km-ai-crop-edges">
+              <label>左<input type="range" min="0" max="98" value="0"></label>
+              <label>右<input type="range" min="2" max="100" value="100"></label>
+              <label>上<input type="range" min="0" max="98" value="0"></label>
+              <label>下<input type="range" min="2" max="100" value="100"></label>
+            </div>
+            <p class="small">名前、DM、認証コードが写っていないか確認してください。選んだ範囲は、回答のためCloudflareに送ります。</p>
+            <div class="km-ai-crop-actions"><button type="button" class="ghost" data-ai-crop-close>やめる</button><button type="button" data-ai-crop-apply>この範囲を添付</button></div>
+          </dialog>
           <p role="status"></p>
           <details class="small km-ai-feedback" data-chat-feedback hidden>
             <summary>回答の改善に協力する</summary>
@@ -167,6 +184,151 @@
     };
   }
 
+  async function readChatStream(response, onEvent) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error('Incomplete chat reply');
+        buffer += decoder.decode(value, { stream: true });
+        if (buffer.length > 65536) throw new Error('Chat event too large');
+        let end;
+        while ((end = buffer.indexOf('\n')) !== -1) {
+          const line = buffer.slice(0, end);
+          buffer = buffer.slice(end + 1);
+          if (!line.trim()) continue;
+          const event = JSON.parse(line);
+          if (event.type === 'done') return event.data;
+          if (event.type === 'error') return { status: event.status };
+          onEvent(event);
+        }
+      }
+    } finally {
+      void reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
+  }
+
+  function setupScreenshot(panel, status, canChoose) {
+    const select = panel.querySelector('[data-ai-image]');
+    const picker = panel.querySelector('[data-ai-image-file]');
+    const preview = panel.querySelector('[data-ai-image-preview]');
+    const thumb = preview.querySelector('img');
+    const remove = preview.querySelector('button');
+    const input = panel.querySelector('textarea');
+    const dialog = panel.querySelector('.km-ai-crop');
+    const canvas = dialog.querySelector('canvas');
+    const [left, right, top, bottom] = dialog.querySelectorAll('input');
+    let original, attachment, version = 0;
+
+    function crop() {
+      const x = Number(left.value) / 100;
+      const y = Number(top.value) / 100;
+      return [x, y, Number(right.value) / 100 - x, Number(bottom.value) / 100 - y];
+    }
+
+    function draw() {
+      const ctx = canvas.getContext('2d');
+      const [x, y, w, h] = crop();
+      ctx.drawImage(original, 0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = 'rgba(0,0,0,.65)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const area = [x, y, w, h];
+      const source = area.map((part, i) => part * (i % 2 ? original.naturalHeight : original.naturalWidth));
+      const box = area.map((part, i) => part * (i % 2 ? canvas.height : canvas.width));
+      ctx.drawImage(original, ...source, ...box);
+    }
+
+    function clear() {
+      version++;
+      original = attachment = undefined;
+      if (dialog.open) dialog.close();
+      picker.value = '';
+      thumb.removeAttribute('src');
+      preview.hidden = true;
+      input.required = true;
+      input.placeholder = 'メッセージを入力';
+    }
+
+    select.addEventListener('click', () => { if (canChoose()) picker.click(); });
+    remove.addEventListener('click', clear);
+    dialog.addEventListener('close', () => { original = undefined; });
+    dialog.querySelector('[data-ai-crop-close]').addEventListener('click', () => dialog.close());
+    picker.addEventListener('change', async () => {
+      const file = picker.files?.[0];
+      picker.value = '';
+      if (!file || !canChoose()) return;
+      if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 12000000) {
+        status.textContent = '12MB以内のPNG、JPEG、WebPのスクショを選んでください。';
+        return;
+      }
+      const chosen = ++version;
+      const url = URL.createObjectURL(file);
+      try {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        if (chosen !== version || !canChoose()) return;
+        if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > 25000000) throw new Error();
+        original = image;
+        const scale = Math.min(1, 420 / Math.max(image.naturalWidth, image.naturalHeight));
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        left.value = top.value = '0';
+        right.value = bottom.value = '100';
+        draw();
+        dialog.showModal();
+      } catch {
+        if (chosen === version) status.textContent = 'スクショを開けませんでした。別の画像でお試しください。';
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    });
+    for (const [start, end] of [[left, right], [top, bottom]]) {
+      start.addEventListener('input', () => {
+        start.value = String(Math.min(Number(start.value), Number(end.value) - 2));
+        draw();
+      });
+      end.addEventListener('input', () => {
+        end.value = String(Math.max(Number(end.value), Number(start.value) + 2));
+        draw();
+      });
+    }
+    dialog.querySelector('[data-ai-crop-apply]').addEventListener('click', () => {
+      if (!original || !canChoose()) return;
+      const box = crop().map((part, i) => part * (i % 2 ? original.naturalHeight : original.naturalWidth));
+      const output = document.createElement('canvas');
+      const scale = Math.min(1, 1600 / Math.max(box[2], box[3]));
+      output.width = Math.max(1, Math.round(box[2] * scale));
+      output.height = Math.max(1, Math.round(box[3] * scale));
+      const ctx = output.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, output.width, output.height);
+      ctx.drawImage(original, ...box, 0, 0, output.width, output.height);
+      let data = output.toDataURL('image/jpeg', 0.86);
+      if (data.length > 750000) data = output.toDataURL('image/jpeg', 0.64);
+      if (data.length > 750000 || !data.startsWith('data:image/jpeg;base64,')) {
+        status.textContent = '送信範囲が大きすぎます。範囲を狭めてください。';
+        dialog.close();
+        return;
+      }
+      attachment = data;
+      thumb.src = data;
+      preview.hidden = false;
+      input.required = false;
+      input.placeholder = '画面について聞きたいこと（任意）';
+      status.textContent = '';
+      dialog.close();
+    });
+    return {
+      image: () => attachment,
+      clear,
+      busy(value) { select.disabled = remove.disabled = value; },
+    };
+  }
+
   function setupPersonalChat(panel) {
     const form = panel.querySelector('form');
     const input = panel.querySelector('textarea');
@@ -191,6 +353,7 @@
     let temporaryPreferences = {};
     let pending;
     let reporting;
+    const attachment = setupScreenshot(panel, status, () => !!key && !pending && available());
 
     function read() {
       try {
@@ -314,7 +477,7 @@
     }
 
     function render() {
-      welcome.hidden = history.length > 0;
+      welcome.hidden = history.length > 0 || !!pending?.message;
       feedback.hidden = history.length === 0;
       transcript.replaceChildren(...history.map(turn => {
         const row = document.createElement('li');
@@ -365,6 +528,20 @@
         }
         return row;
       }));
+      if (pending?.message) {
+        const row = document.createElement('li');
+        const message = document.createElement('p');
+        message.className = 'km-ai-user-message';
+        message.textContent = pending.message;
+        const reply = document.createElement('p');
+        reply.className = 'km-ai-reply';
+        const name = document.createElement('strong');
+        name.textContent = 'キメ友AI';
+        pending.reply = document.createTextNode(pending.partial || '');
+        reply.append(name, pending.reply);
+        row.append(message, reply);
+        transcript.append(row);
+      }
     }
 
     function syncAccount() {
@@ -375,7 +552,10 @@
       key = id ? prefix + id : undefined;
       temporaryPreferences = {};
       history = key && mode === 'save' ? read() : [];
+      pending?.controller.abort();
       pending = undefined;
+      attachment.clear();
+      attachment.busy(false);
       reporting = undefined;
       feedbackInput.value = '';
       feedbackStatus.textContent = '';
@@ -441,6 +621,7 @@
     }
 
     function finishTurn(message, answer, { news, sources, local = false } = {}) {
+      if (pending) pending.message = '';
       const turn = { user: message, assistant: answer, ...(news ? { news } : {}), ...(Array.isArray(sources) ? { sources: sources.slice(0, 3) } : {}), ...(local ? { local } : {}) };
       const sameKind = history.filter(item => !!item.local === local);
       const oldest = sameKind.length >= (local ? noteLimit : limit) ? sameKind[0] : undefined;
@@ -468,9 +649,10 @@
       event.preventDefault();
       syncAccount();
       const { client, user } = session();
-      const message = input.value.trim();
+      const image = attachment.image();
+      const message = input.value.trim() || (image ? 'この画面で次に何をすればいい？' : '');
       if (!key || !client || pending || !message) return;
-      const command = chatMemoryCommand(message);
+      const command = image ? {} : chatMemoryCommand(message);
       const notes = mode === 'save' && (command.action === 'recall' || command.action === 'list') ? readNotes() : [];
       const continuation = command.action === 'recall' ? findNote(notes, command.topic) : undefined;
       const recent = history.filter(turn => !turn.local).slice(-3).map(({ user, assistant }) => ({ user, assistant }));
@@ -491,14 +673,17 @@
         return;
       }
 
-      const request = {};
+      const request = { controller: new AbortController(), message, partial: '' };
       pending = request;
       const active = () => pending === request && available() && session().user?.id === user.id;
       send.disabled = true;
+      attachment.busy(true);
+      render();
+      transcript.scrollTop = transcript.scrollHeight;
       send.textContent = '送信';
       recovery.hidden = true;
       status.textContent = '返信を待っています…';
-      const changes = preferenceChanges(message);
+      const changes = image ? [] : preferenceChanges(message);
       const preferences = relevantPreferences(updatePreferences(changes, false), message);
       try {
         const { data: authData, error: authError } = await client.auth.getSession();
@@ -512,18 +697,30 @@
           showSendFailure();
           return;
         }
-        const response = await fetch(KIMETOMO_AI_CHAT_URL, {
+        const response = await fetch(KIMETOMO_AI_CHAT_URL + (image ? '/screenshot' : ''), {
           method: 'POST',
+          signal: request.controller.signal,
           headers: {
             'Authorization': 'Bearer ' + accessToken,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
+          body: JSON.stringify(image ? { message, image } : {
             message, history: recent, preferences, continuation: continuation || undefined,
-            saveContinuation: command.action === 'save' || undefined,
+            saveContinuation: command.action === 'save' || undefined, stream: command.action !== 'save',
           }),
         });
-        const data = await response.json();
+        const data = response.headers.get('content-type')?.includes('application/x-ndjson')
+          ? await readChatStream(response, event => {
+            if (!active()) return;
+            if (event.type === 'search') status.textContent = 'ガイドを確認しています…';
+            if (event.type !== 'delta' || typeof event.text !== 'string') return;
+            const nearEnd = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 64;
+            request.partial = (request.partial + event.text).slice(0, 1200);
+            request.reply.data = request.partial;
+            status.textContent = '';
+            if (nearEnd) transcript.scrollTop = transcript.scrollHeight;
+          })
+          : await response.json();
         if (!active()) return;
         if (response.status === 429 || data?.status === 'daily_limit') {
           status.textContent = '今日は利用上限に達したよ。日本時間の朝9時ごろにリセットされるので、その後また話しかけてね。';
@@ -538,7 +735,8 @@
           showSendFailure();
           return;
         }
-        finishTurn(message, data.answer, { news: data.news, sources: data.sources });
+        if (image) attachment.clear();
+        finishTurn(message, data.answer, { news: data.news, sources: data.sources, local: !!image });
         updatePreferences(changes.filter(change => !change.once), true);
       } catch {
         if (active()) showSendFailure();
@@ -546,7 +744,9 @@
         if (active()) {
           pending = undefined;
           send.disabled = false;
-          if (status.textContent === '返信を待っています…') status.textContent = '';
+          attachment.busy(false);
+          if (request.message) render();
+          if (status.textContent === '返信を待っています…' || status.textContent === 'ガイドを確認しています…') status.textContent = '';
         }
       }
     });
