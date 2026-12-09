@@ -18,6 +18,10 @@ SUPABASE_PUBLISHABLE_KEY = "sb_publishable_48ekGbMoWNgl7Wx9ehUYGQ_INqlWzv4"
 [ai]
 binding = "AI"
 
+[[ai_search]]
+binding = "HELP_SEARCH"
+instance_name = "kimetomo-public-help"
+
 [[durable_objects.bindings]]
 name = "GLOBAL_DAILY_LIMIT"
 class_name = "GlobalDailyLimit"
