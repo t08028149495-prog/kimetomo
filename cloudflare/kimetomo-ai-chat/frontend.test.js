@@ -12,7 +12,8 @@ function chatFixture({ lite = false, store = new Map(), sources, notification } 
     auth: { getSession: async () => ({ data: { session: { access_token: 'test-token' } } }) },
     rpc: async (name, payload) => { reports.push([name, { ...payload }]); return { error: null }; },
   };
-  window.kmFaqSession = () => ({ client, user: { id: 'member' } });
+  let account = 'member';
+  window.kmFaqSession = () => ({ client, user: { id: account } });
   window.kmLite = { ready: true, on: lite };
   if (notification) {
     window.Notification = { permission: notification };
@@ -28,14 +29,85 @@ function chatFixture({ lite = false, store = new Map(), sources, notification } 
       return Response.json({ status: 'chatted', answer: 'DMに写真は添付できません。<script>bad()</script>', sources });
     },
   });
-  vm.runInContext(fs.readFileSync(new URL('../../js/ai-faq.js', import.meta.url), 'utf8'), context);
+  for (const name of ['ai-settings.js', 'ai-faq.js']) {
+    vm.runInContext(fs.readFileSync(new URL('../../js/' + name, import.meta.url), 'utf8'), context);
+  }
   const submit = async form => { form.dispatchEvent(new window.Event('submit', { cancelable: true })); await new Promise(resolve => setTimeout(resolve, 10)); };
   const doc = window.document;
   const form = doc.querySelector('[data-personal-chat] form');
   const input = form.querySelector('textarea');
   const send = async message => { input.value = message; await submit(form); };
-  return { doc, submit, form, input, calls, reports, send, store };
+  return { window, doc, submit, form, input, calls, reports, send, store, signIn(id) { account = id; } };
 }
+
+test('writes an explicit setting to the same account only after clicking save', async () => {
+  const f = chatFixture();
+  const updates = [];
+  f.window.kmAiSafetyChange = async (...args) => { updates.push(args); return true; };
+  await f.send('DMは自分から送った相手だけにして');
+  const save = f.doc.querySelector('.km-ai-faq-controls button');
+  assert.ok(save);
+  assert.deepEqual(updates, []);
+  assert.deepEqual(f.calls, []);
+  save.click();
+  save.click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(updates, [['member', 'dm_policy', 'known']]);
+  assert.match(f.doc.querySelector('.km-ai-transcript').textContent, /保存しました/);
+  assert.equal(f.store.size, 0);
+});
+
+test('cancels a pending change and discards it on account change', async () => {
+  const f = chatFixture();
+  let calls = 0;
+  f.window.kmAiPushKindChange = async () => { calls++; return true; };
+  await f.send('DMのプッシュ通知をオフにして');
+  const [save, cancel] = f.doc.querySelectorAll('.km-ai-faq-controls button');
+  cancel.click();
+  save.click();
+  await f.send('DMのプッシュ通知をオフにして');
+  const newSave = f.doc.querySelector('.km-ai-faq-controls button');
+  f.signIn('other');
+  newSave.click();
+  assert.equal(calls, 0);
+  assert.equal(f.doc.querySelector('.km-ai-faq-controls'), null);
+});
+
+test('sensitive settings stay out of AI requests and the transcript', async () => {
+  const f = chatFixture();
+  await f.send('メールアドレスをsample@example.invalidに変えて');
+  assert.equal(f.calls.length, 0);
+  assert.doesNotMatch(f.doc.querySelector('.km-ai-transcript').textContent, /sample@/);
+  assert.ok(f.doc.querySelector('.km-ai-transcript a[href="./?tab=profile&aiHelp=email"]'));
+});
+
+test('recognizes profile and notification options using the same setting values as the app', () => {
+  const f = chatFixture();
+  const fields = f.doc.createElement('div');
+  fields.innerHTML = '<select id="my-profile-pref"><option value="大阪府">大阪府</option></select>'
+    + '<select id="my-profile-age"><option value="26-30">26〜30歳</option></select>';
+  f.doc.body.append(fields);
+  const { interpret } = f.window.kmAiSettings;
+  for (const [input, adapter, key, value] of [
+    ['表示名を『たろう』に変えて', 'profile', 'display_name', 'たろう'],
+    ['自己紹介を消して', 'profile', 'bio', ''],
+    ['地域を大阪府にして', 'profile', 'prefecture', '大阪府'],
+    ['年齢を30歳にして', 'profile', 'age_range', '26-30'],
+    ['性別を表示しないで', 'safety', 'gender_hidden', true],
+    ['ロック画面に名前を出さない設定をオンにして', 'pushKind', 'discreet', true],
+    ['グループチャットの返信の通知をオフにして', 'pushKind', 'chat_reply', false],
+    ['メール通知をオフにして', 'email', 'both', false],
+    ['この端末の通知をオンにして', 'device', '', true],
+  ]) {
+    const result = interpret(input);
+    assert.ok(result?.change, input);
+    assert.equal(result.adapter, adapter, input);
+    assert.equal(result.key, key, input);
+    assert.equal(result.value, value, input);
+  }
+  assert.equal(interpret('DMに写真を送れる？'), undefined);
+  assert.equal(interpret('他の人の表示名をたろうに変えて'), undefined);
+});
 
 test('answers a settings question on the device and offers only its corresponding link', async () => {
   const { doc, send, calls } = chatFixture({ lite: true, notification: 'denied' });

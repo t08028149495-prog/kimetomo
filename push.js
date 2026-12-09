@@ -87,13 +87,13 @@
       ? '通知がブロックされています。' + permissionHelp() : '通知はオフです。');
   }
 
-  async function turnOn() {
+  async function turnOn(expectedUser, permissionRequest) {
     const sb = getClient();
     if (!sb) { show('先にログインしてください。'); return; }
     const { data: { user } } = await sb.auth.getUser();
-    if (!user) { show('先にログインしてください。'); return; }
+    if (!user || (expectedUser && user.id !== expectedUser)) { show('先にログインしてください。'); return; }
 
-    const permission = await Notification.requestPermission();
+    const permission = await (permissionRequest || Notification.requestPermission());
     if (permission !== 'granted') return permission;
 
     const reg = await navigator.serviceWorker.ready;
@@ -103,8 +103,11 @@
         applicationServerKey: keyToBytes(window.KIMETOMO_VAPID_PUBLIC_KEY)
       }));
 
+    if (expectedUser && (await sb.auth.getSession()).data.session?.user?.id !== expectedUser) return;
+
     const { error } = await saveSub(sb, user.id, sub);
     if (error) throw error;
+    return 'granted';
   }
 
   // 登録をサーバーに保存する。この端末の登録が前のアカウントのまま残っていると保存できないので、
@@ -150,14 +153,37 @@
     refresh().catch(() => {}); // 画面の表示も「オフ」にする（待たない）
   };
 
-  async function turnOff() {
-    const sub = await currentSubscription();
-    if (!sub) return;
+  async function turnOff(uid) {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    if (!sub) return true;
     const sb = getClient();
-    if (sb) await sb.from(TABLE).delete().eq('endpoint', sub.endpoint);
+    if (uid && (!sb || (await sb.auth.getSession()).data.session?.user?.id !== uid)) return false;
+    if (sb) {
+      let deletion = sb.from(TABLE).delete().eq('endpoint', sub.endpoint);
+      if (uid) deletion = deletion.eq('user_id', uid);
+      const {error}=await deletion;
+      if (error) throw error;
+    }
     await sub.unsubscribe();
     try { localStorage.removeItem('km-push-sync'); } catch {}
+    return true;
   }
+
+  window.kmAiDevicePushChange = async (uid, on) => {
+    if (!uid || typeof on !== 'boolean' || !supported() || button.disabled) return false;
+    button.disabled = true;
+    try {
+      if (!on) return await turnOff(uid);
+      // ブラウザーの許可ダイアログは確認ボタンを押した直後に開く。
+      const permission = Notification.permission === 'default' ? Notification.requestPermission() : undefined;
+      if (permission) void Promise.resolve(permission).catch(() => {});
+      return (await turnOn(uid, permission || Promise.resolve(Notification.permission))) === 'granted';
+    } finally {
+      button.disabled = false;
+      void refresh().catch(() => {});
+    }
+  };
 
   button.addEventListener('click', async () => {
     button.disabled = true;

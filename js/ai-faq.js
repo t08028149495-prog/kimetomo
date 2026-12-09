@@ -332,6 +332,8 @@
   const settingsLinks = {
     push: '通知設定を開く',
     dm: 'DMの受信設定を開く',
+    email: 'メール通知の設定を開く',
+    profile: 'プロフィール編集を開く',
   };
 
   function settingsIntent(message) {
@@ -387,6 +389,8 @@
     let temporaryPreferences = {};
     let pending;
     let reporting;
+    let draftSetting;
+    let settingSave;
     const attachment = setupScreenshot(panel, status, () => !!key && !pending && available());
 
     function read() {
@@ -534,6 +538,26 @@
           link.textContent = settingsLinks[turn.setting];
           row.append(link);
         }
+        if (draftSetting?.turn === turn) {
+          const controls = document.createElement('div');
+          controls.className = 'km-ai-faq-controls';
+          const confirm = document.createElement('button');
+          confirm.type = 'button';
+          confirm.textContent = 'この変更を保存';
+          const cancel = document.createElement('button');
+          cancel.type = 'button';
+          cancel.className = 'ghost';
+          cancel.textContent = 'やめる';
+          const drafted = draftSetting;
+          confirm.addEventListener('click', () => { void saveSetting(drafted); });
+          cancel.addEventListener('click', () => {
+            if (draftSetting !== drafted) return;
+            draftSetting = undefined;
+            finishTurn('設定の変更をやめる', '変更は取り消しました。', { local: true });
+          });
+          controls.append(confirm, cancel);
+          row.append(controls);
+        }
         if (turn.news && typeof turn.news.title === 'string' && typeof turn.news.url === 'string') {
           try {
             const link = new URL(turn.news.url);
@@ -595,6 +619,7 @@
       history = key && mode === 'save' ? read() : [];
       pending?.controller.abort();
       pending = undefined;
+      draftSetting = settingSave = undefined;
       attachment.clear();
       attachment.busy(false);
       reporting = undefined;
@@ -661,17 +686,44 @@
       recovery.hidden = false;
     }
 
-    function finishTurn(message, answer, { news, sources, setting, local = false } = {}) {
+    function finishTurn(message, answer, { news, sources, setting, proposal, local = false } = {}) {
       if (pending) pending.message = '';
       const turn = { user: message, assistant: answer, ...(setting ? { setting } : {}), ...(news ? { news } : {}), ...(Array.isArray(sources) ? { sources: sources.slice(0, 3) } : {}), ...(local ? { local } : {}) };
       const sameKind = history.filter(item => !!item.local === local);
       const oldest = sameKind.length >= (local ? noteLimit : limit) ? sameKind[0] : undefined;
       history = [...history.filter(item => item !== oldest), turn];
+      if (proposal) draftSetting = { proposal, turn, account, expires: Date.now() + 120000 };
       status.textContent = '';
       if (mode === 'save' && !local) save();
       if (input.value.trim() === message) input.value = '';
       render();
       transcript.scrollTop = transcript.scrollHeight;
+    }
+
+    async function saveSetting(draft) {
+      syncAccount();
+      if (draftSetting !== draft || settingSave || pending || draft.account !== account || !available()) return;
+      draftSetting = undefined;
+      if (draft.expires < Date.now()) {
+        finishTurn('設定を保存', '確認の時間が過ぎました。変更したい内容をもう一度入力してください。', { local: true });
+        return;
+      }
+      settingSave = draft;
+      send.disabled = true;
+      attachment.busy(true);
+      render();
+      status.textContent = '設定を保存しています…';
+      let saved = false;
+      try {
+        saved = (await window.kmAiSettings.apply(draft.account, draft.proposal)) === true;
+      } catch {}
+      if (settingSave !== draft || session().user?.id !== draft.account || !available()) return;
+      settingSave = undefined;
+      send.disabled = false;
+      attachment.busy(false);
+      const result = saved ? '保存しました。' + draft.proposal.summary
+        : '変更できませんでした。設定画面で現在の状態を確認してください。';
+      finishTurn('設定を保存', result, { setting: saved ? undefined : draft.proposal.setting, local: true });
     }
 
     function removeChatData(command) {
@@ -692,7 +744,20 @@
       const { client, user } = session();
       const image = attachment.image();
       const message = input.value.trim() || (image ? 'この画面で次に何をすればいい？' : '');
-      if (!key || !client || pending || !message) return;
+      if (!key || !client || pending || settingSave || !message) return;
+      if (draftSetting) {
+        draftSetting = undefined;
+        render();
+      }
+      const settingRequest = window.kmAiSettings?.interpret(message);
+      if (settingRequest && (!image || settingRequest.sensitive)) {
+        if (settingRequest.sensitive) input.value = '';
+        finishTurn(settingRequest.sensitive ? '本人確認が必要な設定について' : message, settingRequest.answer, {
+          local: true, setting: settingRequest.change ? undefined : settingRequest.setting,
+          proposal: settingRequest.change ? settingRequest : undefined,
+        });
+        return;
+      }
       const command = image ? {} : chatMemoryCommand(message);
       const notes = mode === 'save' && (command.action === 'recall' || command.action === 'list') ? readNotes() : [];
       const continuation = command.action === 'recall' ? findNote(notes, command.topic) : undefined;
