@@ -212,16 +212,16 @@ function kmLastLoginText(dateTime,now=Date.now()){
   return kmLoginNumber.format(Math.floor(elapsed/KM_DAY_MS))+'日前にログイン';
 }
 function kmOrderAdminMembers(people,now=Date.now()){
-  const recent=[],older=[],unknown=[];
+  const prioritized=[],remaining=[];
   const cutoff=now-3*KM_DAY_MS;
-  // サーバーの優先順を保ちながら、3日以上と記録なしを一覧の末尾へ移す。
+  // 優先グループはサーバーの順番を保ち、期限が過ぎたらログイン順の一覧に戻す。
   for(const person of people){
-    const at=Date.parse(person.last_sign_in_at);
-    if(!Number.isFinite(at))unknown.push(person);
-    else if(at<=cutoff)older.push(person);
-    else recent.push(person);
+    const at=person.last_sign_in_at?Date.parse(person.last_sign_in_at):NaN;
+    if(person.prioritized&&at>cutoff)prioritized.push(person);
+    else remaining.push({person,at:Number.isFinite(at)?at:-Infinity});
   }
-  return [...recent,...older,...unknown];
+  remaining.sort((a,b)=>b.at-a.at);
+  return [...prioritized,...remaining.map(entry=>entry.person)];
 }
 function kmResetMembers(){
   ++kmMembersLoadSeq;++kmRenderSeq;
