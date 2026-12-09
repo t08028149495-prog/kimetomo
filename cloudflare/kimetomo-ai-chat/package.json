@@ -1,0 +1,14 @@
+{
+  "name": "kimetomo-ai-chat",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test *.test.js",
+    "build": "python ../../scripts/build_ai_knowledge.py && wrangler deploy --dry-run",
+    "deploy": "python ../../scripts/build_ai_knowledge.py && wrangler deploy"
+  },
+  "devDependencies": {
+    "linkedom": "0.18.15",
+    "wrangler": "4.172.1"
+  }
+}
