@@ -105,3 +105,35 @@ test('health reports deployment revision without a model call', async () => {
   const response = await worker.fetch(new Request('https://ai.example/health'), {});
   assert.equal((await response.json()).provider, 'cloudflare');
 });
+
+test('applies the listening preference and treats a recalled note as conversation data', async t => {
+  const f = fixture(t);
+  const note = '週末の釣りの持ち物を考えたい。';
+  const response = await worker.fetch(f.request({
+    message: '釣りの話の続き', preferences: { approach: 'listen' }, continuation: note,
+  }), f.env);
+  assert.equal(response.status, 200);
+  assert.match(f.prompt()[0].content, /助言や質問を急がず/);
+  assert.equal(f.prompt()[0].content.includes(note), false);
+  assert.equal(f.prompt()[1].role, 'user');
+  assert.match(f.prompt()[1].content, /週末の釣り/);
+  assert.equal(f.calls.some(url => decodeURIComponent(url).includes(note)), false);
+});
+
+test('summarizes an explicitly requested note without external knowledge or a second model call', async t => {
+  const f = fixture(t);
+  let inferences = 0;
+  f.env.AI.run = async (_, { messages }) => {
+    inferences++;
+    assert.match(messages[0].content, /あとで会話を再開するためのメモ/);
+    assert.equal(messages[1].content, '週末に釣りへ行きたい');
+    return { response: '週末の釣りで持っていく物を考える。' };
+  };
+  const response = await worker.fetch(f.request({
+    message: 'この話、次も続けたい', saveContinuation: true,
+    history: [{ user: '週末に釣りへ行きたい', assistant: '何を持っていくか考えよう。' }],
+  }), f.env);
+  assert.deepEqual(await response.json(), { status: 'continuation', note: '週末の釣りで持っていく物を考える。' });
+  assert.equal(inferences, 1);
+  assert.equal(f.calls.some(url => url.includes('help_faq') || url.includes('freenewsapi')), false);
+});

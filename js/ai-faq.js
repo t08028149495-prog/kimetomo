@@ -46,9 +46,11 @@
           <details class="small km-ai-chat-privacy">
             <summary>会話の送信と保存について</summary>
             <p>返信を作るため、メッセージ、直近3往復の会話、返し方の好みや話題に合う趣味をCloudflareに送ります。</p>
-            <p>地域を設定していてニュース取得が有効な場合は、メッセージを送るたびに地域名だけをFree News APIに送り、ニュースの見出しを探します。</p>
+            <p>地域を設定していてニュース取得が有効な場合は、見出しを探すときに地域名だけをFree News APIに送ります。</p>
             <p>通常の会話はキメ友のサーバーには保存しません。回答の改善に協力するときは、自分で書き直して送った質問だけを運営が確認します。</p>
             <p data-history-policy></p>
+            <p>「今日は聞いてほしい」は開いている間の希望として扱います。「これからもまず聞いてほしい」のように伝えると、普段の好みとしてこのブラウザーに残せます。「好みを忘れて」と送ると消せます。</p>
+            <p>「この話、次も続けたい」と送ると、直近の会話から短いメモを作ってこのブラウザーに残せます。メモは新しい順に5件までです。「前の話の続き」や「釣りの話の続き」で呼び出せます。呼び出したメモは返答を作るためにCloudflareに送ります。「続きのメモを見せて」「続きのメモを全部消して」も使えます。</p>
           </details>
         </div>
         <aside class="km-ai-tools" aria-label="キメ友AIのサポートメニュー">
@@ -65,25 +67,93 @@
     '散歩', 'ランニング', 'キャンプ', '登山', '園芸', '漫画', 'アニメ', 'サッカー', '野球', '筋トレ',
   ];
 
-  function learnPreferences(preferences, message) {
-    const next = { ...preferences, interests: [...preferences.interests] };
-    for (const sentence of message.normalize('NFKC').split(/[。！？!?\n]+/)) {
-      const text = sentence.trim().replace(/(?:です|だよ|なんだ)$/, '');
+  const replyPreferences = [
+    ['length', 'short', /^(?:(?:返事|返信|回答)(?:は|を))?(?:少し|ちょっと|もう少し)?(?:短め|短く|簡潔)(?:で|にして|に)?$/],
+    ['length', 'detailed', /^(?:(?:返事|返信|回答)(?:は|を))?(?:少し|もう少し)?(?:詳しく|詳しめ|長め)(?:で|にして|に|教えて)?$/],
+    ['length', null, /^(?:返事|返信|回答)(?:は|を)(?:普通|いつも通り)(?:で|にして)?$/],
+    ['tone', 'polite', /^(?:敬語|丁寧語|丁寧な言葉)(?:で(?:話して|答えて|返して)?|がいい)$/],
+    ['tone', 'casual', /^(?:タメ口|ため口|フランク)(?:で(?:話して|答えて|返して)?|がいい)$/],
+    ['tone', null, /^(?:口調|話し方)(?:は|を)(?:普通|いつも通り|おまかせ)(?:で|にして)?$/],
+    ['approach', 'listen', /^(?:相談(?:では|のときは)|今は)?(?:まずは?|ただ)?(?:話(?:を|だけ)?|気持ちを)?聞いて(?:ほしい|欲しい|くれる)?$/],
+    ['approach', 'advice', /^(?:相談(?:では|のときは))?(?:アドバイス|助言|提案)(?:も|が|を)?(?:ほしい|欲しい|して|聞きたい)?$/],
+    ['approach', null, /^(?:相談の返し方|相談への返事)(?:は|を)(?:普通|いつも通り|おまかせ)(?:で|にして)?$/],
+  ];
+
+  function preferenceChanges(message) {
+    const normalized = message.normalize('NFKC');
+    const future = /^(?:これから|今後|次から|次回から|普段は|いつも|毎回)(?:は|も)?[、, ]*/;
+    const current = /^(?:今日|この会話|この話|今)(?:は|だけ|の間は)[、, ]*/;
+    const thisReply = /^(?:今回|この返事|この回答)(?:は|だけ|だけは)[、, ]*/;
+    const changes = [];
+    let scope = '';
+    for (const sentence of normalized.match(/[^。!?\n]+[!?]?/g) || []) {
+      if (sentence.endsWith('?')) continue;
+      let text = sentence.replace(/!$/, '').trim();
+      if (future.test(text)) {
+        scope = 'future';
+        text = text.replace(future, '');
+      } else if (thisReply.test(text)) {
+        scope = 'reply';
+        text = text.replace(thisReply, '');
+      } else if (current.test(text)) {
+        scope = 'current';
+        text = text.replace(current, '');
+      }
+      text = text.replace(/(で)?(?:お願い(?:します)?|ください)ね?$/, '$1')
+        .replace(/^(相談(?:では|のときは))[、,] */, '$1');
+      for (const [field, value, pattern] of replyPreferences) {
+        if (!pattern.test(text)) continue;
+        const once = scope === 'reply' || (!scope && field === 'length' && /教えて$/.test(text));
+        const generalAdvice = /^(?:相談では|相談のときは)/.test(text);
+        const temporary = once || scope === 'current' || (field === 'approach' && scope !== 'future' && !generalAdvice);
+        changes.push({ field, value, temporary, once });
+      }
+      if (scope === 'current' || scope === 'reply') continue;
+      text = text.replace(/(?:です|だよ|なんだ)$/, '');
       for (const topic of hobbyNames) {
-        if (['趣味は' + topic, '私の趣味は' + topic, topic + 'が好き', topic + 'が大好き', topic + 'が趣味'].includes(text)) {
-          next.interests = [...next.interests.filter(item => item !== topic), topic].slice(-12);
+        if (['趣味は' + topic, '私の趣味は' + topic, topic + 'が好き', topic + 'が大好き', topic + 'が趣味',
+          '最近、' + topic + 'にハマってる', '最近,' + topic + 'にハマってる', '最近' + topic + 'にハマってる',
+          topic + 'にハマってる', topic + 'にハマっています'].includes(text)) {
+          changes.push({ topic, liked: true });
         }
-        if ([topic + 'はもう好きじゃない', topic + 'は苦手', topic + 'は趣味じゃない'].includes(text)) {
-          next.interests = next.interests.filter(item => item !== topic);
+        if ([topic + 'はもう好きじゃない', topic + 'は好きじゃなくなった', topic + 'は苦手', topic + 'は趣味じゃない',
+          topic + 'のことは忘れて', topic + 'の好みは忘れて'].includes(text)) {
+          changes.push({ topic, liked: false });
         }
       }
-      if (/^(?:返事|返信|回答)(?:は|を)(?:短め|短く|簡潔)(?:で|にして|に)?(?:お願い|お願いします|がいい)?$/.test(text)) next.length = 'short';
-      if (/^(?:返事|返信|回答)(?:は|を)(?:詳しく|詳しめ|長め)(?:で|にして|に)?(?:お願い|お願いします|がいい)?$/.test(text)) next.length = 'detailed';
-      if (/^(?:返事|返信|回答)(?:は|を)(?:普通|いつも通り)(?:で|にして)?$/.test(text)) delete next.length;
-      if (/^(?:敬語|丁寧語)(?:で|で話して|がいい)$/.test(text)) next.tone = 'polite';
-      if (/^(?:タメ口|ため口)(?:で|で話して|がいい)$/.test(text)) next.tone = 'casual';
     }
-    return next;
+    return changes;
+  }
+
+  function applyPreferences(changes, saved, temporary, canSave) {
+    const updated = { ...saved };
+    const overrides = { ...temporary };
+    for (const change of changes) {
+      if (change.topic) {
+        if (!canSave) continue;
+        const interests = updated.interests.filter(topic => topic !== change.topic);
+        updated.interests = change.liked ? [...interests, change.topic].slice(-12) : interests;
+      } else if (change.temporary || !canSave) {
+        overrides[change.field] = change.value;
+      } else {
+        updated[change.field] = change.value;
+        delete overrides[change.field];
+      }
+    }
+    return { saved: updated, temporary: overrides };
+  }
+
+  function chatMemoryCommand(message) {
+    const text = message.normalize('NFKC').replace(/[。!！]+$/, '').trim()
+      .replace(/(?:ください|ほしい|ね)$/, '').replace(/(?:お願い(?:します)?)$/, '').trim();
+    if (/^(?:返し方の)?好みを(?:全部|すべて)?(?:忘れて|消して)$/.test(text)) return { action: 'forgetPreferences' };
+    if (/^続きのメモを(?:全部|すべて)(?:消して|忘れて)$/.test(text)) return { action: 'forgetNotes' };
+    if (/^続きのメモ(?:を|の一覧を)(?:見せて|教えて)$/.test(text)) return { action: 'list' };
+    if (/^(?:この話(?:の続きを|を|は|[、, ]*)?)?(?:次回?も(?:続けたい|話したい)|(?:次回?のために)?(?:メモして|覚えておいて|残して(?:おいて)?))$/.test(text) &&
+        /^(?:この話|次)/.test(text)) return { action: 'save' };
+    const recall = text.match(/^(.{1,45})の続き(?:を(?:話したい|しよう|お願い)|から(?:話したい|続けたい))?$/);
+    if (recall) return { action: 'recall', topic: recall[1].replace(/の話$/, ''), explicit: /の話$|^(?:この前|前|前回|\d+番)$/.test(recall[1]) };
+    return {};
   }
 
   function relevantPreferences(preferences, message) {
@@ -91,7 +161,10 @@
     const interests = preferences.interests.filter(topic =>
       /趣味|好きなこと/.test(text) || text.includes(topic)
     ).slice(-2);
-    return { length: preferences.length, tone: preferences.tone, interests };
+    return {
+      length: preferences.length || undefined, tone: preferences.tone || undefined,
+      approach: preferences.approach || undefined, interests,
+    };
   }
 
   function setupPersonalChat(panel) {
@@ -109,11 +182,13 @@
     const feedbackSend = feedbackForm.querySelector('button');
     const feedbackStatus = feedback.querySelector('[role="status"]');
     const limit = 20;
+    const noteLimit = 5;
     const prefix = 'km-personal-ai-v1:';
     let mode;
     let account;
     let key;
     let history = [];
+    let temporaryPreferences = {};
     let pending;
     let reporting;
 
@@ -136,28 +211,66 @@
           interests: Array.isArray(saved?.interests) ? saved.interests.filter(topic => hobbyNames.includes(topic)).slice(-12) : [],
           length: ['short', 'detailed'].includes(saved?.length) ? saved.length : undefined,
           tone: ['polite', 'casual'].includes(saved?.tone) ? saved.tone : undefined,
+          approach: ['listen', 'advice'].includes(saved?.approach) ? saved.approach : undefined,
         };
       } catch {
         return { interests: [] };
       }
     }
 
-    function remember(messages) {
-      const previous = readPreferences();
-      const next = messages.reduce(learnPreferences, previous);
-      if (JSON.stringify(previous) !== JSON.stringify(next)) {
-        try {
-          localStorage.setItem(key + ':preferences', JSON.stringify(next));
-        } catch {
-          status.textContent = 'この端末に好みを保存できませんでした。';
+    function updatePreferences(changes, commit) {
+      const canSave = mode === 'save';
+      const previous = canSave ? readPreferences() : { interests: [] };
+      const updated = applyPreferences(changes, previous, temporaryPreferences, canSave);
+      if (commit) {
+        temporaryPreferences = updated.temporary;
+        if (canSave && JSON.stringify(previous) !== JSON.stringify(updated.saved)) {
+          try {
+            localStorage.setItem(key + ':preferences', JSON.stringify(updated.saved));
+          } catch {
+            status.textContent = 'このブラウザーに好みを保存できませんでした。';
+            temporaryPreferences = applyPreferences(changes, previous, temporaryPreferences, false).temporary;
+          }
         }
       }
-      return next;
+      return { ...updated.saved, ...updated.temporary };
+    }
+
+    function readNotes() {
+      try {
+        const notes = JSON.parse(localStorage.getItem(key + ':continuations'));
+        return Array.isArray(notes) ? notes.filter(note => typeof note === 'string' && note.length && note.length <= 120).slice(0, noteLimit) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function findNote(notes, topic) {
+      if (/^(?:前|前回|この前)$/.test(topic)) return notes[0];
+      const index = topic.match(/^(\d+)番$/);
+      if (index) return notes[Number(index[1]) - 1];
+      const matches = notes.filter(note => note.toLowerCase().includes(topic.toLowerCase()));
+      if (matches.length > 1) return null;
+      return matches[0];
+    }
+
+    function savedNote(note) {
+      if (mode !== 'save') return 'このブラウザーでは続きのメモを保存できなかったよ。';
+      if (typeof note !== 'string' || !note || note.length > 120) {
+        return '続きのメモにできる話題が見つからなかったよ。少し話してから、もう一度頼んでね。';
+      }
+      try {
+        const notes = [note, ...readNotes().filter(item => item !== note)].slice(0, noteLimit);
+        localStorage.setItem(key + ':continuations', JSON.stringify(notes));
+        return 'このブラウザーに続きのメモを残したよ。次に「前の話の続き」と話しかけてね。\n' + note;
+      } catch {
+        return 'このブラウザーでは続きのメモを保存できなかったよ。';
+      }
     }
 
     function save() {
       try {
-        localStorage.setItem(key, JSON.stringify({ turns: history }));
+        localStorage.setItem(key, JSON.stringify({ turns: history.filter(turn => !turn.local) }));
       } catch {
         status.textContent = 'この端末に履歴を保存できませんでした。';
       }
@@ -171,6 +284,7 @@
       mode = next;
       if (previous === 'save' && mode !== 'save') {
         history = [];
+        temporaryPreferences = {};
         render();
       }
       if (mode === 'lite') {
@@ -188,13 +302,13 @@
         history = [...read(), ...recent].slice(-limit);
         if (recent.length) {
           save();
-          remember(recent.map(turn => turn.user));
+          updatePreferences(recent.filter(turn => !turn.local).flatMap(turn => preferenceChanges(turn.user)).filter(change => !change.once), true);
         }
         render();
       }
       policy.textContent = {
         pending: 'このブラウザーに履歴を残せるか確認しています。',
-        lite: '軽量設定がオンの間は、ページを閉じると会話の履歴が消えます。',
+        lite: '軽量設定がオンの間は、ページを閉じると会話の履歴と好みが消えます。続きのメモは保存できません。',
         save: 'このブラウザーには、最近の会話20往復までと、あなたが話した趣味や返し方の好みがアカウントごとに残ります。',
       }[mode];
     }
@@ -244,6 +358,7 @@
       if (id === account) return;
       account = id;
       key = id ? prefix + id : undefined;
+      temporaryPreferences = {};
       history = key && mode === 'save' ? read() : [];
       pending = undefined;
       reporting = undefined;
@@ -310,12 +425,57 @@
       recovery.hidden = false;
     }
 
+    function finishTurn(message, answer, { news, local = false } = {}) {
+      const turn = { user: message, assistant: answer, ...(news ? { news } : {}), ...(local ? { local } : {}) };
+      const sameKind = history.filter(item => !!item.local === local);
+      const oldest = sameKind.length >= (local ? noteLimit : limit) ? sameKind[0] : undefined;
+      history = [...history.filter(item => item !== oldest), turn];
+      status.textContent = '';
+      if (mode === 'save' && !local) save();
+      if (input.value.trim() === message) input.value = '';
+      render();
+      transcript.scrollTop = transcript.scrollHeight;
+    }
+
+    function removeChatData(command) {
+      if (command.action === 'forgetPreferences') temporaryPreferences = {};
+      try {
+        const suffix = command.action === 'forgetPreferences' ? ':preferences' : ':continuations';
+        localStorage.removeItem(key + suffix);
+        if (command.action === 'forgetNotes') history = history.filter(turn => !turn.local);
+        return command.action === 'forgetPreferences' ? '覚えていた好みを消したよ。' : '続きのメモを消したよ。';
+      } catch {
+        return 'このブラウザーの保存内容を消せなかったよ。';
+      }
+    }
+
     form.addEventListener('submit', async event => {
       event.preventDefault();
       syncAccount();
       const { client, user } = session();
       const message = input.value.trim();
       if (!key || !client || pending || !message) return;
+      const command = chatMemoryCommand(message);
+      const notes = mode === 'save' && (command.action === 'recall' || command.action === 'list') ? readNotes() : [];
+      const continuation = command.action === 'recall' ? findNote(notes, command.topic) : undefined;
+      const recent = history.filter(turn => !turn.local).slice(-3).map(({ user, assistant }) => ({ user, assistant }));
+      let localAnswer;
+      if (command.action === 'forgetNotes' || command.action === 'forgetPreferences') {
+        localAnswer = removeChatData(command);
+      } else if (command.action === 'list') {
+        localAnswer = notes.length ? notes.map((note, index) => (index + 1) + '番 ' + note).join('\n') : '続きのメモはまだないよ。';
+      } else if (command.action === 'recall' && continuation === null) {
+        localAnswer = 'その話のメモがいくつか見つかったよ。「続きのメモを見せて」で確認して、「1番の続き」のように選んでね。';
+      } else if (command.action === 'recall' && command.explicit && !continuation) {
+        localAnswer = 'その話のメモは見つからなかったよ。どんな話だったか教えてくれたら、そこから続けられるよ。';
+      } else if (command.action === 'save' && (mode !== 'save' || !recent.length)) {
+        localAnswer = mode === 'save' ? '先に話してから「この話、次も続けたい」と送ってね。' : 'このブラウザーでは続きのメモを保存できないよ。';
+      }
+      if (localAnswer) {
+        finishTurn(message, localAnswer, { local: true });
+        return;
+      }
+
       const request = {};
       pending = request;
       const active = () => pending === request && available() && session().user?.id === user.id;
@@ -323,9 +483,15 @@
       send.textContent = '送信';
       recovery.hidden = true;
       status.textContent = '返信を待っています…';
-      const preferences = mode === 'save' ? relevantPreferences(remember([message]), message) : undefined;
+      const changes = preferenceChanges(message);
+      const preferences = relevantPreferences(updatePreferences(changes, false), message);
       try {
         const { data: authData, error: authError } = await client.auth.getSession();
+        if (!active()) return;
+        if (authData?.session?.user?.id && authData.session.user.id !== user.id) {
+          showSendFailure();
+          return;
+        }
         const accessToken = authData?.session?.access_token;
         if (authError || !accessToken) {
           showSendFailure();
@@ -337,7 +503,10 @@
             'Authorization': 'Bearer ' + accessToken,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ message, history: history.slice(-3), preferences }),
+          body: JSON.stringify({
+            message, history: recent, preferences, continuation: continuation || undefined,
+            saveContinuation: command.action === 'save' || undefined,
+          }),
         });
         const data = await response.json();
         if (!active()) return;
@@ -345,18 +514,17 @@
           status.textContent = '今日は利用上限に達したよ。日本時間の朝9時ごろにリセットされるので、その後また話しかけてね。';
           return;
         }
-        if (!response.ok || data?.status !== 'chatted' || typeof data.answer !== 'string') {
+        syncPolicy();
+        if (response.ok && command.action === 'save' && data?.status === 'continuation') {
+          finishTurn(message, savedNote(data.note), { local: true });
+          return;
+        }
+        if (!response.ok || command.action === 'save' || data?.status !== 'chatted' || typeof data.answer !== 'string') {
           showSendFailure();
           return;
         }
-        syncPolicy();
-        const turn = { user: message, assistant: data.answer, ...(data.news ? { news: data.news } : {}) };
-        history = [...history, turn].slice(-limit);
-        status.textContent = '';
-        if (mode === 'save') save();
-        if (input.value.trim() === message) input.value = '';
-        render();
-        transcript.scrollTop = transcript.scrollHeight;
+        finishTurn(message, data.answer, { news: data.news });
+        updatePreferences(changes.filter(change => !change.once), true);
       } catch {
         if (active()) showSendFailure();
       } finally {

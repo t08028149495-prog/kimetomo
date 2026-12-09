@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import { parseHTML } from 'linkedom';
 
-test('one chat form handles support questions, follow-ups and casual messages', async () => {
+function chatFixture({ lite = false, store = new Map() } = {}) {
   const { window } = parseHTML('<html><body class="km-nav-ready"><div id="km-ai-faq-home"></div></body></html>');
   const calls = [];
   const reports = [];
@@ -13,13 +13,13 @@ test('one chat form handles support questions, follow-ups and casual messages', 
     rpc: async (name, payload) => { reports.push([name, { ...payload }]); return { error: null }; },
   };
   window.kmFaqSession = () => ({ client, user: { id: 'member' } });
-  window.kmLite = { ready: true, on: true };
-  const store = new Map();
+  window.kmLite = { ready: true, on: lite };
   const localStorage = { getItem: key => store.get(key) ?? null, setItem: (k, v) => store.set(k, v), removeItem: key => store.delete(key), get length() { return store.size; }, key: i => [...store.keys()][i] };
   const context = vm.createContext({ window, document: window.document, MutationObserver: window.MutationObserver,
     localStorage, location: { origin: 'https://kimetomo.com', search: '' }, URL, URLSearchParams, AbortSignal, console,
     fetch: async (url, init) => {
       calls.push({ url, body: JSON.parse(init.body) });
+      if (calls.at(-1).body.saveContinuation) return Response.json({ status: 'continuation', note: '週末の釣りに向けて、持ち物を相談したい。' });
       return Response.json({ status: 'chatted', answer: 'DMに写真は添付できません。<script>bad()</script>' });
     },
   });
@@ -28,6 +28,12 @@ test('one chat form handles support questions, follow-ups and casual messages', 
   const doc = window.document;
   const form = doc.querySelector('[data-personal-chat] form');
   const input = form.querySelector('textarea');
+  const send = async message => { input.value = message; await submit(form); };
+  return { doc, submit, form, input, calls, reports, send, store };
+}
+
+test('one chat form handles support questions, follow-ups and casual messages', async () => {
+  const { doc, submit, form, input, calls, reports } = chatFixture({ lite: true });
   const transcript = doc.querySelector('.km-ai-transcript');
   const feedback = doc.querySelector('[data-chat-feedback]');
   assert.equal(doc.querySelectorAll('.km-ai-composer').length, 1);
@@ -58,6 +64,66 @@ test('one chat form handles support questions, follow-ups and casual messages', 
   assert.deepEqual(reports, [['kimetomo_help_faq_suggest', { p_question: 'DMに写真を添付できますか？' }]]);
   assert.match(feedback.querySelector('[role="status"]').textContent, /受け付けました/);
   assert.equal(feedbackInput.value, '');
+});
+
+test('learns explicit preferences, while requests for today and this reply stay temporary', async () => {
+  const f = chatFixture();
+  await f.send('敬語でお願いします');
+  await f.send('最近、釣りにハマってる');
+  await f.send('返事は短めで');
+  await f.send('これからも、まず聞いてほしい');
+  assert.deepEqual(f.calls.at(-1).body.preferences, { tone: 'polite', length: 'short', approach: 'listen', interests: [] });
+  await f.send('釣りの話をしよう');
+  assert.deepEqual(f.calls.at(-1).body.preferences.interests, ['釣り']);
+  await f.send('今日はアドバイスがほしい');
+  await f.send('少し困っている');
+  assert.equal(f.calls.at(-1).body.preferences.approach, 'advice');
+  await f.send('今回だけ詳しく教えて');
+  assert.equal(f.calls.at(-1).body.preferences.length, 'detailed');
+  await f.send('ほかにも話したい');
+  assert.equal(f.calls.at(-1).body.preferences.length, 'short');
+
+  const reopened = chatFixture({ store: f.store });
+  await reopened.send('また相談したい');
+  assert.deepEqual(reopened.calls.at(-1).body.preferences, { tone: 'polite', length: 'short', approach: 'listen', interests: [] });
+  await reopened.send('好みを忘れて');
+  await reopened.send('釣りに行こうかな');
+  assert.deepEqual(reopened.calls.at(-1).body.preferences, { interests: [] });
+});
+
+test('uses an explicitly saved note only when asked to resume it, and can delete it from chat', async () => {
+  const f = chatFixture();
+  await f.send('週末の釣りの持ち物を相談したい');
+  await f.send('この話、次も続けたい');
+  assert.equal(f.calls.at(-1).body.saveContinuation, true);
+  assert.equal(f.calls.at(-1).body.history[0].user, '週末の釣りの持ち物を相談したい');
+  assert.match(f.doc.querySelector('.km-ai-transcript').textContent, /メモを残したよ/);
+
+  const reopened = chatFixture({ store: f.store });
+  await reopened.send('こんにちは');
+  assert.equal(reopened.calls.at(-1).body.continuation, undefined);
+  assert.equal(reopened.calls.at(-1).body.history.some(turn => turn.assistant.includes('メモを残したよ')), false);
+  await reopened.send('続きのメモを見せて');
+  assert.equal(reopened.calls.length, 1);
+  assert.match(reopened.doc.querySelector('.km-ai-transcript').textContent, /1番 週末の釣り/);
+  await reopened.send('釣りの話の続き');
+  assert.match(reopened.calls.at(-1).body.continuation, /週末の釣り/);
+  await reopened.send('続きのメモを全部消して');
+  await reopened.send('前の話の続き');
+  assert.equal(reopened.calls.length, 2);
+  assert.match(reopened.doc.querySelector('.km-ai-transcript').textContent, /メモは見つからなかった/);
+});
+
+test('lightweight mode keeps conversational preferences in memory and does not save notes', async () => {
+  const f = chatFixture({ lite: true });
+  await f.send('今日は聞いてほしい');
+  assert.equal(f.calls.at(-1).body.preferences.approach, 'listen');
+  await f.send('もう少し話したい');
+  assert.equal(f.calls.at(-1).body.preferences.approach, 'listen');
+  await f.send('この話、次も続けたい');
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.store.size, 0);
+  assert.match(f.doc.querySelector('.km-ai-transcript').textContent, /メモを保存できない/);
 });
 
 test('admin publishes a separately written FAQ without copying the submitted question', async () => {
