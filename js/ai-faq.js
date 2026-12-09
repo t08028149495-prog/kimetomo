@@ -1,5 +1,6 @@
 (function () {
   const home = document.getElementById('km-ai-faq-home');
+  const KIMETOMO_AI_CHAT_URL = 'https://kimetomo-ai-chat.t08028149495.workers.dev';
   const session = () => window.kmFaqSession?.() ?? {
     client: window.client ?? window.kmDb,
     user: window.current ?? window.kmMe,
@@ -13,13 +14,21 @@
     panel.setAttribute('aria-labelledby', 'km-ai-title');
     panel.innerHTML = `
       <header class="km-ai-heading">
-        <h2 id="km-ai-title">キメ友AI</h2>
+        <h2 id="km-ai-title">キメ友AIと話そう</h2>
         <button class="ghost km-ai-close" type="button" data-km-ai-close aria-label="AIチャットを閉じる">×</button>
       </header>
       <div class="km-ai-layout">
         <div data-personal-chat>
-          <p class="small">返信を作るため、メッセージ、直近3往復、返し方の好みと話題に合う趣味をAnthropicに送ります。個人情報は入力しないでください。</p>
+          <p class="small">返信のため、メッセージ、直近3往復、返し方の好みをCloudflareへ送ります。地域を設定し、ニュース取得が有効な場合は、送信のたびに地域名だけをFree News APIへ送り、候補の見出しを検索します。チャット本文やプロフィールIDはニュースAPIへ送りません。見出しを取得できない場合も会話は続けられます。個人を特定する情報や秘密は入力しないでください。会話本文はキメ友のサーバーには保存しません。</p>
           <p class="small" data-history-policy></p>
+          <div class="km-ai-chat-welcome" data-chat-welcome>
+            <p>こんにちは、キメ友AIだよ。今日のことや、ちょっと聞いてほしいことを気軽に話してね。キメ友の使い方も聞いて大丈夫だよ。</p>
+            <div class="km-ai-chat-starters" role="group" aria-label="会話のきっかけ">
+              <button class="ghost" type="button" data-chat-starter="今日のことを話したい">今日のことを話したい</button>
+              <button class="ghost" type="button" data-chat-starter="ちょっと相談したい">ちょっと相談したい</button>
+              <button class="ghost" type="button" data-chat-starter="キメ友の使い方を知りたい">キメ友の使い方を知りたい</button>
+            </div>
+          </div>
           <ol class="km-ai-transcript" role="list" aria-label="雑談の履歴" tabindex="0"></ol>
           <form>
             <label for="km-personal-message">メッセージ</label>
@@ -611,6 +620,7 @@
     const input = panel.querySelector('textarea');
     const send = form.querySelector('button');
     const policy = panel.querySelector('[data-history-policy]');
+    const welcome = panel.querySelector('[data-chat-welcome]');
     const transcript = panel.querySelector('ol');
     const status = panel.querySelector('[role="status"]');
     const recovery = panel.querySelector('[data-chat-recovery]');
@@ -705,6 +715,7 @@
     }
 
     function render() {
+      welcome.hidden = history.length > 0;
       transcript.replaceChildren(...history.map(turn => {
         const row = document.createElement('li');
         const message = document.createElement('p');
@@ -714,9 +725,34 @@
         reply.className = 'km-ai-reply';
         reply.textContent = 'キメ友AI：' + turn.assistant;
         row.append(message, reply);
+        if (turn.news && typeof turn.news.title === 'string' && typeof turn.news.url === 'string') {
+          try {
+            const link = new URL(turn.news.url);
+            if (link.protocol === 'https:') {
+              const card = document.createElement('a');
+              card.className = 'km-ai-news-card';
+              card.href = link.href;
+              card.target = '_blank';
+              card.rel = 'noopener noreferrer';
+              const timestamp = Date.parse(turn.news.publishedAt || '');
+              const date = Number.isFinite(timestamp)
+                ? '（' + new Intl.DateTimeFormat('ja-JP', { dateStyle: 'short', timeZone: 'Asia/Tokyo' }).format(new Date(timestamp)) + '）'
+                : '';
+              card.textContent = '📰 ' + String(turn.news.source || 'ニュース') + date + '：' + turn.news.title.slice(0, 180);
+              row.append(card);
+            }
+          } catch {}
+        }
         return row;
       }));
     }
+
+    panel.querySelectorAll('[data-chat-starter]').forEach(button => {
+      button.addEventListener('click', () => {
+        input.value = button.dataset.chatStarter || '';
+        input.focus();
+      });
+    });
 
     function syncAccount() {
       syncPolicy();
@@ -762,16 +798,32 @@
       status.textContent = '返信を待っています…';
       const preferences = mode === 'save' ? relevantPreferences(remember([message]), message) : undefined;
       try {
-        const { data, error } = await client.functions.invoke('kimetomo-typesafe', {
-          body: { mode: 'smalltalk', message, history: history.slice(-3), preferences },
+        const { data: authData, error: authError } = await client.auth.getSession();
+        const accessToken = authData?.session?.access_token;
+        if (authError || !accessToken) {
+          showSendFailure();
+          return;
+        }
+        const response = await fetch(KIMETOMO_AI_CHAT_URL, {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + accessToken,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ message, history: history.slice(-3), preferences }),
         });
+        const data = await response.json();
         if (!active()) return;
-        if (error || data?.status !== 'chatted' || typeof data.answer !== 'string') {
+        if (response.status === 429 || data?.status === 'daily_limit') {
+          status.textContent = '今日は利用上限に達したよ。日本時間の朝9時ごろにリセットされるので、その後また話しかけてね。';
+          return;
+        }
+        if (!response.ok || data?.status !== 'chatted' || typeof data.answer !== 'string') {
           showSendFailure();
           return;
         }
         syncPolicy();
-        const turn = { user: message, assistant: data.answer };
+        const turn = { user: message, assistant: data.answer, ...(data.news ? { news: data.news } : {}) };
         history = [...history, turn].slice(-limit);
         status.textContent = '';
         if (mode === 'save') save();

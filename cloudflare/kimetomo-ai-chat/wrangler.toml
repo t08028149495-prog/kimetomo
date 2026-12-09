@@ -1,0 +1,20 @@
+name = "kimetomo-ai-chat"
+main = "worker.js"
+compatibility_date = "2026-12-09"
+workers_dev = true
+account_id = "27ec1a001a5d4374ec405f8d6228fdb8"
+
+[vars]
+SUPABASE_URL = "https://hazcwbczsswjptvblpwt.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_48ekGbMoWNgl7Wx9ehUYGQ_INqlWzv4"
+
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "GLOBAL_DAILY_LIMIT"
+class_name = "GlobalDailyLimit"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GlobalDailyLimit"]
