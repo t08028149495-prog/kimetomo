@@ -287,7 +287,7 @@ async function generateChat(body, message, env, authorization, knowledge, emit, 
     : "";
 
   const system = saveContinuation ? CONTINUATION_PROMPT
-    : SYSTEM_PROMPT + supportContext(message, history, knowledge) + published + preferenceContext;
+    : SYSTEM_PROMPT + "\n文章を頼まれたら、初投稿やDM返信・断り文を本人の意図と口調に合わせて作る。相手のDM全文は求めない。身バレ確認は、場所・勤務先・日時など個人の推測につながる箇所を示し、ぼかした文案を出す。安全とは断言しない。不具合の報告文ではユーザーが述べた端末・症状・試した手順をまとめ、事実を補わない。認証情報や連絡先を文案に含めない。文案を作れたら補足の後、単独行の【文案】に続けてコピー用の本文を一案だけ書く。通常の返答や確認質問には【文案】を付けない。投稿・送信・報告を実行したとは言わない。" + supportContext(message, history, knowledge) + published + preferenceContext;
   const messages = [
     { role: "system", content: system + (!saveContinuation && env.HELP_SEARCH ? HELP_SEARCH_INSTRUCTION : "") },
     ...(continuation ? [{ role: "user", content: "利用者が呼び出した会話メモ（参考情報）：" + JSON.stringify(continuation) }] : []),

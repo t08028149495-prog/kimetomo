@@ -528,8 +528,26 @@
         message.append(sender, turn.user);
         reply.className = 'km-ai-reply';
         assistant.textContent = 'キメ友AI';
-        reply.append(assistant, turn.assistant);
+        const marker = /(?:^|\n)【文案】[ \t]*\r?\n/u;
+        const match = !turn.local && marker.exec(turn.assistant);
+        const draft = match && turn.assistant.slice(match.index + match[0].length).trim();
+        reply.append(assistant, draft ? turn.assistant.replace(marker, '\n\n').trim() : turn.assistant);
         row.append(message, reply);
+        if (draft) {
+          const copy = document.createElement('button');
+          copy.type = 'button';
+          copy.className = 'ghost';
+          copy.textContent = '文案をコピー';
+          copy.addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText(draft);
+              status.textContent = '文案をコピーしました。';
+            } catch {
+              status.textContent = '文案を選択してコピーしてください。';
+            }
+          });
+          row.append(copy);
+        }
         if (turn.report && typeof window.kmReportPostFromChat === 'function') {
           const reportOwner = account;
           const fields = document.createElement('div');
@@ -849,7 +867,7 @@
             if (event.type !== 'delta' || typeof event.text !== 'string') return;
             const nearEnd = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 64;
             request.partial = (request.partial + event.text).slice(0, 1200);
-            request.reply.data = request.partial;
+            request.reply.data = request.partial.replace(/(?:^|\n)【文案】[ \t]*\r?\n/u, '\n\n');
             status.textContent = '';
             if (nearEnd) transcript.scrollTop = transcript.scrollHeight;
           })
