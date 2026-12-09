@@ -154,7 +154,7 @@ let kmApprovedAt=Date.now();
 function createClient(c){if(!window.supabase)throw Error('Supabaseライブラリを読み込めませんでした。通信環境を確認してください。');if(!c?.url||!c?.key)throw Error('Supabase接続設定が不足しています。');db=window.supabase.createClient(c.url,c.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});db.auth.onAuthStateChange((event,session)=>{/* 同じ人のまま戻ってきただけなら、画面はそのまま */if((event==='SIGNED_IN'||event==='TOKEN_REFRESHED')&&me&&session?.user?.id===me.id&&!$('app-section').classList.contains('hidden')){/* 承認の取り消しだけは、5分に1回まで裏で確かめる */if(Date.now()-kmApprovedAt>300000){kmApprovedAt=Date.now();setTimeout(async()=>{const r=await db.rpc('kimetomo_is_approved',{p_user:me?.id});if(!r.error&&r.data===false){hide('app-section',true);checkSession()}},0)}return}if(event==='SIGNED_IN'||event==='SIGNED_OUT'||event==='TOKEN_REFRESHED')setTimeout(checkSession,0)});}
 async function stopChannel(){++channelVersion;kmDmLive=false;const old=channel;channel=null;if(old&&db){try{await db.removeChannel(old)}catch(e){console.warn(e)}}}
 async function checkSession(){if(!db||sessionBusy)return;sessionBusy=true;error('');try{let {data,error:e}=await db.auth.getUser();if(e){/* 一時的な通信エラーなら保存済みのログイン状態を使う */if(e.status===401||e.status===403){data={user:null}}else{const ses=await db.auth.getSession();if(!ses.data?.session&&ses.error)throw e;data={user:ses.data?.session?.user||null}}}if(me?.id!==data.user?.id)window.kmDC?.clearAvatars();me=data.user||null;if(!me){kmDmBlockOwner=null;kmDmOwnBlocks.clear();window.kmDC?.clearAll();++kmOpenSeq;conversation=null;member=null;kmDraftConv=null;kmAllMembers=[];kmPhotoCache.clear();kmCloseDmProfile?.();$('message-input').value='';for(const x of ['message-list','recent-list','member-list'])$(x).replaceChildren();document.body.classList.remove('km-nav-ready');hide('auth-section',false);hide('pending-section',true);hide('app-section',true);await stopChannel();return;}hide('auth-section',true);const {data:approved,error:approvalError}=await db.rpc('kimetomo_is_approved',{p_user:me.id});if(approvalError)throw approvalError;hide('pending-section',!!approved);hide('app-section',!approved);document.body.classList.toggle('km-nav-ready',!!approved);if(!approved){window.kmDC?.clearAll();kmPhotoCache.clear();await stopChannel();return;}await loadMembers();}catch(e){const kmNet=e?.name==='AuthRetryableFetchError'||!e?.status||e.status>=500;if(me&&!$('app-section').classList.contains('hidden')&&kmNet){notice('通信が不安定です。少し待ってから、もう一度お試しください。');return}document.body.classList.remove('km-nav-ready');error(e);hide('app-section',true)}finally{sessionBusy=false}}
-// メンバー一覧：名前で探せるようにし、20人ずつ表示する（写真も表示する分だけ読み込む）
+// メンバー一覧：名前で探せるようにし、20人ずつ表示する（画像は表示する分だけ読み込む）
 let kmAllMembers=[],kmMemberShown=0,kmAdminIds=new Set(),kmPhotoCache=new Map();
 const KM_PAGE=20;
 function kmNameOf(person){const p=kmPhotoCache.get(person.user_id);return escapeName(p?.name||person.display_name)}
@@ -217,6 +217,14 @@ async function kmDmLoadBlocks(){
   if(!error&&me?.id===uid&&version===kmDmBlockVersion){kmDmBlockOwner=uid;kmDmOwnBlocks=new Set((data||[]).map(row=>row.blocked_id));++kmDmBlockVersion}
  }catch{}
 }
+function kmOrderMembers(people){
+  const shuffled=[...people];
+  for(let i=shuffled.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];
+  }
+  return shuffled.sort((a,b)=>Number(!!kmPhotoCache.get(b.user_id)?.path)-Number(!!kmPhotoCache.get(a.user_id)?.path));
+}
 async function loadMembers(){
   if(!db||!me)return;
   const blocks=kmDmLoadBlocks();
@@ -236,8 +244,13 @@ async function loadMembers(){
   document.getElementById('km-nav-admin')?.classList.toggle('hidden',!(me&&kmAdminIds.has(me.id)));window.kmIsAdmin=!!(me&&kmAdminIds.has(me.id));
   // 利用停止（BAN）中の人は一覧に出さない（SQL 未実行なら全員を表示）
   if(!cached){try{const {data:hidden,error:he}=await db.rpc('kimetomo_banned_member_ids');if(!he&&hidden?.length){const hs=new Set(hidden.map(h=>h.user_id||h));data=data.filter(m=>!hs.has(m.user_id))}}catch{}window.kmDC?.set(mk,data)}
-  // 管理者を先頭に、あとは名前の順
-  kmAllMembers=[...data].sort((a,b)=>(kmAdminIds.has(b.user_id)-kmAdminIds.has(a.user_id))||String(a.display_name||'').localeCompare(String(b.display_name||''),'ja'));
+  // 表示前に写真の有無を確認する。URLが長くなりすぎないよう、プロフィールの照会は100人ずつに分ける。
+  const photoChecks=[];
+  for(let start=0;start<data.length;start+=100){
+    photoChecks.push(kmEnsurePhotos(data.slice(start,start+100)));
+  }
+  await Promise.all(photoChecks);
+  kmAllMembers=kmOrderMembers(data);
   list.className='';
   await blocks;
   await kmRenderMembers(true);
