@@ -12,8 +12,7 @@ alter table public.circle_messages add column if not exists reply_to uuid;
 -- ベル通知の種類に 'chat_reply' を足す
 alter table public.kimetomo_bell_notifications drop constraint if exists kimetomo_bell_notifications_kind_check;
 alter table public.kimetomo_bell_notifications add constraint kimetomo_bell_notifications_kind_check
-  check (kind = any (array['admin_notice', 'chat', 'chat_reply', 'comment', 'dm', 'image_post', 'reply',
-                           'request_done', 'request_new', 'reaction'])) not valid;
+  check (kind = any (array['admin_notice', 'chat', 'chat_reply', 'comment', 'dm', 'image_post', 'reply', 'reaction'])) not valid;
 
 -- 返信先が同じルームのメッセージかを確かめる
 create or replace function public.kimetomo_chat_reply_check()
@@ -98,8 +97,7 @@ begin
   if me is null then raise exception 'not signed in'; end if;
   select coalesce(array_agg(distinct k order by k), '{}') into kinds
     from unnest(coalesce(p_kinds, '{}')) as k
-   where k in ('chat', 'chat_reply', 'dm', 'image_post', 'comment', 'reply', 'reaction',
-               'request_new', 'request_done', 'admin_notice');
+   where k in ('chat', 'chat_reply', 'dm', 'image_post', 'comment', 'reply', 'reaction', 'admin_notice');
   insert into public.kimetomo_push_prefs (user_id, off_kinds, updated_at)
   values (me, kinds, now())
   on conflict (user_id) do update set off_kinds = excluded.off_kinds, updated_at = now();

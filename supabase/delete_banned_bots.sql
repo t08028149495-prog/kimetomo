@@ -28,8 +28,7 @@ begin
       ('circle_messages','sender_id'), ('kimetomo_direct_messages','sender_id'),
       ('kimetomo_timeline_reactions','user_id'), ('kimetomo_timeline_likes','user_id'),
       ('kimetomo_chat_reactions','user_id'), ('kimetomo_moods','user_id'),
-      ('kimetomo_timeline_poll_votes','user_id'), ('kimetomo_feature_requests','author_id'),
-      ('kimetomo_request_votes','user_id'), ('circle_media','uploader_id'), ('circle_media','user_id')
+      ('kimetomo_timeline_poll_votes','user_id'), ('circle_media','uploader_id'), ('circle_media','user_id')
     ) as v(tbl, col) on v.tbl = c.table_name and v.col = c.column_name
     where c.table_schema = 'public'
   loop

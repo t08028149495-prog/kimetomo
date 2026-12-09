@@ -10,9 +10,8 @@ begin
     where n.nspname = 'public' and p.proname in (
       'kimetomo_insert_post_as', 'kimetomo_mascot_tick', 'kimetomo_cleanup', 'kimetomo_support_reminder',
       'kimetomo_bell_blocked', 'kimetomo_bell_name', 'kimetomo_mascot_id', 'kimetomo_mascot_setting',
-      'kimetomo_setting', 'kimetomo_ng_hit', 'kimetomo_ng_hit_level', 'kimetomo_imp_name_hit',
+      'kimetomo_ng_hit', 'kimetomo_ng_hit_level', 'kimetomo_imp_name_hit',
       'kimetomo_imp_body_hit', 'kimetomo_is_admin_user', 'kimetomo_invite_today_uses',
-      'kimetomo_req_admin', 'kimetomo_req_member', 'kimetomo_toggle_request_vote',
       'circle_review_user', 'circle_pending_users')
   loop
     execute format('revoke execute on function %s from public, anon, authenticated', f);

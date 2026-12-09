@@ -142,8 +142,6 @@ create index if not exists km_fk_bans_banned_by on public.kimetomo_bans (banned_
 create index if not exists km_fk_chat_reactions_user on public.kimetomo_chat_reactions (user_id);
 create index if not exists km_fk_comment_notif_actor on public.kimetomo_comment_notifications (actor_id);
 create index if not exists km_fk_comment_notif_post on public.kimetomo_comment_notifications (post_id);
-create index if not exists km_fk_feature_requests_author on public.kimetomo_feature_requests (author_id);
-create index if not exists km_fk_request_votes_user on public.kimetomo_request_votes (user_id);
 create index if not exists km_fk_room_reports_reporter on public.kimetomo_room_reports (reporter_id);
 create index if not exists km_fk_room_reports_room on public.kimetomo_room_reports (room_id);
 create index if not exists km_fk_room_reports_target on public.kimetomo_room_reports (target_id);

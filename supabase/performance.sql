@@ -25,7 +25,6 @@ begin
     'create index if not exists km_bell_unread_idx on public.kimetomo_bell_notifications (recipient_id, kind, ref_id) where read_at is null',
     'create index if not exists km_moods_updated_idx on public.kimetomo_moods (updated_at desc)',
     'create index if not exists km_profiles_status_idx on public.circle_profiles (status)',
-    'create index if not exists km_request_votes_req_idx on public.kimetomo_request_votes (request_id)'
   ] loop
     begin
       execute stmt;

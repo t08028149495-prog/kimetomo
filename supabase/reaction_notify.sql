@@ -8,7 +8,7 @@
 -- 通知の種類に「reaction」を足す（今ある種類はそのまま）
 alter table public.kimetomo_bell_notifications drop constraint if exists kimetomo_bell_notifications_kind_check;
 alter table public.kimetomo_bell_notifications add constraint kimetomo_bell_notifications_kind_check
-  check (kind in ('admin_notice', 'chat', 'comment', 'dm', 'image_post', 'reply', 'request_done', 'request_new', 'reaction')) not valid;
+  check (kind in ('admin_notice', 'chat', 'chat_reply', 'comment', 'dm', 'image_post', 'reply', 'reaction')) not valid;
 
 create or replace function public.kimetomo_bell_on_reaction()
 returns trigger language plpgsql security definer set search_path = public as $$

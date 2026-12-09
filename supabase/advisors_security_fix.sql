@@ -16,5 +16,5 @@ alter function public.kimetomo_report_reason_label(text) set search_path = '';
 --     mfa_ok / pre_request は毎回のアクセスで 2段階認証を確かめる仕組みで、ログイン前の人にも必要。
 --   authenticated_security_definer_function_executable（97件）
 --     アプリから呼ぶ関数と、ルール（RLS）の中で使う確認用の関数。
---     管理者用の関数はすべて中で管理者かどうかを確かめている（admin_update_request は kimetomo_req_admin）。
+--     管理者用の関数はすべて中で管理者かどうかを確かめている。
 --     他人の情報を返しうる関数（women_badges・wroom_probation_left など）も、会員本人に限る・本人分だけに限る条件が入っている。

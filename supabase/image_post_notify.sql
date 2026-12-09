@@ -8,7 +8,7 @@ alter table public.kimetomo_timeline_posts add column if not exists image_path t
 -- ベル通知の種類に「画像投稿」を追加
 alter table public.kimetomo_bell_notifications drop constraint if exists kimetomo_bell_notifications_kind_check;
 alter table public.kimetomo_bell_notifications add constraint kimetomo_bell_notifications_kind_check
-  check (kind in ('chat', 'dm', 'comment', 'reply', 'request_new', 'request_done', 'image_post'));
+  check (kind in ('admin_notice', 'chat', 'chat_reply', 'comment', 'dm', 'image_post', 'reply', 'reaction')) not valid;
 
 create or replace function public.kimetomo_bell_on_image_post()
 returns trigger language plpgsql security definer set search_path = public as $$
