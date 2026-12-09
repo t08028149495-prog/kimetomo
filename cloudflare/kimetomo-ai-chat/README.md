@@ -50,3 +50,9 @@ npm run deploy
 ## Supabaseの利用回数テーブル
 
 `supabase/ai_chat_cloudflare.sql` を対象のSupabaseプロジェクトへ一度適用します。このRPCは認証済みの承認メンバーだけを受け入れ、個人ごとの上限を確認します。全体上限はWorker経由でのみ使えるDurable Objectで管理します。
+
+## 通知の再試行とメールの予備経路
+
+Supabase に `kimetomo_member_convenience` マイグレーションを適用します。Supabase Vault の `kimetomo_delivery_bridge` と Worker のシークレット `DELIVERY_KEY` には同じ64桁の16進数を登録します。キュー `kimetomo-push-retry` の送信元と処理担当はこの Worker です。キューにはベル通知と購読のIDを入れます。
+
+Cloudflare Email Sending で `delivery.kimetomo.com` を設定し、DNS の状態が準備完了であることを確認します。このドメインの Email preview はオフにします。Worker の `EMAIL` バインディングでは `noreply@delivery.kimetomo.com` を使います。Supabase の `kimetomo-email` は、招待とパスワード関連メールで Resend が 429 を返した場合にこの経路を使います。

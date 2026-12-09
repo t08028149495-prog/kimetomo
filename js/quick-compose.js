@@ -20,6 +20,19 @@
   const form=e.target.closest?.('.km-comment-form');
   if(form&&e.target.tagName==='TEXTAREA'){const btns=[...form.querySelectorAll('button')];const last=btns[btns.length-1];if(last&&!last.disabled){e.preventDefault();last.click()}}
  });
+ const aiDraft=document.createElement('button');aiDraft.type='button';aiDraft.className='ghost';
+ aiDraft.textContent='AIに文案を相談';aiDraft.dataset.kmTimelineAiDraft='';
+ aiDraft.addEventListener('click',()=>window.kmStartAiDraft?.({
+   kind:'timeline', input:ta,
+   valid:()=>document.body.classList.contains('km-nav-ready')&&window.kmActiveTab==='ai'&&!submit.disabled,
+   open:()=>window.kmOpenAiFromTimeline?.(),
+   close:()=>window.kmReturnToTimeline?.(),
+ }));
+ extras.prepend(aiDraft);
+ const saved=document.createElement('button');saved.type='button';saved.className='ghost';
+ saved.textContent='保存した投稿';
+ saved.addEventListener('click',()=>window.kmShowSavedPosts?.());
+ row.after(saved);
  ta.addEventListener('focus',openExtras);
  window.kmCloseCompose=()=>{extras.classList.add('hide');extras.querySelector('.km-opts')?.classList.remove('km-more-open');document.getElementById('km-opt-more')?.setAttribute('aria-expanded','false');ta.style.height='';ta.blur()};
  // 入力欄の外をタップして、何も書いていなければたたむ

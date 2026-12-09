@@ -70,7 +70,7 @@ body.km-nav-ready[data-km-tab="profile"] #admin:not(.hide){display:block!importa
 <link rel="stylesheet" href="./css/report.css?v=bf996101"><link rel="stylesheet" href="./css/dm-extras.css?v=d1cd5671">
 <link rel="stylesheet" href="./css/motion.css?v=73fa895e">
 <link rel="stylesheet" href="./css/glow.css?v=6dd720f0">
-<link rel="stylesheet" href="./css/insta.css?v=e7c6a144"><link rel="stylesheet" href="./css/emoji-picker.css?v=16064c01"><link rel="stylesheet" href="./css/tap.css?v=07f35619"><link rel="stylesheet" href="./css/page-fx.css?v=ad40637a"><link rel="stylesheet" href="./css/ai-faq.css?v=86a9fbef"></head>
+<link rel="stylesheet" href="./css/insta.css?v=e7c6a144"><link rel="stylesheet" href="./css/emoji-picker.css?v=16064c01"><link rel="stylesheet" href="./css/tap.css?v=07f35619"><link rel="stylesheet" href="./css/page-fx.css?v=ad40637a"><link rel="stylesheet" href="./css/ai-faq.css?v=essentials-1"></head>
 <body>
 <header><strong class="km-dm-brand"><img src="./icon-192.png?v=1c76ab2d" width="32" height="32" alt="">キメ友SNS <span>/ DM</span></strong></header>
 <main class="shell">
@@ -78,7 +78,8 @@ body.km-nav-ready[data-km-tab="profile"] #admin:not(.hide){display:block!importa
 
 <section id="auth-section" class="card hidden"><h2>ログインしてください</h2><p class="muted">個人チャットを使うには、キメ友SNSのトップページでログインしてください。</p><a href="./" class="primary full" style="display:block;text-align:center;text-decoration:none;padding:12px;border-radius:12px">ログイン画面へ</a></section>
 <section id="pending-section" class="card hidden"><h2>利用できません</h2><p class="muted">このアカウントでは個人チャットを利用できません。詳しくは管理者に確認してください。</p><button id="pending-refresh" class="secondary full">もう一度確認する</button></section>
-<div id="app-section" class="hidden"><section id="recent-section" class="card hidden"><h2 style="margin:0 0 4px">最近のやりとり</h2><div id="recent-list"></div></section><section class="card"><div class="topline"><div><h2 style="margin:0">メンバー</h2><p id="km-member-count" class="muted" style="margin:6px 0 0"></p></div><button id="refresh-members" class="secondary mini">更新</button></div><input id="km-member-search" type="search" placeholder="🔍 名前で探す" autocomplete="off" style="margin-top:10px"><div id="member-list" class="empty">読み込み中…</div></section><section id="profile-section" class="card hidden"><button id="profile-close" class="secondary">← 戻る</button><div class="profile"><span id="km-profile-av-wrap" class="km-presence-wrap"><div id="profile-avatar" class="avatar"></div></span><div><h2 id="profile-name"></h2><div class="muted">メンバー</div></div></div><button id="profile-chat" class="primary full">この人と個人チャット</button><button id="profile-post-invite" type="button" class="secondary full hidden" style="margin-top:8px">投稿の案内をDMで送る</button></section><section id="chat-section" class="card hidden"><div class="chat-head"><button id="chat-close" class="secondary">←</button><div id="chat-who" class="km-chat-who" role="button" tabindex="0" aria-label="相手のプロフィールを見る"><span id="km-chat-av-wrap" class="km-presence-wrap sm"><span id="chat-avatar" class="avatar"></span></span><div><h2 id="chat-title">個人チャット</h2><span class="muted">プロフィールを見る ›</span></div></div></div><div id="message-list" class="messages"></div><p id="km-dm-closed" class="muted hidden" style="margin:10px 0;line-height:1.6">🔕 この人は「自分から送った相手からだけ受け取る」設定にしているため、個人チャットを送れません。</p><form id="message-form" class="compose"><textarea id="message-input" rows="1" maxlength="4000" placeholder="メッセージを入力" aria-label="メッセージを入力" autocomplete="off"></textarea><button id="message-send" class="primary" type="submit">送信</button></form><button id="reload-messages" class="secondary full hidden" style="margin-top:10px">メッセージを再取得</button></section></div>
+<div id="app-section" class="hidden"><section id="recent-section" class="card hidden"><h2 style="margin:0 0 4px">最近のやりとり</h2><div id="recent-list"></div></section><section class="card"><div class="topline"><div><h2 style="margin:0">メンバー</h2><p id="km-member-count" class="muted" style="margin:6px 0 0"></p></div><button id="refresh-members" class="secondary mini">更新</button></div><input id="km-member-search" type="search" placeholder="🔍 名前で探す" autocomplete="off" style="margin-top:10px"><div id="member-list" class="empty">読み込み中…</div></section><section id="profile-section" class="card hidden"><button id="profile-close" class="secondary">← 戻る</button><div class="profile"><span id="km-profile-av-wrap" class="km-presence-wrap"><div id="profile-avatar" class="avatar"></div></span><div><h2 id="profile-name"></h2><div class="muted">メンバー</div></div></div><button id="profile-chat" class="primary full">この人と個人チャット</button><button id="profile-post-invite" type="button" class="secondary full hidden" style="margin-top:8px">投稿の案内をDMで送る</button></section><section id="chat-section" class="card hidden"><div class="chat-head"><button id="chat-close" class="secondary">←</button><div id="chat-who" class="km-chat-who" role="button" tabindex="0" aria-label="相手のプロフィールを見る"><span id="km-chat-av-wrap" class="km-presence-wrap sm"><span id="chat-avatar" class="avatar"></span></span><div><h2 id="chat-title">個人チャット</h2><span class="muted">プロフィールを見る ›</span></div></div></div><div id="message-list" class="messages"></div><p id="km-dm-closed" class="muted hidden" style="margin:10px 0;line-height:1.6">🔕 この人は「自分から送った相手からだけ受け取る」設定にしているため、個人チャットを送れません。</p><form id="message-form" class="compose"><textarea id="message-input" rows="1" maxlength="4000" placeholder="メッセージを入力" aria-label="メッセージを入力" autocomplete="off"></textarea><button id="message-send" class="primary" type="submit">送信</button></form><button id="km-dm-ai-draft" class="secondary mini" type="button">AIに文案を相談</button><button id="reload-messages" class="secondary full hidden" style="margin-top:10px">メッセージを再取得</button></section></div>
+<dialog id="km-dm-ai-dialog" class="km-dm-ai-dialog" aria-label="キメ友AI"><div id="km-ai-faq-home"></div></dialog>
 <p id="notice" class="status" role="status"></p><p id="error" class="error" role="alert"></p><footer>キメ友SNS · Private Space</footer>
 </main>
 <nav class="km-bottom-nav" aria-label="メインナビゲーション">
@@ -678,7 +679,24 @@ $('message-input').addEventListener('keydown',e=>{
   if(e.key!=='Enter'||e.shiftKey||e.isComposing||e.keyCode===229||$('message-send').disabled)return;
   e.preventDefault();$('message-form').requestSubmit($('message-send'));
 });
-$('chat-close').onclick=kmDmCloseChat;$('message-form').addEventListener('submit',sendMessage);window.kmDmSend=text=>sendMessage(null,text);$('reload-messages').onclick=loadMessages;
+$('chat-close').onclick=kmDmCloseChat;$('message-form').addEventListener('submit',sendMessage);const aiDialog=$('km-dm-ai-dialog'),aiDraft=$('km-dm-ai-draft');
+const aiDraftInput=$('message-input');
+const syncAiDraftButton=()=>{aiDraft.disabled=aiDraftInput.disabled};
+new MutationObserver(syncAiDraftButton).observe(aiDraftInput,{attributes:true,attributeFilter:['disabled']});
+syncAiDraftButton();
+aiDraft.addEventListener('click',()=>{
+ const input=$('message-input'),uid=me?.id,target=member?.user_id,seq=kmOpenSeq;
+ if(!uid||!target||input.disabled||$('chat-section').classList.contains('hidden'))return;
+ window.kmStartAiDraft?.({
+  kind:'dm', input,
+  valid:()=>me?.id===uid&&member?.user_id===target&&kmOpenSeq===seq&&!input.disabled&&!$('chat-section').classList.contains('hidden'),
+  open:()=>aiDialog.showModal(),
+  close:()=>aiDialog.close(),
+ });
+});
+aiDialog.addEventListener('close',()=>window.kmEndAiDraft?.());
+aiDialog.addEventListener('click',event=>{if(event.target.closest('[data-km-ai-close]'))aiDialog.close()});
+window.kmDmSend=text=>sendMessage(null,text);$('reload-messages').onclick=loadMessages;
 (async()=>{if(await window.kmMaintenanceCheck)return;const c=config()||{url:'https://hazcwbczsswjptvblpwt.supabase.co',key:'sb_publishable_48ekGbMoWNgl7Wx9ehUYGQ_INqlWzv4'};try{createClient(c);await checkSession();}catch(e){error(e)}})();
 })();
 </script>
@@ -714,5 +732,7 @@ $('chat-close').onclick=kmDmCloseChat;$('message-form').addEventListener('submit
 <script src="./js/trade-guard.js?v=90c37888"></script><script src="./js/report.js?v=cb561375"></script><script src="./js/dm-safety.js?v=3d5cb5e3"></script>
 <script src="./js/presence.js?v=097c826f"></script>
 <script src="./js/insta.js?v=f3f8161e"></script><script src="./js/emoji-picker.js?v=a4d27c3c"></script><script src="./js/tap.js?v=6cf60fea"></script>
-<script src="./js/ai-faq.js?v=writing-1"></script></body>
+<script src="./js/push-test.js?v=essentials-1"></script>
+<script src="./js/ai-voice.js?v=essentials-1"></script>
+<script src="./js/ai-faq.js?v=essentials-1"></script></body>
 </html>

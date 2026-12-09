@@ -878,13 +878,14 @@ async function loadTimelineOnce(older){
     // 「♡いいね」は「❤️リアクション」にまとめたので読み込まない
     // コメント・リアクション・アンケート・管理者を同時に読み込む（表示を速くするため）
     const polls=new Map();
-    const [cr,rr,pr,vr,adminIds]=await Promise.all([
+    const [cr,rr,pr,vr,adminIds,,savedPosts]=await Promise.all([
       kmReadTimelineComments(ids),
       kmReadTimelineRows('kimetomo_timeline_reactions','post_id,user_id,emoji',ids,['post_id','user_id','emoji']),
       kmReadTimelineRows('kimetomo_timeline_polls','post_id,options',ids,['post_id']),
       kmReadTimelineRows('kimetomo_timeline_poll_votes','post_id,user_id,option_index',ids,['post_id','user_id']),
       kimetomoFetchAdmins(client),
-      window.kmCommentReactLoad?.(ids) // コメント・返信へのリアクション（js/comment-reactions.js）
+      window.kmCommentReactLoad?.(ids), // コメント・返信へのリアクション（js/comment-reactions.js）
+      window.kmSavedPosts?.ids(client, uid, ids).catch(() => undefined)
     ]);
     if(cr.error)throw cr.error;if(rr.error)throw rr.error;
     const comments=cr.data,commentsByPost=kmGroupTimelineRows(comments);
@@ -938,6 +939,8 @@ async function loadTimelineOnce(older){
       
       if(post.author_id===current.id&&!(post.image_path&&post.body===KM_IMAGE_ONLY)){const ed=document.createElement('button');ed.type='button';ed.className='ghost km-post-edit';ed.textContent='編集';ed.onclick=()=>kmEditPost(post,body,ed);kmMeta.append(ed)}
       if(post.author_id===current.id||adminIds.has(current.id)){const del=document.createElement('button');del.type='button';del.className='ghost';const byAdmin=post.author_id!==current.id&&!(post.anonymous&&window.kmAnon?.mine.has(post.id));del.textContent=byAdmin?'🛡 削除':'削除';del.onclick=async()=>{const reason=kmConfirmDeletion('投稿',byAdmin,post.anonymous);if(reason===null)return;del.disabled=true;try{const result=await client.from('kimetomo_timeline_posts').delete().eq('id',post.id).match(adminIds.has(current.id)?{}:{author_id:current.id});if(result.error)throw result.error;if(post.image_path&&(adminIds.has(current.id)||post.author_id===current.id))await client.storage.from(KM_POST_IMAGES).remove([post.image_path]).catch(()=>{});const done=await kmDeletionNotice(byAdmin,post.anonymous,post.author_id,'投稿',reason,post.body===KM_IMAGE_ONLY?'（画像の投稿）':post.body);await loadTimeline();if(done)timelineStatus(done)}catch(e){timelineStatus('削除に失敗: '+safeError(e))}finally{del.disabled=false}};del.classList.add('km-post-del');kmMeta.append(del)}
+      const savePost = savedPosts && window.kmSavedPosts.button(post.id, current.id, client, savedPosts.has(post.id));
+      if (savePost) kmMeta.append(savePost);
       {const qb=window.kmQuoteButton?.(post,profile.name);if(qb)kmMeta.append(qb)}
       if(window.kmReportButton&&!adminIds.has(current.id)&&post.author_id!==current.id&&!window.kmAnon?.mine.has(post.id))kmMeta.append(window.kmReportButton({kind:'post',id:post.id,userId:post.anonymous?null:post.author_id,who:post.anonymous?null:profile.name}));const quoteEl=window.kmQuoteEmbed?.(post,quoted,profiles);
       kmAttachLinkPreview(body,post.body);const pollEl=kmRenderPoll(post,polls.get(String(post.id)),votes.get(String(post.id))||[]);const imgEl=kmPostImageEl(kmImgUrls.get(post.image_path));card.append(header,...(post.image_path&&post.body===KM_IMAGE_ONLY?[]:[body]),...(quoteEl?[quoteEl]:[]),...(imgEl?[imgEl]:[]),...(pollEl?[pollEl]:[]),actions);

@@ -270,3 +270,48 @@ test('handles a public API rate limit without retrying or starting another AI ca
   assert.equal(inferences, 1);
   assert.equal(f.calls.filter(url => url.includes('wikipedia')).length, 1);
 });
+
+test('checks the audio container and member quota before Japanese transcription', async t => {
+  const f = fixture(t);
+  const wav = Buffer.alloc(46);
+  wav.write('RIFF');
+  wav.writeUInt32LE(38, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(16000, 24);
+  wav.writeUInt32LE(32000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(2, 40);
+  let runs = 0;
+  f.env.AI.run = async (model, options) => {
+    assert.equal(model, '@cf/openai/whisper-large-v3-turbo');
+    assert.equal(options.audio, wav.toString('base64'));
+    assert.equal(options.language, 'ja');
+    runs++;
+    return { text: ' こんにちは ' };
+  };
+  const req = body => new Request('https://ai.example/transcribe', {
+    method: 'POST', headers: { Authorization: 'Bearer member-session', 'Content-Type': 'audio/wav' }, body,
+  });
+  assert.equal((await worker.fetch(req(new Uint8Array(200)), f.env)).status, 400);
+  assert.equal(runs, 0);
+  assert.equal(f.calls.some(url => url.includes('kimetomo_ai_chat_claim')), false);
+  const response = await worker.fetch(req(wav), f.env);
+  assert.deepEqual(await response.json(), { status: 'transcribed', text: 'こんにちは' });
+  assert.equal(runs, 1);
+  assert.ok(f.calls.some(url => url.includes('kimetomo_ai_chat_claim')));
+});
+
+test('never enqueues or sends mail for an unauthenticated bridge call', async () => {
+  const bindings = { DELIVERY_KEY: 'a'.repeat(64), PUSH_RETRY: { send: () => assert.fail() }, EMAIL: { send: () => assert.fail() } };
+  for (const route of ['push', 'email']) {
+    const response = await worker.fetch(new Request('https://ai.example/delivery/' + route, {
+      method: 'POST', body: '{}',
+    }), bindings);
+    assert.equal(response.status, 403);
+  }
+});

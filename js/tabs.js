@@ -88,6 +88,8 @@
      document.body.appendChild(s);setTimeout(()=>s.remove(),1150);
    }
  };
+ window.kmOpenAiFromTimeline=()=>switchTo('ai',true);
+ window.kmReturnToTimeline=()=>switchTo('timeline',true);
  document.addEventListener('click',event=>{
    if(window.kmActiveTab!=='ai'||!event.target.closest?.('[data-km-ai-close]'))return;
    switchTo(aiReturnTab,true);

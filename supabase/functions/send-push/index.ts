@@ -22,7 +22,7 @@ webpush.setVapidDetails(
 );
 
 // 設定の点検（秘密の値そのものは出さない）：秘密鍵が公開鍵と組になっているか・送り主の書き方が正しいか
-import { createECDH } from "node:crypto";
+import { createECDH, timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
 const VAPID_CHECK = (() => {
   try {
@@ -42,6 +42,26 @@ const VAPID_CHECK = (() => {
 })();
 
 const WEBHOOK_SECRET = (Deno.env.get("WEBHOOK_SECRET") ?? "").trim();
+
+const PUSH_HOSTS = new Set([
+  "fcm.googleapis.com",
+  "android.googleapis.com",
+  "updates.push.services.mozilla.com",
+  "updates-push.services.mozilla.com",
+  "web.push.apple.com",
+]);
+
+function approvedPushEndpoint(raw: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.port || url.username || url.password || url.hash) return null;
+  if (!PUSH_HOSTS.has(url.hostname) && !/^[a-z0-9-]+\.notify\.windows\.com$/.test(url.hostname)) return null;
+  return url.href;
+}
 
 type Payload = {
   type: string;
@@ -78,81 +98,163 @@ function describe(kind: string, name: string, actorId: string, refId: string) {
 // 本人の通知設定（kimetomo_push_prefs。supabase/push_prefs.sql・push_discreet.sql）
 // off: 「通知しない」にした種類か／discreet: ロック画面に名前を出さないか
 async function prefsFor(userId: string, kind: string): Promise<{ off: boolean; discreet: boolean }> {
-  const { data } = await sb
+  const { data, error } = await sb
     .from("kimetomo_push_prefs")
     .select("off_kinds,discreet")
     .eq("user_id", userId)
     .maybeSingle();
+  if (error) throw error;
   return {
     off: ((data?.off_kinds as string[] | null) ?? []).includes(kind),
     discreet: data?.discreet === true,
   };
 }
 
-Deno.serve(async (req) => {
-  if (!WEBHOOK_SECRET || (req.headers.get("x-webhook-secret") ?? "").trim() !== WEBHOOK_SECRET) {
-    return new Response("forbidden", { status: 403 });
+const cors = {
+  "Access-Control-Allow-Origin": "https://kimetomo.com",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const worker = "https://kimetomo-ai-chat.t08028149495.workers.dev";
+const validId = (id: unknown) => typeof id === "string" && /^[1-9][0-9]{0,18}$/.test(id);
+const constantMatch = (a: string, b: string) => !!a && !!b
+  && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+type Subscription = { id: number | string; endpoint: string; p256dh: string; auth: string };
+
+async function push(subscription: Subscription, message: string, urgent: boolean, topic: string, ttl: number) {
+  const endpoint = approvedPushEndpoint(subscription.endpoint);
+  if (!endpoint) return "skipped";
+  try {
+    await webpush.sendNotification({ endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
+      message, { urgency: urgent ? "high" : "normal", TTL: ttl, topic, timeout: 5500 });
+    return "sent";
+  } catch (error) {
+    const code = (error as { statusCode?: number }).statusCode;
+    if (code === 404 || code === 410) {
+      await sb.from("kimetomo_push_subscriptions").delete().eq("id", subscription.id).eq("endpoint", subscription.endpoint);
+      return "expired";
+    }
+    console.error("push failed", code ?? "network", VAPID_CHECK.keyPairOk);
+    return !code || code === 408 || code === 429 || code >= 500 ? "retry" : "skipped";
   }
+}
 
-  const payload = (await req.json()) as Payload;
-  if (payload.type !== "INSERT" || payload.table !== "kimetomo_bell_notifications") {
-    return new Response("ignored");
-  }
+async function bridgeKey() {
+  const { data, error } = await sb.rpc("kimetomo_delivery_key");
+  if (error) throw error;
+  return typeof data === "string" ? data : "";
+}
 
-  const r = payload.record;
-  const recipientId = r.recipient_id as string;
-  const actorId = (r.actor_id as string) ?? "";
-  const kind = String(r.kind ?? "");
-  if (!recipientId) return new Response("ignored");
+async function sendTest(req: Request, endpoint: unknown) {
+  const token = req.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
+  if (!token) return json({ status: "unauthorized" }, 401);
+  const { data: { user }, error } = await sb.auth.getUser(token);
+  if (error || !user || user.is_anonymous) return json({ status: "unauthorized" }, 401);
+  const member = await sb.from("circle_profiles").select("status").eq("user_id", user.id).maybeSingle();
+  if (member.error) throw member.error;
+  if (member.data?.status !== "approved") return json({ status: "forbidden" }, 403);
+  if (typeof endpoint !== "string" || !approvedPushEndpoint(endpoint)) return json({ status: "unregistered" }, 404);
 
-  // 待ち時間を減らすため、必要なものを同時に読む
-  const [name, prefs, subsRes, adminRes] = await Promise.all([
-    actorId && !r.push_text ? senderName(actorId) : Promise.resolve("友達"),
-    prefsFor(recipientId, kind),
-    sb.from("kimetomo_push_subscriptions").select("endpoint,p256dh,auth").eq("user_id", recipientId),
+  const { data, error: subError } = await sb.from("kimetomo_push_subscriptions")
+    .select("id,endpoint,p256dh,auth").eq("user_id", user.id).eq("endpoint", endpoint).maybeSingle();
+  if (subError) throw subError;
+  if (!data) return json({ status: "unregistered" }, 404);
+  const claim = await sb.rpc("kimetomo_claim_push_test", { p_user_id: user.id });
+  if (claim.error) throw claim.error;
+  if (!claim.data) return json({ status: "rate_limit" }, 429);
+
+  const prefs = await prefsFor(user.id, "test");
+  const status = await push(data, JSON.stringify({
+    title: prefs.discreet ? "お知らせ" : "キメ友SNS",
+    body: "この端末へのテスト通知です。", url: "./", tag: "kimetomo-push-test",
+  }), true, "kimetomo-push-test", 60);
+  return json({ status }, status === "sent" ? 200 : status === "expired" ? 410 : 503);
+}
+
+async function notify(record: Record<string, unknown>, retrySubscription?: string) {
+  const recipientId = record.recipient_id as string;
+  const actorId = (record.actor_id as string) ?? "";
+  const kind = String(record.kind ?? "");
+  if (!recipientId) return json({ sent: 0 });
+  const subscriptions = sb.from("kimetomo_push_subscriptions").select("id,endpoint,p256dh,auth").eq("user_id", recipientId);
+  if (retrySubscription) subscriptions.eq("id", retrySubscription);
+  const [name, prefs, subs, admin] = await Promise.all([
+    actorId && !record.push_text ? senderName(actorId) : Promise.resolve("友達"),
+    prefsFor(recipientId, kind), subscriptions,
     sb.from("circle_profiles").select("is_admin").eq("user_id", recipientId).maybeSingle(),
   ]);
-  // 文言とリンクはデータベース側（bell_setup.sql）で作る。無い場合だけここで作る
-  const info = r.push_text
-    ? { body: String(r.push_text), url: String(r.url ?? "./") }
-    : describe(kind, name, actorId, String(r.ref_id ?? ""));
-  if (!info) return new Response("ignored");
-  if (prefs.off) return new Response("off");
-  const subs = subsRes.data ?? [];
+  if (subs.error || admin.error) throw subs.error || admin.error;
+  const info = record.push_text
+    ? { body: String(record.push_text), url: String(record.url ?? "./") }
+    : describe(kind, name, actorId, String(record.ref_id ?? ""));
+  if (!info || prefs.off) return json({ sent: 0 });
 
-  // ひかえめ設定の人には、アプリ名も相手の名前も出さない（開く先はそのまま）
-  const message = prefs.discreet
-    ? JSON.stringify({ title: "お知らせ", body: "新しいお知らせがあります", url: info.url })
-    : JSON.stringify({ title: "キメ友SNS", body: info.body, url: info.url });
-
-  // 管理者あて・個人チャットは「急ぎ」で送る（スマホの省電力中でも待たせずに届けてもらう）
-  const urgent = adminRes.data?.is_admin === true || kind === "dm";
-  const options = { urgency: (urgent ? "high" : "normal") as "high" | "normal", TTL: 24 * 3600 };
-
-  // 端末が複数あっても、1台ずつ待たずに同時に送る
-  const results = await Promise.all(subs.map(async (s) => {
-    try {
-      await webpush.sendNotification(
-        { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        message,
-        options,
-      );
-      return 1;
-    } catch (error) {
-      const code = (error as { statusCode?: number }).statusCode;
-      if (code === 404 || code === 410) {
-        // 期限切れの購読は削除
-        await sb.from("kimetomo_push_subscriptions").delete().eq("endpoint", s.endpoint);
-      } else {
-        const body = (error as { body?: string }).body ?? "";
-        console.error("push failed", code, String(body).slice(0, 200), JSON.stringify(VAPID_CHECK));
-      }
-      return 0;
-    }
-  }));
-  const sent = results.reduce((a: number, b: number) => a + b, 0);
-
-  return new Response(JSON.stringify({ sent }), {
-    headers: { "Content-Type": "application/json" },
+  const noticeId = String(record.id ?? "");
+  const topic = validId(noticeId) ? "km-" + noticeId : "km-" + crypto.randomUUID().slice(0, 20);
+  const message = JSON.stringify({
+    title: prefs.discreet ? "お知らせ" : "キメ友SNS",
+    body: prefs.discreet ? "新しいお知らせがあります" : info.body,
+    url: info.url, tag: topic,
   });
+  const list = subs.data ?? [];
+  const urgent = admin.data?.is_admin === true || kind === "dm";
+  const results = await Promise.all(list.map(sub => push(sub, message, urgent, topic, 86400)));
+  const sent = results.filter(status => status === "sent").length;
+  const failed = list.filter((_, index) => results[index] === "retry");
+  if (retrySubscription) return json({ sent }, failed.length ? 503 : 200);
+
+  if (failed.length && validId(noticeId)) {
+    try {
+      const secret = await bridgeKey();
+      if (!secret) throw new Error("delivery key missing");
+      const queued = await Promise.allSettled(failed.map(async sub => {
+        const response = await fetch(worker + "/delivery/push", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-kimetomo-delivery-key": secret },
+          body: JSON.stringify({ noticeId, subscriptionId: String(sub.id) }),
+          signal: AbortSignal.timeout(6000),
+        });
+        if (response.status !== 202) throw new Error("queue rejected");
+      }));
+      if (queued.some(result => result.status === "rejected")) console.error("push retry enqueue failed");
+    } catch {
+      console.error("push retry enqueue failed");
+    }
+  }
+  return json({ sent });
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (req.method !== "POST") return json({ status: "method_not_allowed" }, 405);
+
+  try {
+    const webhook = constantMatch(WEBHOOK_SECRET, req.headers.get("x-webhook-secret")?.trim() ?? "");
+    const key = req.headers.get("x-kimetomo-delivery-key");
+    if (!webhook && !key && !req.headers.has("authorization")) return json({ status: "unauthorized" }, 401);
+    const payload = await req.json().catch(() => null);
+    if (!payload || typeof payload !== "object") return json({ status: "invalid" }, 400);
+    if (webhook) {
+      const event = payload as Payload;
+      if (event.type !== "INSERT" || event.table !== "kimetomo_bell_notifications" || !event.record) return json({ sent: 0 });
+      return await notify(event.record);
+    }
+    if (key) {
+      if (!constantMatch(await bridgeKey(), key)) return json({ status: "forbidden" }, 403);
+      if (!validId(payload.noticeId) || !validId(payload.subscriptionId)) return json({ status: "invalid" }, 400);
+      const { data, error } = await sb.from("kimetomo_bell_notifications").select("*")
+        .eq("id", payload.noticeId).is("read_at", null).gt("created_at", new Date(Date.now() - 3600_000).toISOString()).maybeSingle();
+      if (error) throw error;
+      return data ? await notify({ ...data, id: payload.noticeId }, payload.subscriptionId) : json({ sent: 0 });
+    }
+    if (payload.action === "test") return await sendTest(req, payload.endpoint);
+    return json({ status: "forbidden" }, 403);
+  } catch {
+    console.error("push request failed");
+    return json({ status: "unavailable" }, 503);
+  }
 });
