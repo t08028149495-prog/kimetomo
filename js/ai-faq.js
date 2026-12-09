@@ -14,16 +14,20 @@
     panel.setAttribute('aria-labelledby', 'km-ai-title');
     panel.innerHTML = `
       <header class="km-ai-heading">
-        <h2 id="km-ai-title">キメ友AIと話そう</h2>
+        <img class="km-ai-avatar" src="./ai-tab-avatar.png" width="36" height="36" alt="">
+        <h2 id="km-ai-title">キメ友AI</h2>
         <button class="ghost km-ai-close" type="button" data-km-ai-close aria-label="AIチャットを閉じる">×</button>
       </header>
       <div class="km-ai-layout">
         <div data-personal-chat>
-          <p class="km-ai-chat-welcome" data-chat-welcome>キメ友の使い方も、今日あったことや相談も。気軽に聞いてね。</p>
+          <div class="km-ai-chat-welcome" data-chat-welcome>
+            <h3>今日は何を話そう？</h3>
+            <p>キメ友の使い方も、今日あったことや相談も。気軽に話しかけてね。</p>
+          </div>
           <ol class="km-ai-transcript" role="list" aria-label="キメ友AIとの会話履歴" tabindex="0"></ol>
-          <form>
-            <label for="km-personal-message">メッセージ</label>
-            <textarea id="km-personal-message" rows="2" maxlength="300" required aria-describedby="km-ai-chat-note"></textarea>
+          <form class="km-ai-composer">
+            <label for="km-personal-message" class="km-sr-only">メッセージ</label>
+            <textarea id="km-personal-message" rows="2" maxlength="300" required placeholder="メッセージを入力" aria-describedby="km-ai-chat-note"></textarea>
             <button type="submit">送信</button>
           </form>
           <p role="status"></p>
@@ -452,10 +456,15 @@
         const row = document.createElement('li');
         const message = document.createElement('p');
         const reply = document.createElement('p');
+        const sender = document.createElement('span');
+        const assistant = document.createElement('strong');
         message.className = 'km-ai-user-message';
-        message.textContent = 'あなた：' + turn.user;
+        sender.className = 'km-sr-only';
+        sender.textContent = 'あなた：';
+        message.append(sender, turn.user);
         reply.className = 'km-ai-reply';
-        reply.textContent = 'キメ友AI：' + turn.assistant;
+        assistant.textContent = 'キメ友AI';
+        reply.append(assistant, turn.assistant);
         row.append(message, reply);
         if (turn.news && typeof turn.news.title === 'string' && typeof turn.news.url === 'string') {
           try {
