@@ -54,3 +54,11 @@
 .km-dm-safety small{display:block;margin-top:6px;font-size:11px;color:var(--km-muted)}
 .km-dm-safety-actions{display:flex;gap:8px}
 .km-dm-safety-actions button{flex:none;width:auto;font-size:13px;padding:7px 12px;min-height:0}
+
+/* 受信したDM：相手のアイコンと名前を本文の横に表示 */
+.km-dm-incoming{align-self:flex-start;display:flex;align-items:flex-start;gap:8px;width:100%;max-width:100%;min-width:0}
+.km-dm-incoming>.km-presence-wrap{flex:none;margin-top:1px}
+.km-dm-incoming>.km-presence-wrap .avatar{width:32px;height:32px;font-size:13px}
+.km-dm-message-content{display:flex;flex:1 1 auto;flex-direction:column;align-items:flex-start;min-width:0;max-width:calc(100% - 40px)}
+.km-dm-sender{display:flex;align-items:center;flex-wrap:wrap;max-width:100%;margin:0 0 3px 2px;color:var(--km-muted);font-size:12px;font-weight:700;line-height:1.4}
+.km-dm-message-content>.bubble{align-self:flex-start;max-width:100%}

@@ -67,7 +67,7 @@ body.km-nav-ready[data-km-tab="profile"] #admin:not(.hide){display:block!importa
   body.km-nav-ready > header { display: none; }
 }
 </style>
-<link rel="stylesheet" href="./css/report.css?v=bf996101"><link rel="stylesheet" href="./css/dm-extras.css?v=dc6881da">
+<link rel="stylesheet" href="./css/report.css?v=bf996101"><link rel="stylesheet" href="./css/dm-extras.css?v=d1cd5671">
 <link rel="stylesheet" href="./css/motion.css?v=73fa895e">
 <link rel="stylesheet" href="./css/glow.css?v=6dd720f0">
 <link rel="stylesheet" href="./css/insta.css?v=e7c6a144"><link rel="stylesheet" href="./css/emoji-picker.css?v=16064c01"><link rel="stylesheet" href="./css/tap.css?v=07f35619"><link rel="stylesheet" href="./css/page-fx.css?v=ad40637a"><link rel="stylesheet" href="./css/ai-faq.css?v=86a9fbef"></head>
@@ -266,7 +266,36 @@ let kmDmIds=new Set(),kmDmMineAt=0,kmDmLive=false;
 let kmDmOldest=null,kmDmOlderBusy=false,kmDmOlderWired=false;
 function kmDmOlderBtn(id,show){const list=$('message-list');list.querySelector(':scope > .km-dm-older')?.remove();if(!kmDmOlderWired){kmDmOlderWired=true;list.addEventListener('scroll',()=>{if(list.scrollTop<60&&list.querySelector(':scope > .km-dm-older'))kmDmOlder(conversation)},{passive:true})}if(!show)return;const b=document.createElement('button');b.type='button';b.className='secondary km-dm-older';b.textContent='↑ 前のメッセージを見る';b.onclick=()=>kmDmOlder(id);list.prepend(b)}
 async function kmDmOlder(id){if(kmDmOlderBusy||!id||conversation!==id||!kmDmOldest)return;const list=$('message-list'),btn=list.querySelector(':scope > .km-dm-older');if(!btn)return;kmDmOlderBusy=true;const v=loadVersion;btn.disabled=true;btn.textContent='読み込み中…';try{const {data,error:e}=await db.from('kimetomo_direct_messages').select('id,sender_id,body,created_at').eq('conversation_id',id).lt('created_at',kmDmOldest).order('created_at',{ascending:false}).limit(100);if(conversation!==id||v!==loadVersion)return;if(e){btn.disabled=false;btn.textContent='↑ 前のメッセージを見る';error(e);return}const rows=(data||[]).filter(m=>!kmDmIds.has(m.id));if(data?.length)kmDmOldest=data[data.length-1].created_at;const h=list.scrollHeight,top=list.scrollTop,frag=document.createDocumentFragment();for(const m of [...rows].reverse()){kmDmIds.add(m.id);frag.append(kmDmBubble(m))}btn.after(frag);if((data||[]).length<100){btn.remove();const end=document.createElement('div');end.className='km-dm-older-end';end.textContent='ここがいちばん最初のメッセージです';list.prepend(end)}else{btn.disabled=false;btn.textContent='↑ 前のメッセージを見る'}list.scrollTop=top+(list.scrollHeight-h);if(rows.length)window.kmDmX?.load(id,rows.map(m=>m.id),true).catch(e=>console.warn('リアクション:',e))}finally{kmDmOlderBusy=false}}
-function kmDmBubble(msg){const bubble=document.createElement('div');bubble.className='bubble'+(msg.sender_id===me.id?' mine':'');const body=document.createElement('div');body.textContent=msg.body;const time=document.createElement('div');time.className='time';time.textContent=new Date(msg.created_at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});bubble.append(body,time);window.kmDmX?.decorate(bubble,body,msg);if(msg.sender_id!==me.id&&(window.kmReportButton||window.kmDmX)){/* 相手のメッセージを押すと、リアクション（js/dm-extras.js）と「🚩 通報」（js/report.js）が出る */const who=member?.display_name||null,uid=msg.sender_id;bubble.style.cursor='pointer';bubble.title='押すとリアクション・通報ができます';bubble.onclick=e=>{if(e.target.closest('a,button'))return;const had=bubble.querySelector(':scope > .km-dm-tools');if(had){had.remove();return}document.querySelectorAll('#message-list .km-dm-tools').forEach(x=>x.remove());const tools=document.createElement('div');tools.className='km-dm-tools';if(window.kmDmX)tools.append(window.kmDmX.bar(msg));if(window.kmReportButton)tools.append(window.kmReportButton({kind:'dm',id:msg.id,userId:uid,who,selfId:me.id},'km-dm-report'));bubble.append(tools)}}return bubble;}
+function kmDmBubble(msg){
+  const mine=msg.sender_id===me.id,bubble=document.createElement('div');
+  bubble.className='bubble'+(mine?' mine':'');
+  const body=document.createElement('div');body.textContent=msg.body;
+  const time=document.createElement('div');time.className='time';time.textContent=new Date(msg.created_at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  bubble.append(body,time);window.kmDmX?.decorate(bubble,body,msg);
+  if(!mine&&(window.kmReportButton||window.kmDmX)){
+    /* 相手のメッセージを押すと、リアクション（js/dm-extras.js）と「🚩 通報」（js/report.js）が出る */
+    const who=member?.display_name||null,uid=msg.sender_id;
+    bubble.style.cursor='pointer';bubble.title='押すとリアクション・通報ができます';
+    bubble.onclick=e=>{
+      if(e.target.closest('a,button'))return;
+      const had=bubble.querySelector(':scope > .km-dm-tools');if(had){had.remove();return}
+      document.querySelectorAll('#message-list .km-dm-tools').forEach(x=>x.remove());
+      const tools=document.createElement('div');tools.className='km-dm-tools';
+      if(window.kmDmX)tools.append(window.kmDmX.bar(msg));
+      if(window.kmReportButton)tools.append(window.kmReportButton({kind:'dm',id:msg.id,userId:uid,who,selfId:me.id},'km-dm-report'));
+      bubble.append(tools);
+    };
+  }
+  if(mine||!member||member.user_id!==msg.sender_id)return bubble;
+  const senderId=msg.sender_id,senderName=kmNameOf(member),photo=kmPhotoCache.get(senderId)||{};
+  const incoming=document.createElement('div');incoming.className='km-dm-incoming';
+  const avatarWrap=document.createElement('span');avatarWrap.className='km-presence-wrap sm';avatarWrap.dataset.kmPresence=senderId;
+  avatarWrap.append(makeMemberAvatar(senderName,photo.path,senderId));
+  const content=document.createElement('div');content.className='km-dm-message-content';
+  const label=document.createElement('span');label.className='km-dm-sender';label.dataset.kmUid=senderId;label.textContent=senderName;
+  content.append(label,bubble);incoming.append(avatarWrap,content);
+  return incoming;
+}
 /* 会話のメッセージは端末に覚えておき、開くときは前回より新しい分だけ読む（1日に1回は全部読み直す。パソコンも同じ）
    since＝Supabase から読んだ中でいちばん新しい時刻。リアルタイムで届いた分では進めない（取りこぼしを次に拾うため） */
 const kmDmKey=id=>'dm-msgs-'+me.id+'-'+id;
