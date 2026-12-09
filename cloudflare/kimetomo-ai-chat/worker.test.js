@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from './worker.js';
 import { supportContext } from './support.js';
+import { readModelStream } from './chat-stream.js';
 
 function fixture(t, { approved = true, allowed = true, failFaq = false, faqPages, publicFetch } = {}) {
   const calls = [];
@@ -34,6 +35,49 @@ function fixture(t, { approved = true, allowed = true, failFaq = false, faqPages
   });
   return { env, calls, request, prompt: () => prompt };
 }
+
+test('streams answer text without exposing model reasoning', async t => {
+  const f = fixture(t);
+  f.env.AI.run = async (_model, options) => {
+    assert.equal(options.stream, true);
+    return new Response('data: {"choices":[{"delta":{"reasoning_content":"internal"}}]}\n\n'
+      + 'data: {"choices":[{"delta":{"content":"通知"}}]}\n\n'
+      + 'data: {"choices":[{"delta":{"content":"を開きます。"}}]}\n\n'
+      + 'data: [DONE]\n\n').body;
+  };
+  const reply = await worker.fetch(f.request({ message: '通知を見るには？', stream: true }), f.env);
+  const events = (await reply.text()).trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(events.map(event => event.type), ['delta', 'delta', 'done']);
+  assert.equal(events[0].text, '通知');
+  assert.equal(events[2].data.answer, '通知を開きます。');
+});
+
+test('withholds the AI Search marker even if divided across events', async () => {
+  const parts = ['HELP_', 'SEARCH:', ' 通知の受け取り方'];
+  const sse = parts.map(response => 'data: ' + JSON.stringify({ response }) + '\n\n').join('') + 'data: [DONE]\n\n';
+  const events = [];
+  const answer = await readModelStream(new Response(sse).body, event => events.push(event), new AbortController().signal);
+  assert.equal(answer, 'HELP_SEARCH: 通知の受け取り方');
+  assert.deepEqual(events, []);
+});
+
+test('routes a bounded screenshot to the vision model with its question only', async t => {
+  const f = fixture(t);
+  // A minimal JPEG header with 32x32 dimensions. The model is stubbed here.
+  const jpeg = 'data:image/jpeg;base64,' + btoa(String.fromCharCode(255,216,255,192,0,8,8,0,32,0,32,0,255,217));
+  const request = image => new Request('https://ai.example/screenshot', {
+    method: 'POST', headers: { Authorization: 'Bearer member-session' },
+    body: JSON.stringify({ message: 'この画面は何？', image, history: [{ user: '過去の会話', assistant: '返事' }] }),
+  });
+  f.env.AI.run = async (model, options) => {
+    assert.equal(model, '@cf/google/gemma-4-26b-a4b-it');
+    assert.equal(options.messages.length, 2);
+    assert.equal(options.messages[1].content[1].image_url.url, jpeg);
+    return { response: '通知設定の画面です。' };
+  };
+  assert.equal((await worker.fetch(request('https://example.com/image.jpg'), f.env)).status, 400);
+  assert.equal((await (await worker.fetch(request(jpeg), f.env)).json()).answer, '通知設定の画面です。');
+});
 
 test('requires authentication before calling external services', async t => {
   const f = fixture(t);

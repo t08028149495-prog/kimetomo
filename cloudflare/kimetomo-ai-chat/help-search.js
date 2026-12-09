@@ -18,7 +18,7 @@ export async function searchHelp(binding, query) {
       binding.search({
         query,
         ai_search_options: {
-          retrieval: { retrieval_type: 'vector', max_num_results: 4 },
+          retrieval: { retrieval_type: 'vector', max_num_results: 4, filters: { filename: { $in: Object.keys(sources) } } },
           query_rewrite: { enabled: false },
           cache: { enabled: false },
         },
