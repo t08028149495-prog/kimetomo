@@ -120,6 +120,17 @@ test('applies the listening preference and treats a recalled note as conversatio
   assert.equal(f.calls.some(url => decodeURIComponent(url).includes(note)), false);
 });
 
+test('does not carry reply-style requests forward solely from old history', async t => {
+  const f = fixture(t);
+  const response = await worker.fetch(f.request({
+    message: '仕事のことを相談したい',
+    history: [{ user: '今日は聞いてほしい', assistant: 'うん、聞くよ。' }],
+  }), f.env);
+  assert.equal(response.status, 200);
+  assert.match(f.prompt()[0].content, /今回のメッセージか「返し方の好み」にもある場合だけ/);
+  assert.doesNotMatch(f.prompt()[0].content, /助言や質問を急がず/);
+});
+
 test('summarizes an explicitly requested note without external knowledge or a second model call', async t => {
   const f = fixture(t);
   let inferences = 0;
