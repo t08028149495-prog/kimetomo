@@ -18,6 +18,24 @@
  window.kmReportReasons=REASONS;
  const WHAT={post:'この投稿',comment:'このコメント',dm:'このメッセージ',chat:'このメッセージ',user:'このメンバー'};
 
+ // AIチャットからは、本人に見えるキメ友の投稿リンクを既存の通報画面へ渡す。
+ window.kmReportPostFromChat=async(link,uid)=>{
+  let url;
+  try{url=new URL(link.trim(),location.origin)}catch{return 'キメ友の投稿リンクを入力してください。'}
+  const id=url.searchParams.get('post');
+  if(url.origin!==location.origin||url.username||url.password||!['/','/index.html'].includes(url.pathname)||
+   url.searchParams.getAll('post').length!==1||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id||''))return 'キメ友の投稿リンクを入力してください。';
+  const c=sb();
+  const active=()=>typeof current!=='undefined'&&current?.id===uid&&document.body.classList.contains('km-nav-ready');
+  if(!uid||!c||!active())return 'ログイン状態を確認してください。';
+  const {data,error}=await c.from('kimetomo_timeline_posts').select('id,author_id').eq('id',id).maybeSingle();
+  if(!active())return 'ログイン状態が変わりました。';
+  if(error||!data)return '表示できる投稿が見つかりませんでした。リンクを確認してください。';
+  if(data.author_id===uid)return '自分の投稿は通報できません。';
+  window.kmReport({kind:'post',id:data.id,userId:data.author_id,selfId:uid,canSend:active});
+  return '';
+ };
+
  let closeReport=null;
  // 通報の画面を開く。opt = {kind, id, userId, who}
  window.kmReport=opt=>{
@@ -46,11 +64,13 @@
   ov.addEventListener('click',e=>{if(e.target===ov)close()});
   cancel.onclick=close;
   send.onclick=async()=>{
+   if(opt.canSend&&!opt.canSend()){msg.textContent='ログイン状態が変わりました。通報を開き直してください。';return}
    const reason=list.querySelector('input:checked')?.value;
    if(!reason){msg.textContent='理由を1つ選んでください';return}
    const c=sb();if(!c){msg.textContent='いまは送れません。ページを開き直してください';return}
    send.disabled=true;msg.textContent='送っています…';
-   const {error}=await c.rpc('kimetomo_report',{p_kind:opt.kind,p_target:opt.id,p_reason:reason,p_note:note.value.trim()||null});
+   let error;
+   try{({error}=await c.rpc('kimetomo_report',{p_kind:opt.kind,p_target:opt.id,p_reason:reason,p_note:note.value.trim()||null}))}catch(failure){error=failure}
    if(error){send.disabled=false;msg.textContent='送れませんでした：'+err(error);return}
    // 🤖 AIに一次仕分けを頼む（supabase/report_ai.sql。結果は管理者だけが見る。待たない）
    try{c.functions?.invoke('kimetomo-report-ai',{body:{}})?.catch?.(()=>{})}catch{}
@@ -62,7 +82,7 @@
    if(opt.userId&&selfId&&opt.userId!==selfId&&!blocked){
     card.append(mk('p','small','もう関わりたくないときは、ブロックすると、この人の投稿・コメント・チャットが見えなくなり、通知も届かなくなります。'));
     const b=mk('button','danger','🚫 ブロックもする');b.type='button';
-    b.onclick=async()=>{b.disabled=true;const r=await c.from('user_blocks').insert({blocker_id:selfId,blocked_id:opt.userId});
+    b.onclick=async()=>{if(opt.canSend&&!opt.canSend())return;b.disabled=true;const r=await c.from('user_blocks').insert({blocker_id:selfId,blocked_id:opt.userId});
      if(r.error&&r.error.code!=='23505'){b.disabled=false;b.textContent='ブロックできませんでした';return}
      window.kmDC?.mine.forget('blocks');
      b.textContent='🚫 ブロックしました';

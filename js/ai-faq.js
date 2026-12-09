@@ -530,6 +530,36 @@
         assistant.textContent = 'キメ友AI';
         reply.append(assistant, turn.assistant);
         row.append(message, reply);
+        if (turn.report && typeof window.kmReportPostFromChat === 'function') {
+          const reportOwner = account;
+          const fields = document.createElement('div');
+          fields.className = 'km-ai-faq-controls';
+          const select = document.createElement('input');
+          select.type = 'url';
+          select.maxLength = 500;
+          select.placeholder = 'キメ友の投稿リンク';
+          select.setAttribute('aria-label', '通報する投稿のリンク');
+          select.value = turn.report.link || '';
+          const review = document.createElement('button');
+          review.type = 'button';
+          review.textContent = '通報内容を入力';
+          const result = document.createElement('p');
+          result.setAttribute('role', 'status');
+          review.onclick = async () => {
+            if (review.disabled || !available() || session().user?.id !== reportOwner) return;
+            review.disabled = true;
+            result.textContent = '投稿を確認しています…';
+            try {
+              result.textContent = await window.kmReportPostFromChat(select.value, reportOwner);
+            } catch {
+              result.textContent = '投稿を確認できませんでした。少し待ってからもう一度お試しください。';
+            } finally {
+              review.disabled = false;
+            }
+          };
+          fields.append(select, review, result);
+          row.append(fields);
+        }
         if (Object.hasOwn(settingsLinks, turn.setting)) {
           const link = document.createElement('a');
           link.className = 'km-ai-faq-action';
@@ -667,11 +697,12 @@
       recovery.hidden = false;
     }
 
-    function finishTurn(message, answer, { sources, setting, proposal, local = false } = {}) {
+    function finishTurn(message, answer, { sources, setting, proposal, report, local = false } = {}) {
       if (pending) pending.message = '';
       const turn = { user: message, assistant: answer, ...(setting ? { setting } : {}), ...(Array.isArray(sources) ? { sources: sources.slice(0, 3) } : {}), ...(local ? { local } : {}) };
       const sameKind = history.filter(item => !!item.local === local);
       const oldest = sameKind.length >= (local ? noteLimit : limit) ? sameKind[0] : undefined;
+      if (report) turn.report = report;
       history = [...history.filter(item => item !== oldest), turn];
       if (proposal) draftSetting = { proposal, turn, account, expires: Date.now() + 120000 };
       status.textContent = '';
@@ -729,6 +760,15 @@
       if (draftSetting) {
         draftSetting = undefined;
         render();
+      }
+      if (/通報(?:し(?:たい|て|ます)|する|の(?:方法|仕方|やり方)|を(?:送りたい|送って))|^通報[。！!]*$/u.test(message)) {
+        const link = (message.match(/https?:\/\/[^\s「」<>]+/u)?.[0] || '').replace(/[。！!、]+$/u, '');
+        attachment.clear();
+        input.value = '';
+        finishTurn('通報について', '投稿を通報する場合は、投稿のリンクを入力してください。DM、コメント、グループの発言、メンバーの通報は、対象のメニューにある「通報」から送れます。', {
+          report: { link }, local: true,
+        });
+        return;
       }
       const settingRequest = window.kmAiSettings?.interpret(message);
       if (settingRequest && (!image || settingRequest.sensitive)) {
