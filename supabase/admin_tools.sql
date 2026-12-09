@@ -22,26 +22,22 @@ create policy "kimetomo admin delete comment" on public.kimetomo_timeline_commen
   for delete to authenticated using (public.kimetomo_caller_is_admin());
 
 -- ========== D. 今日の様子 ==========
-create or replace function public.kimetomo_admin_stats()
+drop function if exists public.kimetomo_admin_stats();
+create function public.kimetomo_admin_stats()
 returns table (members bigint, posts_today bigint, chats_today bigint, comments_today bigint,
-               new_members_week bigint, open_requests bigint)
+               new_members_week bigint)
 language plpgsql stable security definer set search_path = public as $$
 declare
   day_start timestamptz := date_trunc('day', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo';
-  req bigint := null;
 begin
   if not public.kimetomo_caller_is_admin() then raise exception '管理者だけが使えます'; end if;
-  if to_regclass('public.kimetomo_feature_requests') is not null then
-    execute $q$select count(*) from public.kimetomo_feature_requests where status in ('new', 'thinking', 'making')$q$ into req;
-  end if;
   return query select
     (select count(*) from public.circle_profiles where status = 'approved'),
     (select count(*) from public.kimetomo_timeline_posts where created_at >= day_start),
     (select count(*) from public.circle_messages where created_at >= day_start),
     (select count(*) from public.kimetomo_timeline_comments where created_at >= day_start),
     (select count(*) from auth.users u join public.circle_profiles p on p.user_id = u.id
-      where u.created_at >= now() - interval '7 days' and p.status = 'approved'),
-    req;
+      where u.created_at >= now() - interval '7 days' and p.status = 'approved');
 end $$;
 
 -- ========== C. のぞうの操作 ==========

@@ -19,7 +19,7 @@
  // 管理者メニュー：気になる投稿の一覧
  const fold=document.getElementById('km-flag-fold'),list=document.getElementById('km-flag-list');
  if(!fold)return;
- const where={kimetomo_timeline_posts:'タイムライン',kimetomo_timeline_comments:'コメント',circle_messages:'グループ',kimetomo_user_profiles:'プロフィール',circle_profiles:'ユーザー名',kimetomo_feature_requests:'機能リクエスト',kimetomo_timeline_polls:'アンケート',circle_rooms:'ルーム名'};
+ const where={kimetomo_timeline_posts:'タイムライン',kimetomo_timeline_comments:'コメント',circle_messages:'グループ',kimetomo_user_profiles:'プロフィール',circle_profiles:'ユーザー名',kimetomo_timeline_polls:'アンケート',circle_rooms:'ルーム名'};
  async function readFlaggedPost(flag){
   let postId=flag.row_id,comment=null;
   if(flag.table_name==='kimetomo_timeline_comments'){

@@ -1083,7 +1083,7 @@ window.kmRefreshData=async()=>{
 let kmNoticeUnreadIds=[],kmNoticeDmLeft=0;
 // 同じ人・種類・行き先の通知をまとめる。個人チャットは相手ごとにまとめる。
 function kmNoticeGroupKey(n){
- if(!n.actor_id||n.kind==='admin_notice'||n.kind.startsWith('request'))return null;
+ if(!n.actor_id||n.kind==='admin_notice')return null;
  if(n.kind==='dm')return 'dm:'+n.actor_id;
  return n.ref_id?JSON.stringify([n.actor_id,n.kind,n.ref_id]):null;
 }
@@ -1146,7 +1146,7 @@ async function kmLoadNotifications(){
   if(!notices.length){const p=document.createElement('p');p.className='small';p.textContent='通知はまだありません';list.append(p)}
   for(const n of notices){
     const who=(names.get(n.actor_id)||'友達')+'さん';
-    const label=n.kind==='admin_notice'?(n.push_text||'👑 管理者へのお知らせ'):n.kind.startsWith('request')?(n.push_text||'💡 機能リクエストのお知らせ'):n.kind==='image_post'?'🖼 '+who+'が画像を投稿しました':n.kind==='chat'?'🗨️ '+who+'がグループチャットに投稿しました':n.kind==='chat_reply'?'↩️ '+who+'がグループチャットであなたに返信しました':n.kind==='dm'?'✉️ '+who+'から個人チャットが届きました':n.kind==='reaction'?((n.body||'').split(' ')[0]||'❤️')+' '+who+'があなたの'+(String(n.ref_id||'').startsWith('rcom:')?'コメント':'投稿')+'にリアクションしました':n.kind==='reply'?'↩️ '+who+'があなたのコメントに返信しました':'💬 '+who+'があなたの投稿にコメントしました';
+    const label=n.kind==='admin_notice'?(n.push_text||'👑 管理者へのお知らせ'):n.kind==='image_post'?'🖼 '+who+'が画像を投稿しました':n.kind==='chat'?'🗨️ '+who+'がグループチャットに投稿しました':n.kind==='chat_reply'?'↩️ '+who+'がグループチャットであなたに返信しました':n.kind==='dm'?'✉️ '+who+'から個人チャットが届きました':n.kind==='reaction'?((n.body||'').split(' ')[0]||'❤️')+' '+who+'があなたの'+(String(n.ref_id||'').startsWith('rcom:')?'コメント':'投稿')+'にリアクションしました':n.kind==='reply'?'↩️ '+who+'があなたのコメントに返信しました':'💬 '+who+'があなたの投稿にコメントしました';
     const b=document.createElement('button');b.type='button';b.className='km-notify-item'+(!n.read_at?' unread':'');b.dataset.ids=n.ids.join(',');
     const title=document.createElement('strong');title.textContent=label;
     const body=document.createElement('span');body.className='small';body.textContent=n.kind==='reaction'?'「'+((n.body||'').split(' ').slice(1).join(' ')||'投稿')+'」　👤 タップすると、押してくれた人のプロフィールが開きます':(n.body||'');
@@ -1168,7 +1168,6 @@ async function kmLoadNotifications(){
         }else if(/^(wpost|wcom|first):/.test(n.ref_id||''))await kmOpenNoticePost(n.ref_id.replace(/^(wpost|wcom|first):/,''),n.ref_id.startsWith('wcom:'));
         kmLoadNotifications();return;
       }
-      if(n.kind.startsWith('request')){kmLoadNotifications();return}
       if(n.kind==='chat'||n.kind==='chat_reply'){if(n.ref_id)window.kmChatTargetRoom=String(n.ref_id);if(n.kind==='chat_reply'){const mm=(n.url||'').match(/msg=([0-9a-f-]+)/);window.kmChatFocusMsg=mm?mm[1]:null}document.querySelector('.km-bottom-nav [data-km-go="chat"]')?.click();kmLoadNotifications();return}
       await kmOpenNoticePost(n.ref_id,n.kind==='comment'||n.kind==='reply');kmLoadNotifications();
     };

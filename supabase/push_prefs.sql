@@ -25,8 +25,7 @@ begin
   if me is null then raise exception 'not signed in'; end if;
   select coalesce(array_agg(distinct k order by k), '{}') into kinds
     from unnest(coalesce(p_kinds, '{}')) as k
-   where k in ('chat', 'dm', 'image_post', 'comment', 'reply', 'reaction',
-               'request_new', 'request_done', 'admin_notice');
+   where k in ('chat', 'chat_reply', 'dm', 'image_post', 'comment', 'reply', 'reaction', 'admin_notice');
   insert into public.kimetomo_push_prefs (user_id, off_kinds, updated_at)
   values (me, kinds, now())
   on conflict (user_id) do update set off_kinds = excluded.off_kinds, updated_at = now();

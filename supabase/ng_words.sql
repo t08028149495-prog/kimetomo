@@ -96,7 +96,6 @@ begin
       ('kimetomo_direct_messages', 'body'),
       ('kimetomo_user_profiles', 'display_name,bio'),
       ('circle_profiles', 'display_name'),
-      ('kimetomo_feature_requests', 'title,body'),
       ('kimetomo_timeline_polls', 'options'),
       ('circle_rooms', 'name')
     ) as x(tbl, cols)

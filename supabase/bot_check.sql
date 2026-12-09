@@ -1,7 +1,7 @@
 -- キメ友SNS: ボットと思われるアカウントを探す（このファイルでは何も削除しません）
 --   次の条件で「ボット候補」を選び、一覧を表示します。
 --   ・管理者ではない
---   ・投稿・コメント・チャット・個人チャット・リアクション・気分・アンケート・機能リクエストを 1 回もしていない
+--   ・投稿・コメント・チャット・個人チャット・リアクション・気分・アンケートを 1 回もしていない
 --   ・そのうえで、次のどれかに当てはまる
 --       A. 前後 10 分以内に、ほかにも 2 人以上が新規登録している（まとめて作られた）
 --       B. 登録してから 1 日以上たつのに、登録した日のあと一度も使っていない
@@ -36,8 +36,7 @@ begin
       ('circle_messages','sender_id'), ('kimetomo_direct_messages','sender_id'),
       ('kimetomo_timeline_reactions','user_id'), ('kimetomo_timeline_likes','user_id'),
       ('kimetomo_chat_reactions','user_id'), ('kimetomo_moods','user_id'),
-      ('kimetomo_timeline_poll_votes','user_id'), ('kimetomo_feature_requests','author_id'),
-      ('kimetomo_request_votes','user_id'), ('circle_media','uploader_id'), ('circle_media','user_id')
+      ('kimetomo_timeline_poll_votes','user_id'), ('circle_media','uploader_id'), ('circle_media','user_id')
     ) as v(tbl, col) on v.tbl = c.table_name and v.col = c.column_name
     where c.table_schema = 'public'
   loop

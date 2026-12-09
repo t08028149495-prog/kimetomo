@@ -1,7 +1,7 @@
 -- キメ友SNS: PayPay のリンク（Myコード）の有効期限が近づいたら、管理者に知らせる
 --   ・リンクを保存してから 12 日たったら、ベル🔔とプッシュ通知で「貼り替えてね」と知らせる（1日1回まで）
 --   ・14 日たって期限が切れたら、メンバーの画面では応援の欄を自動で隠す（画面側で処理）
--- 先に request_pause.sql と support_setup.sql を実行しておくこと。何度実行しても大丈夫です。
+-- 先に app_settings.sql と support_setup.sql を実行しておくこと。何度実行しても大丈夫です。
 
 -- 通知の種類に「管理者へのお知らせ」を足す。
 -- すでに保存されている通知の種類は、そのまま使えるように一覧に含める
@@ -10,7 +10,7 @@ declare
   kinds text;
 begin
   select string_agg(quote_literal(k), ', ') into kinds from (
-    select unnest(array['chat', 'dm', 'comment', 'reply', 'request_new', 'request_done', 'admin_notice']) as k
+    select unnest(array['chat', 'dm', 'comment', 'reply', 'admin_notice']) as k
     union
     select distinct kind from public.kimetomo_bell_notifications where kind is not null
   ) x;
