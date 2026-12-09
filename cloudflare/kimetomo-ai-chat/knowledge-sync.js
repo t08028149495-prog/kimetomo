@@ -4,7 +4,7 @@ const pages = [
 ];
 
 async function readPage(page) {
-  const response = await fetch(page.url, { redirect: 'error', signal: AbortSignal.timeout(12000) });
+  const response = await fetch(page.url, { redirect: 'manual', signal: AbortSignal.timeout(12000) });
   if (!response.ok || !response.headers.get('Content-Type')?.includes('text/html')) throw new Error('Public page unavailable');
   const html = await response.text();
   const main = html.length < 250000 ? html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] : null;
