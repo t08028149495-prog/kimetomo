@@ -5,6 +5,9 @@
     client: window.client ?? window.kmDb,
     user: window.current ?? window.kmMe,
   };
+  const newTopic = /^(?:ところで|話(?:題)?を?変|別の話|別件|話は変わ)/u;
+  const startPractice = /(?:練習|ロールプレイ)(?:を|が)?(?:し(?:たい|よう|て|ます)|する|始め(?:たい|て|る)|お願い)(?:です|ください|します)?[。！!？?]*$/u;
+  const endPractice = /^(?:(?:(?:会話の)?練習|ロールプレイ)(?:を)?(?:終(?:わり|わる|わって|了|えて|える)|やめ(?:る|たい|て))|ここまで|練習終了)[。！!？?]*$/u;
   const available = () => (document.body.matches('.km-nav-ready, .km-faq-auth-ready')
     || document.getElementById('km-dm-ai-dialog')?.open === true) && !!session().user;
   let syncPersonalChat;
@@ -71,6 +74,7 @@
             <div class="km-ai-crop-actions"><button type="button" class="ghost" data-ai-crop-close>やめる</button><button type="button" data-ai-crop-apply>この範囲を添付</button></div>
           </dialog>
           <p role="status"></p>
+          <button type="button" class="ghost" data-practice-end hidden>練習を終える</button>
           <div data-saved-post-results hidden></div>
           <details class="small km-ai-feedback" data-chat-feedback hidden>
             <summary>回答の改善に協力する</summary>
@@ -86,7 +90,7 @@
           <p class="small km-ai-chat-note" id="km-ai-chat-note">個人情報や秘密は書かないでね。</p>
           <details class="small km-ai-chat-privacy">
             <summary>会話の送信と保存について</summary>
-            <p>返信を作るため、メッセージ、直近3往復の会話、返し方の好みや話題に合う趣味をCloudflareに送ります。</p>
+            <p>返信を作るため、メッセージ、直近3往復と同じ会話中の前の発言の一部、返し方の好みや話題に合う趣味をCloudflareに送ります。会話の練習は、この画面を開いている間だけです。</p>
             <p>通常の会話はキメ友のサーバーには保存しません。回答の改善に協力するときは、自分で書き直して送った質問だけを運営が確認します。</p>
             <p data-history-policy></p>
             <p>「今日は聞いてほしい」は開いている間の希望として扱います。「これからもまず聞いてほしい」のように伝えると、普段の好みとしてこのブラウザーに残せます。「好みを忘れて」と送ると消せます。</p>
@@ -449,6 +453,17 @@
     const transcript = panel.querySelector('ol');
     const status = panel.querySelector('[role="status"]');
     const recovery = panel.querySelector('[data-chat-recovery]');
+    const practiceEnd = panel.querySelector('[data-practice-end]');
+    let practice;
+    let liveTurns = [];
+    let topicBoundary = false;
+    practiceEnd.addEventListener('click', () => {
+      if (!practice || pending) return;
+      const draft = input.value;
+      input.value = '練習を終える';
+      form.requestSubmit();
+      if (draft.trim()) input.value = draft;
+    });
     const voice = window.kmAiVoice?.attach(form, input, status, session, available, KIMETOMO_AI_CHAT_URL);
     const feedback = panel.querySelector('[data-chat-feedback]');
     const feedbackForm = feedback.querySelector('form');
@@ -611,6 +626,8 @@
     };
 
     function render() {
+      practiceEnd.hidden = !practice;
+      practiceEnd.disabled = !!pending;
       welcome.hidden = history.length > 0 || !!pending?.message;
       feedback.hidden = history.length === 0;
       transcript.replaceChildren(...history.map(turn => {
@@ -730,6 +747,13 @@
           controls.append(confirm, cancel);
           row.append(controls);
         }
+        for (const action of turn.actions ?? []) {
+          const link = document.createElement('a');
+          link.className = 'km-ai-faq-action';
+          link.href = action.href;
+          link.textContent = action.label;
+          row.append(link);
+        }
         const sources = Array.isArray(turn.sources) ? turn.sources.slice(0, 3) : [];
         for (const source of sources) {
           if (typeof source?.title !== 'string' || typeof source.url !== 'string') continue;
@@ -768,6 +792,9 @@
       const id = available() ? session().user?.id : undefined;
       if (id === account) return;
       account = id;
+      practice = undefined;
+      liveTurns = [];
+      topicBoundary = false;
       if (draftTarget?.owner !== id) draftTarget = undefined;
       key = id ? prefix + id : undefined;
       temporaryPreferences = {};
@@ -845,7 +872,7 @@
       recovery.hidden = false;
     }
 
-    function finishTurn(message, answer, { sources, setting, proposal, report, local = false } = {}) {
+    function finishTurn(message, answer, { sources, setting, proposal, report, actions, local = false } = {}) {
       if (pending) pending.message = '';
       const turn = { user: message, assistant: answer, ...(setting ? { setting } : {}), ...(Array.isArray(sources) ? { sources: sources.slice(0, 3) } : {}), ...(local ? { local } : {}) };
       const sameKind = history.filter(item => !!item.local === local);
@@ -854,6 +881,8 @@
         Object.defineProperty(turn, 'draftTarget', { value: draftTarget });
       }
       if (report) turn.report = report;
+      if (actions) turn.actions = actions;
+      if (!local) liveTurns = [...liveTurns, turn].slice(-9);
       history = [...history.filter(item => item !== oldest), turn];
       if (proposal) draftSetting = { proposal, turn, account, expires: Date.now() + 120000 };
       status.textContent = '';
@@ -908,7 +937,24 @@
       const image = attachment.image();
       const message = input.value.trim() || (image ? 'この画面で次に何をすればいい？' : '');
       if (!key || !client || pending || settingSave || !message || voice?.busy()) return;
-      const savedQuery = !image && window.kmSavedPosts?.query(message);
+      const explicitTopicChange = /^(?:話(?:題)?を変|別の話)/u.test(message);
+      if (!image && newTopic.test(message) && (!practice || explicitTopicChange)) {
+        liveTurns = [];
+        topicBoundary = true;
+        practice = undefined;
+        if (/^(?:話題を変えたい|別の話をしたい|話を変えたい)[。！!？?]*$/u.test(message)) {
+          finishTurn(message, 'いいよ。何について話そうか？', { local: true });
+          return;
+        }
+      }
+      const practiceRequest = image ? undefined : practice
+        ? { phase: endPractice.test(message) ? 'feedback' : 'reply', scenario: practice.scenario }
+        : startPractice.test(message) ? { phase: 'start', scenario: message } : undefined;
+      if (!practice && /^練習を(?:終える|やめる)[。！!？?]*$/u.test(message)) {
+        finishTurn(message, '今は練習をしていません。「誘いを断る練習がしたい」のように話しかけてね。', { local: true });
+        return;
+      }
+      const savedQuery = !image && !practiceRequest && window.kmSavedPosts?.query(message);
       if (typeof savedQuery === 'string') {
         input.value = '';
         void showSavedPosts(savedQuery);
@@ -921,7 +967,7 @@
         draftSetting = undefined;
         render();
       }
-      if (/通報(?:し(?:たい|て|ます)|する|の(?:方法|仕方|やり方)|を(?:送りたい|送って))|^通報[。！!]*$/u.test(message)) {
+      if (!practiceRequest && (/通報(?:し(?:たい|て|ます)|する|の(?:方法|仕方|やり方)|を(?:送りたい|送って))|^通報[。！!]*$/u.test(message))) {
         const link = (message.match(/https?:\/\/[^\s「」<>]+/u)?.[0] || '').replace(/[。！!、]+$/u, '');
         attachment.clear();
         input.value = '';
@@ -930,7 +976,7 @@
         });
         return;
       }
-      const settingRequest = window.kmAiSettings?.interpret(message);
+      const settingRequest = !practiceRequest && window.kmAiSettings?.interpret(message);
       if (settingRequest && (!image || settingRequest.sensitive)) {
         if (settingRequest.sensitive) input.value = '';
         finishTurn(settingRequest.sensitive ? '本人確認が必要な設定について' : message, settingRequest.answer, {
@@ -939,10 +985,13 @@
         });
         return;
       }
-      const command = image ? {} : chatMemoryCommand(message);
+      const command = image || practiceRequest ? {} : chatMemoryCommand(message);
       const notes = mode === 'save' && (command.action === 'recall' || command.action === 'list') ? readNotes() : [];
       const continuation = command.action === 'recall' ? findNote(notes, command.topic) : undefined;
-      const recent = history.filter(turn => !turn.local).slice(-3).map(({ user, assistant }) => ({ user, assistant }));
+      const context = practiceRequest ? (practice?.turns ?? []) : topicBoundary ? liveTurns : history.filter(turn => !turn.local);
+      const recent = context.slice(-3).map(({ user, assistant }) => ({ user, assistant }));
+      const details = !practiceRequest && !image
+        ? liveTurns.slice(0, -3).slice(-3).map(turn => turn.user.slice(0, 180)) : [];
       let localAnswer;
       if (command.action === 'forgetNotes' || command.action === 'forgetPreferences') {
         localAnswer = removeChatData(command);
@@ -970,10 +1019,22 @@
       send.textContent = '送信';
       recovery.hidden = true;
       status.textContent = '返信を待っています…';
-      const changes = image ? [] : preferenceChanges(message);
+      const changes = image || practiceRequest ? [] : preferenceChanges(message);
       const preferences = relevantPreferences(updatePreferences(changes, false), message);
       try {
-        const setting = image ? undefined : settingsIntent(message);
+        const memberIntent = !image && !practiceRequest && window.kmAiMember?.intent(message);
+        if (memberIntent) {
+          let result;
+          try {
+            result = await window.kmAiMember.answer(client, user.id, memberIntent);
+          } catch {
+            result = { answer: '現在の状態を確認できませんでした。少し待ってからお試しください。',
+              ...(memberIntent.type === 'dmSetting' ? { setting: 'dm' } : {}) };
+          }
+          if (active()) finishTurn(message, result.answer, { ...result, local: true });
+          return;
+        }
+        const setting = image || practiceRequest ? undefined : settingsIntent(message);
         if (setting) {
           const answer = await settingsAnswer(setting);
           if (active()) finishTurn(message, answer, { setting, local: true });
@@ -998,7 +1059,9 @@
             'Content-Type': 'application/json',
           },
           body: JSON.stringify(image ? { message, image } : {
-            message, history: recent, preferences, continuation: continuation || undefined,
+            message, history: recent, preferences: practiceRequest ? undefined : preferences, continuation: continuation || undefined,
+            conversationDetails: details.length ? details : undefined,
+            practice: practiceRequest,
             saveContinuation: command.action === 'save' || undefined, stream: command.action !== 'save',
           }),
         });
@@ -1029,6 +1092,14 @@
           return;
         }
         if (image) attachment.clear();
+        if (practiceRequest) {
+          practice = practiceRequest.phase === 'feedback' ? undefined : {
+            scenario: practiceRequest.scenario,
+            turns: [...(practice?.turns ?? []), { user: message, assistant: data.answer }].slice(-3),
+          };
+          finishTurn(message, data.answer, { local: true });
+          return;
+        }
         finishTurn(message, data.answer, { sources: data.sources, local: !!image });
         updatePreferences(changes.filter(change => !change.once), true);
       } catch {

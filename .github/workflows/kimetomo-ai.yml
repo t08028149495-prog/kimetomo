@@ -4,6 +4,8 @@ on:
     paths:
       - 'cloudflare/kimetomo-ai-chat/**'
       - 'js/ai-faq.js'
+      - 'js/ai-member.js'
+      - 'js/ai-settings.js'
       - 'js/tabs.js'
       - 'guide.html'
       - 'terms.html'
