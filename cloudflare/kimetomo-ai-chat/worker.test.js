@@ -149,3 +149,63 @@ test('summarizes an explicitly requested note without external knowledge or a se
   assert.equal(inferences, 1);
   assert.equal(f.calls.some(url => url.includes('help_faq') || url.includes('freenewsapi')), false);
 });
+
+test('searches just the current public query and returns bounded, validated sources', async t => {
+  const f = fixture(t);
+  const calls = [];
+  f.env.WEB_SEARCH_GATEWAY_ID = 'search-gateway';
+  f.env.AI = {
+    run: async (_, { messages }) => {
+      calls.push(messages);
+      return { response: calls.length === 1 ? '大阪 今週末 イベント' : '大阪のイベントが見つかったよ。' };
+    },
+    websearch: async options => {
+      assert.deepEqual(options, { gatewayId: 'search-gateway', query: '大阪 今週末 イベント', provider: 'ceramic', limit: 3 });
+      return Response.json({ items: [
+        { url: 'https://events.example/osaka#part', title: '大阪のイベント', description: '市内の催しの案内。' },
+        { url: 'javascript:alert(1)', title: '無効なリンク', description: '表示しない。' },
+        { url: 'https://events.example/osaka', title: '同じページ', description: '表示しない。' },
+      ] });
+    },
+  };
+  const response = await worker.fetch(f.request({
+    message: '大阪の今週末のイベントを調べて',
+    history: [{ user: '端末だけの話', assistant: '了解' }],
+    continuation: '前の相談のメモ',
+  }), f.env);
+  assert.deepEqual(await response.json(), {
+    status: 'chatted', answer: '大阪のイベントが見つかったよ。', news: null,
+    sources: [{ title: '大阪のイベント', url: 'https://events.example/osaka' }],
+  });
+  assert.doesNotMatch(JSON.stringify(calls), /端末だけの話|前の相談のメモ/);
+  assert.match(calls[1][1].content, /市内の催しの案内/);
+  assert.doesNotMatch(calls[1][1].content, /https:|無効なリンク/);
+});
+
+test('leaves chat, help and private subjects on the normal path', async t => {
+  const f = fixture(t);
+  f.env.WEB_SEARCH_GATEWAY_ID = 'search-gateway';
+  let searches = 0;
+  f.env.AI.websearch = async () => { searches++; throw new Error('unexpected search'); };
+  for (const body of [
+    { message: '最近ちょっと疲れてる' },
+    { message: 'キメ友の招待方法を調べて' },
+    { message: '大阪のイベントを調べて。連絡先は x@example.com' },
+    { message: '明日の天気を調べて', mode: 'help' },
+  ]) {
+    const response = await worker.fetch(f.request(body), f.env);
+    assert.equal((await response.json()).answer, '確認用の返答です。');
+  }
+  assert.equal(searches, 0);
+});
+
+test('says that search failed when the provider rejects the request', async t => {
+  const f = fixture(t);
+  f.env.WEB_SEARCH_GATEWAY_ID = 'search-gateway';
+  let inferences = 0;
+  f.env.AI.run = async () => { inferences++; return { response: '大阪 明日 天気' }; };
+  f.env.AI.websearch = async () => new Response(null, { status: 402 });
+  const response = await worker.fetch(f.request({ message: '大阪の明日の天気は？' }), f.env);
+  assert.match((await response.json()).answer, /Web検索で確認できなかった/);
+  assert.equal(inferences, 1);
+});

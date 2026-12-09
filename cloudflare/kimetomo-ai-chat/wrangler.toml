@@ -12,6 +12,7 @@ enabled = true
 head_sampling_rate = 0.1
 
 [vars]
+WEB_SEARCH_GATEWAY_ID = "kimetomo-web-search"
 SUPABASE_URL = "https://hazcwbczsswjptvblpwt.supabase.co"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable_48ekGbMoWNgl7Wx9ehUYGQ_INqlWzv4"
 

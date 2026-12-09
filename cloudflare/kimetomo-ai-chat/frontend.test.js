@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import { parseHTML } from 'linkedom';
 
-function chatFixture({ lite = false, store = new Map() } = {}) {
+function chatFixture({ lite = false, store = new Map(), sources } = {}) {
   const { window } = parseHTML('<html><body class="km-nav-ready"><div id="km-ai-faq-home"></div></body></html>');
   const calls = [];
   const reports = [];
@@ -20,7 +20,7 @@ function chatFixture({ lite = false, store = new Map() } = {}) {
     fetch: async (url, init) => {
       calls.push({ url, body: JSON.parse(init.body) });
       if (calls.at(-1).body.saveContinuation) return Response.json({ status: 'continuation', note: '週末の釣りに向けて、持ち物を相談したい。' });
-      return Response.json({ status: 'chatted', answer: 'DMに写真は添付できません。<script>bad()</script>' });
+      return Response.json({ status: 'chatted', answer: 'DMに写真は添付できません。<script>bad()</script>', sources });
     },
   });
   vm.runInContext(fs.readFileSync(new URL('../../js/ai-faq.js', import.meta.url), 'utf8'), context);
@@ -166,4 +166,21 @@ test('admin publishes a separately written FAQ without copying the submitted que
     p_id: 'suggestion', p_action: 'publish', p_question: '通知を設定するには？',
     p_answer: 'プロフィールから通知設定を開きます。',
   }]]);
+});
+
+test('renders validated sources as text links and retains them with saved chat', async () => {
+  const sources = [
+    { title: '<b>大阪の公式案内</b>', url: 'https://events.example/osaka' },
+    { title: '無効', url: 'javascript:alert(1)' },
+  ];
+  const f = chatFixture({ sources });
+  await f.send('週末の大阪のイベントを調べて');
+  for (const doc of [f.doc, chatFixture({ store: f.store }).doc]) {
+    const links = doc.querySelectorAll('.km-ai-transcript a');
+    assert.equal(links.length, 1);
+    assert.equal(links[0].href, 'https://events.example/osaka');
+    assert.equal(links[0].rel, 'noopener noreferrer');
+    assert.match(links[0].textContent, /<b>大阪の公式案内<\/b>/);
+    assert.equal(links[0].querySelector('b'), null);
+  }
 });

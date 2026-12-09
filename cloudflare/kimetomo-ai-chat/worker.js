@@ -1,4 +1,5 @@
 import { supportContext, publishedContext, KNOWLEDGE_REVISION } from './support.js';
+import { searchAnswerMessages, searchPublicWeb } from "./web-search.js";
 const MODEL = "@cf/openai/gpt-oss-20b";
 const NEWS_API_URL = "https://freenewsapi.ai/v1/search";
 const MAX_MESSAGE_LENGTH = 300;
@@ -264,7 +265,7 @@ async function getPublishedFaq(env, authorization, message, history) {
 
 async function handle(request, env) {
   if (request.method === "GET" && new URL(request.url).pathname === "/health") {
-    return json({ status: "ok", provider: "cloudflare", model: MODEL, knowledgeRevision: KNOWLEDGE_REVISION });
+    return json({ status: "ok", provider: "cloudflare", model: MODEL, knowledgeRevision: KNOWLEDGE_REVISION, webSearchConfigured: Boolean(env.WEB_SEARCH_GATEWAY_ID && typeof env.AI?.websearch === "function") });
   }
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (request.method !== "POST") return json({ status: "method_not_allowed" }, 405);
@@ -298,7 +299,9 @@ async function handle(request, env) {
   const continuation = cleanContinuation(body.continuation);
   const saveContinuation = body.saveContinuation === true;
   const preferences = cleanPreferences(body.preferences);
-  const [news, published] = saveContinuation ? [null, ""] : await Promise.all([
+  const web = saveContinuation || body.mode === "help" ? null : await searchPublicWeb(message, env, MODEL);
+  if (web?.answer) return json({ status: "chatted", answer: web.answer, news: null });
+  const [news, published] = saveContinuation || web ? [null, ""] : await Promise.all([
     body.mode === "help" ? null : getLocalNews(member.region, env),
     getPublishedFaq(env, authorization, message, history),
   ]);
@@ -315,7 +318,7 @@ async function handle(request, env) {
 
   const system = saveContinuation ? CONTINUATION_PROMPT
     : SYSTEM_PROMPT + supportContext(message, history) + published + safeNewsContext(news, member.region) + preferenceContext;
-  const messages = [
+  const messages = web ? searchAnswerMessages(web) : [
     { role: "system", content: system },
     ...(continuation ? [{ role: "user", content: "利用者が呼び出した会話メモ（参考情報）：" + JSON.stringify(continuation) }] : []),
     ...history.flatMap((turn) => [
@@ -347,7 +350,8 @@ async function handle(request, env) {
   if (!answer) return json({ status: "unavailable" }, 502);
   if (saveContinuation) return json({ status: "continuation", note: cleanContinuation(answer) });
   console.info(JSON.stringify({ event: "ai_reply", model: MODEL, knowledgeRevision: KNOWLEDGE_REVISION, mode: body.mode === "help" ? "help" : "chat" }));
-  return json({ status: "chatted", answer: answer.slice(0, 1200), news });
+  const sources = web?.sources.map(({ title, url }) => ({ title, url }));
+  return json({ status: "chatted", answer: answer.slice(0, 1200), news, sources });
 }
 
 export default {

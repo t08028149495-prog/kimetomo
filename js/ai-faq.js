@@ -348,6 +348,21 @@
             }
           } catch {}
         }
+        const sources = Array.isArray(turn.sources) ? turn.sources.slice(0, 3) : [];
+        for (const source of sources) {
+          if (typeof source?.title !== 'string' || typeof source.url !== 'string') continue;
+          try {
+            const url = new URL(source.url);
+            if (url.protocol !== 'https:' || url.username || url.password) continue;
+            const link = document.createElement('a');
+            link.className = 'km-ai-news-card';
+            link.href = url.href;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = '出典：' + source.title.slice(0, 160) + '（' + url.hostname + '）';
+            row.append(link);
+          } catch {}
+        }
         return row;
       }));
     }
@@ -425,8 +440,8 @@
       recovery.hidden = false;
     }
 
-    function finishTurn(message, answer, { news, local = false } = {}) {
-      const turn = { user: message, assistant: answer, ...(news ? { news } : {}), ...(local ? { local } : {}) };
+    function finishTurn(message, answer, { news, sources, local = false } = {}) {
+      const turn = { user: message, assistant: answer, ...(news ? { news } : {}), ...(Array.isArray(sources) ? { sources: sources.slice(0, 3) } : {}), ...(local ? { local } : {}) };
       const sameKind = history.filter(item => !!item.local === local);
       const oldest = sameKind.length >= (local ? noteLimit : limit) ? sameKind[0] : undefined;
       history = [...history.filter(item => item !== oldest), turn];
@@ -523,7 +538,7 @@
           showSendFailure();
           return;
         }
-        finishTurn(message, data.answer, { news: data.news });
+        finishTurn(message, data.answer, { news: data.news, sources: data.sources });
         updatePreferences(changes.filter(change => !change.once), true);
       } catch {
         if (active()) showSendFailure();
