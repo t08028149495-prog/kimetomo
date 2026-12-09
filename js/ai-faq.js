@@ -63,7 +63,6 @@
           <details class="small km-ai-chat-privacy">
             <summary>会話の送信と保存について</summary>
             <p>返信を作るため、メッセージ、直近3往復の会話、返し方の好みや話題に合う趣味をCloudflareに送ります。</p>
-            <p>地域を設定していてニュース取得が有効な場合は、見出しを探すときに地域名だけをFree News APIに送ります。</p>
             <p>通常の会話はキメ友のサーバーには保存しません。回答の改善に協力するときは、自分で書き直して送った質問だけを運営が確認します。</p>
             <p data-history-policy></p>
             <p>「今日は聞いてほしい」は開いている間の希望として扱います。「これからもまず聞いてほしい」のように伝えると、普段の好みとしてこのブラウザーに残せます。「好みを忘れて」と送ると消せます。</p>
@@ -558,24 +557,6 @@
           controls.append(confirm, cancel);
           row.append(controls);
         }
-        if (turn.news && typeof turn.news.title === 'string' && typeof turn.news.url === 'string') {
-          try {
-            const link = new URL(turn.news.url);
-            if (link.protocol === 'https:') {
-              const card = document.createElement('a');
-              card.className = 'km-ai-news-card';
-              card.href = link.href;
-              card.target = '_blank';
-              card.rel = 'noopener noreferrer';
-              const timestamp = Date.parse(turn.news.publishedAt || '');
-              const date = Number.isFinite(timestamp)
-                ? '（' + new Intl.DateTimeFormat('ja-JP', { dateStyle: 'short', timeZone: 'Asia/Tokyo' }).format(new Date(timestamp)) + '）'
-                : '';
-              card.textContent = '📰 ' + String(turn.news.source || 'ニュース') + date + '：' + turn.news.title.slice(0, 180);
-              row.append(card);
-            }
-          } catch {}
-        }
         const sources = Array.isArray(turn.sources) ? turn.sources.slice(0, 3) : [];
         for (const source of sources) {
           if (typeof source?.title !== 'string' || typeof source.url !== 'string') continue;
@@ -686,9 +667,9 @@
       recovery.hidden = false;
     }
 
-    function finishTurn(message, answer, { news, sources, setting, proposal, local = false } = {}) {
+    function finishTurn(message, answer, { sources, setting, proposal, local = false } = {}) {
       if (pending) pending.message = '';
-      const turn = { user: message, assistant: answer, ...(setting ? { setting } : {}), ...(news ? { news } : {}), ...(Array.isArray(sources) ? { sources: sources.slice(0, 3) } : {}), ...(local ? { local } : {}) };
+      const turn = { user: message, assistant: answer, ...(setting ? { setting } : {}), ...(Array.isArray(sources) ? { sources: sources.slice(0, 3) } : {}), ...(local ? { local } : {}) };
       const sameKind = history.filter(item => !!item.local === local);
       const oldest = sameKind.length >= (local ? noteLimit : limit) ? sameKind[0] : undefined;
       history = [...history.filter(item => item !== oldest), turn];
@@ -848,7 +829,7 @@
           return;
         }
         if (image) attachment.clear();
-        finishTurn(message, data.answer, { news: data.news, sources: data.sources, local: !!image });
+        finishTurn(message, data.answer, { sources: data.sources, local: !!image });
         updatePreferences(changes.filter(change => !change.once), true);
       } catch {
         if (active()) showSendFailure();

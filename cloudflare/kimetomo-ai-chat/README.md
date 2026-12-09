@@ -6,8 +6,6 @@
 
 Quickchatにあった12件の資料は `docs/AI_QUICKCHAT_ARCHIVE_2026-12-09.json` に保存しました。ガイド・規約と照合した補足情報を回答用資料に移しています。この記録は実行時には参照せず、Quickchatの契約・残高にも依存しません。既存のアカウント認証、公開FAQ・未解決報告・参加ルーム検索は引き続きSupabaseを使います。
 
-プロフィールに地域が設定され、ニュースAPIキーがある場合は、メイン会話で地域の見出しを一件取得します。旧バージョンからの `mode: help` リクエストではニュースを取得しません。
-
 「調べて」と頼まれた一般知識はWikipediaの記事を探し、質問にあった地域の天気は気象庁の公開予報から確認します。大阪のイベントは大阪観光局の一覧を案内します。Wikipediaに送るのは質問から取り出した検索語だけです。
 
 キメ友の使い方や規約について、手元の資料で答えが見つからない場合は、AI Searchの `kimetomo-public-help` を検索します。検索に使うのはAIが作る短い検索語です。検索対象は公開ガイドと規約です。検索で根拠が見つからない場合はガイドと問い合わせ先を案内します。
@@ -37,18 +35,15 @@ GitHub Actionsの **Kimetomo AI checks** でテストとビルドを行います
 
 ## ローカル設定
 
-`wrangler.toml` の `SUPABASE_URL` と公開用 `SUPABASE_PUBLISHABLE_KEY` は公開設定です。ニュースAPIキーはファイルやGitに入れず、Cloudflare Worker secret として登録します。
+`wrangler.toml` の `SUPABASE_URL` と公開用 `SUPABASE_PUBLISHABLE_KEY` は公開設定です。
 
 ```powershell
 cd cloudflare/kimetomo-ai-chat
-npx wrangler secret put FREE_NEWS_API_KEY
 npm ci
 npm test
 npm run build
 npm run deploy
 ```
-
-Free News APIのキーが未設定でも雑談・相談は動き、地域ニュースだけを省略します。キーを設定すると、APIへ送るのはプロフィール地域だけです。記事本文や説明文は使わず、記事の見出し・配信元・日付・元記事リンクを表示します。
 
 公開情報の取得に課金制の検索サービスやキーは不要です。Wikipediaの検索語を作るときはAIを1回だけ呼び、検索結果はコードで整えます。天気・イベントの案内はAIを呼びません。公開データを取得できない場合は、そのことを伝えます。
 
