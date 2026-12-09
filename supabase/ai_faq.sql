@@ -33,5 +33,5 @@ end $$;
 revoke all on function public.kimetomo_ai_faq_claim(uuid) from public, anon, authenticated;
 grant execute on function public.kimetomo_ai_faq_claim(uuid) to service_role;
 
-select cron.schedule('kimetomo-ai-faq-requests-cleanup', '*/5 * * * *',
+select cron.schedule('kimetomo-ai-faq-requests-cleanup', '12 * * * *',
   $$delete from public.kimetomo_ai_faq_requests where requested_at < now() - interval '5 minutes'$$);

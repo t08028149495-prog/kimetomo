@@ -1,0 +1,148 @@
+const { strict: assert } = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const { test } = require('node:test');
+const vm = require('node:vm');
+
+const source = name => fs.readFileSync(path.join(__dirname, '..', 'js', name), 'utf8');
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test('visible avatars share one private request and an older avatar falls back to its original', async () => {
+  let onIntersection;
+  let owner = 'alice';
+  let releaseDownload;
+  const downloads = [];
+  const revoked = [];
+  const window = {};
+  const context = {
+    window,
+    document: { documentElement: {}, addEventListener() {} },
+    localStorage: { removeItem() {} },
+    MutationObserver: class { observe() {} },
+    IntersectionObserver: class {
+      constructor(callback) { onIntersection = callback; }
+      observe() {}
+      unobserve() {}
+    },
+    URL: {
+      createObjectURL: () => 'blob:avatar',
+      revokeObjectURL: url => revoked.push(url),
+    },
+    setTimeout: () => 1,
+    clearTimeout() {},
+  };
+  vm.runInNewContext(source('device-cache.js'), context);
+  const api = { storage: { from(bucket) {
+    assert.equal(bucket, 'kimetomo-profile-avatars');
+    return { async download(object, _, options) {
+      downloads.push(object);
+      assert.equal(options.cache, 'no-store');
+      if (object.endsWith('.webp')) return { error: { statusCode: '404' } };
+      if (object.includes('pending')) return new Promise(resolve => { releaseDownload = resolve; });
+      return { data: { size: 10 } };
+    } };
+  } } };
+  const image = object => {
+    const node = { dataset: {}, isConnected: true };
+    window.kmDC.paintAvatar(node, api, () => owner, object, () => assert.fail('Unexpected fallback'));
+    return node;
+  };
+  const a = image('alice/original.jpg');
+  const b = image('alice/original.jpg');
+  assert.equal(downloads.length, 0);
+  onIntersection([{ target: a, isIntersecting: true }, { target: b, isIntersecting: true }]);
+  await settle();
+  assert.deepEqual(downloads, ['alice/original.jpg.small.webp', 'alice/original.jpg']);
+  assert.equal(a.src, 'blob:avatar');
+  assert.equal(b.src, a.src);
+
+  const pending = image('alice/pending.jpg');
+  onIntersection([{ target: pending, isIntersecting: true }]);
+  await settle();
+  window.kmDC.clearAll();
+  owner = 'bob';
+  releaseDownload({ data: { size: 10 } });
+  await settle();
+  assert.equal(pending.src, undefined);
+  assert.deepEqual(revoked, ['blob:avatar']);
+});
+
+test('bell events merge with an in-flight unread snapshot and update it by id', async () => {
+  const app = source('app.js');
+  const section = app.slice(app.indexOf('let kmNotifyTimer='), app.indexOf('// 下の「DM」タブの赤い数字'));
+  let resolveRead;
+  let reads = 0;
+  const db = {
+    from() {
+      reads++;
+      return {
+        select() { return this; }, eq() { return this; }, neq() { return this; },
+        is() { return this; }, order() { return this; },
+        limit() { return new Promise(resolve => { resolveRead = resolve; }); },
+      };
+    },
+  };
+  const element = { classList: { contains: () => true, toggle() {}, add() {}, remove() {} } };
+  const window = {};
+  let dm = 0;
+  const context = {
+    client: db, window, current: { id: 'alice' }, document: {}, $: () => element,
+    URLSearchParams, location: { search: '' },
+    setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
+    kmNoticeGroupKey: row => row.actor_id + row.kind, kmSetDmBadge: n => { dm = n; },
+  };
+  vm.runInNewContext(section + '\nkmStartNotifications();', context);
+  const read = window.kmCheckUnread();
+  assert.equal(window.kmCheckUnread(), read);
+  const row = { id: 5, recipient_id: 'alice', kind: 'dm', actor_id: 'bob' };
+  window.kmApplyLiveBell(row);
+  resolveRead({ data: [row] });
+  await read;
+  assert.equal(dm, 1);
+  window.kmApplyLiveBell({ ...row, read_at: 'now' });
+  assert.equal(dm, 0);
+  window.kmApplyLiveBell({ ...row, recipient_id: 'eve' });
+  assert.equal(dm, 0);
+  assert.equal(reads, 1);
+});
+
+test('a connected group chat reuses live IDs and queries again after connection recovery', async () => {
+  const events = new Map();
+  const values = new Map([['km-chat-seen-alice', '2026-12-09T00:00:00Z']]);
+  const badge = { classList: { toggle() {} } };
+  const button = { append() {}, addEventListener() {} };
+  const window = {
+    kmActiveTab: 'timeline', kmChatLiveOk: true, kmLiveChatRooms: () => ['a', 'b'],
+    addEventListener: (name, listener) => events.set(name, listener),
+  };
+  let circuit;
+  let reads = 0;
+  const query = {
+    select() { return this; }, in() { return this; }, gt() { return this; },
+    neq() { return this; }, order() { return this; },
+    async limit() { return { data: [] }; },
+  };
+  const topic = source('topic.js');
+  vm.runInNewContext(topic.slice(topic.indexOf('/* チャットの新着バッジ')), {
+    window,
+    current: { id: 'alice' },
+    client: { from() { reads++; return query; } },
+    localStorage: { getItem: k => values.get(k), setItem: (k, v) => values.set(k, v) },
+    document: {
+      hidden: false, querySelector: () => button, createElement: () => badge,
+      body: { classList: { contains: () => true } },
+    },
+    setInterval: fn => { circuit = fn; }, console,
+  });
+  await events.get('km-nav-ready')();
+  assert.equal(reads, 1);
+  const row = { id: 20, room_id: 'b', sender_id: 'bob', created_at: '2026-12-09T00:01:00Z' };
+  events.get('km-live-chat')({ detail: row });
+  events.get('km-live-chat')({ detail: row });
+  assert.equal(badge.textContent, '1');
+  circuit();
+  assert.equal(reads, 1);
+  await events.get('km-live-chat-ready')();
+  assert.equal(reads, 2);
+  assert.equal(badge.textContent, '0');
+});
