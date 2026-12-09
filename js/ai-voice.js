@@ -37,7 +37,7 @@
     mic.textContent = '🎙';
     mic.setAttribute('aria-label', '音声で入力');
     mic.title = '音声で入力';
-    form.append(mic);
+    form.querySelector('.km-ai-input-tools').append(mic);
     let current;
 
     function stop(job) {

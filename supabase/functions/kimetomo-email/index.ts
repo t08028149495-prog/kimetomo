@@ -71,13 +71,17 @@ async function sendMail(
   ].includes(subject)) {
     const key = await db.rpc("kimetomo_delivery_key");
     if (key.error || !key.data) throw new Error("メールの予備経路を利用できません");
-    const fallback = await fetch("https://kimetomo-ai-chat.t08028149495.workers.dev/delivery/email", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-kimetomo-delivery-key": key.data },
-      body: JSON.stringify({ to, subject, text, html, qr: attachments?.[0]?.content }),
-      signal: AbortSignal.timeout(12000),
-    });
-    if (fallback.status === 202) return;
+    try {
+      const fallback = await fetch("https://kimetomo-ai-chat.t08028149495.workers.dev/delivery/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-kimetomo-delivery-key": key.data },
+        body: JSON.stringify({ to, subject, text, html, qr: attachments?.[0]?.content }),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (fallback.status === 202) return;
+    } catch {
+      // 受理されたか分からないため、QRなしのメールを続けて送らない。
+    }
     const blocked = new Error("メールの予備経路で送れませんでした");
     blocked.name = "EmailOverflowError";
     throw blocked;

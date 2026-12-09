@@ -10,6 +10,8 @@
 2. Supabase → **Edge Functions** → **Deploy a new function** → **Via Editor**
 3. 関数名を `send-push` にして、中身を貼り付けて **Deploy**
 
+`send-push` の JWT 検証は関数内で行います。Edge Function の **Verify JWT** はオフに設定します。通常の Webhook と再試行は、それぞれ別の共有キーで認証します。
+
 ## 3. 秘密の値を登録（Supabase）
 Supabase → **Edge Functions** → **Secrets** に 4 つ追加：
 
@@ -34,9 +36,8 @@ Supabase → **Integrations** → **Database Webhooks** → **Create webhook** �
 - HTTP Headers: `x-webhook-secret` に `WEBHOOK_SECRET` の値
 
 ## 5. 動作確認
-1. iPhone のホーム画面から キメ友SNS を開く
-2. プロフィール画面の「通知」→ **🔔 通知をオンにする** → 許可
-3. 別の人（または別の端末）からメッセージを送ってもらう
-4. 通知が届けば完了
 
-届かない場合：Supabase → Edge Functions → send-push → **Logs** のスクリーンショットを Claude に送る。
+1. 通知を受け取りたい端末でキメ友SNSを開き、プロフィールで通知をオンにします。
+2. 「この端末にテスト通知」を押し、端末の通知を確認します。
+
+通常の通知が一時的に送れなかった場合は Cloudflare Queues で再試行します。構成は [Workerの運用手順](../cloudflare/kimetomo-ai-chat/README.md) を参照してください。

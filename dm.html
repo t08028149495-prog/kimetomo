@@ -680,6 +680,10 @@ $('message-input').addEventListener('keydown',e=>{
   e.preventDefault();$('message-form').requestSubmit($('message-send'));
 });
 $('chat-close').onclick=kmDmCloseChat;$('message-form').addEventListener('submit',sendMessage);const aiDialog=$('km-dm-ai-dialog'),aiDraft=$('km-dm-ai-draft');
+const aiDraftInput=$('message-input');
+const syncAiDraftButton=()=>{aiDraft.disabled=aiDraftInput.disabled};
+new MutationObserver(syncAiDraftButton).observe(aiDraftInput,{attributes:true,attributeFilter:['disabled']});
+syncAiDraftButton();
 aiDraft.addEventListener('click',()=>{
  const input=$('message-input'),uid=me?.id,target=member?.user_id,seq=kmOpenSeq;
  if(!uid||!target||input.disabled||$('chat-section').classList.contains('hidden'))return;

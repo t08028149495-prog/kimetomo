@@ -50,7 +50,9 @@
             <label for="km-personal-message" class="km-sr-only">メッセージ</label>
             <textarea id="km-personal-message" rows="2" maxlength="300" required placeholder="メッセージを入力" aria-describedby="km-ai-chat-note"></textarea>
             <button type="submit">送信</button>
-            <button class="ghost km-ai-image-button" type="button" data-ai-image aria-label="操作を聞きたい画面のスクショを選ぶ" title="スクショで操作を聞く">📎</button>
+            <div class="km-ai-input-tools">
+              <button class="ghost km-ai-image-button" type="button" data-ai-image aria-label="操作を聞きたい画面のスクショを選ぶ" title="スクショで操作を聞く">📎</button>
+            </div>
             <input type="file" accept="image/png,image/jpeg,image/webp" data-ai-image-file hidden>
           </form>
           <div class="km-ai-image-preview" data-ai-image-preview hidden>
@@ -410,6 +412,11 @@
         if (!active()) return;
         savedResults.replaceChildren();
         if (!matches.length) savedResults.textContent = '今読める保存済みの投稿に、該当するものがありませんでした。';
+        if (!query && matches.length === 30) {
+          const help = document.createElement('p');
+          help.textContent = '最近保存した30件です。前の投稿は「前に保存した、散歩の投稿を探して」のように探せます。';
+          savedResults.append(help);
+        }
         for (const post of matches) {
           const row = document.createElement('p');
           const link = document.createElement('a');

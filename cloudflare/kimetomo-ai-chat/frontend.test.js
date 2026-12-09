@@ -316,3 +316,28 @@ test('moves a draft only to the composer that opened chat and never submits', as
   assert.equal(composer.value, '');
   assert.equal(closed, 1);
 });
+
+test('saved-post lookup matches a natural phrase and does not return hidden authors', async () => {
+  const f = chatFixture();
+  const { window } = f;
+  window.current = { id: 'member' };
+  window.kmIsMuted = id => id === 'muted';
+  vm.runInNewContext(fs.readFileSync(new URL('../../js/saved-posts.js', import.meta.url), 'utf8'), { window });
+  const rows = [
+    { post: { id: 'shown', body: '近所の散歩コースを歩いてきました。', author_id: 'visible' } },
+    { post: { id: 'hidden', body: '夜の散歩コース', author_id: 'muted' } },
+    { post: { id: 'unrelated', body: 'オムライスを作りました。', author_id: 'other' } },
+  ];
+  const db = {
+    from(name) {
+      assert.equal(name, 'kimetomo_saved_posts');
+      return new Proxy({}, {
+        get: (_, method) => method === 'range' ? async () => ({ data: rows, error: null }) : () => db.from(name),
+      });
+    },
+  };
+  const { query, find } = window.kmSavedPosts;
+  assert.equal(query('前に保存した、夜の散歩コースの投稿を開いて'), '夜の散歩コース');
+  const results = await find(db, 'member', query('前に保存した、夜の散歩コースの投稿を開いて'));
+  assert.deepEqual(Array.from(results, post => post.id), ['shown']);
+});

@@ -108,9 +108,13 @@ body.km-nav-ready[data-km-tab="ai"] main { max-width: 860px; }
   background: var(--km-paper);
   box-shadow: var(--km-shadow);
 }
-.km-ai-panel .km-ai-composer .km-ai-image-button {
+.km-ai-panel .km-ai-input-tools {
   grid-column: 1;
   grid-row: 1;
+  display: flex;
+  gap: 4px;
+}
+.km-ai-panel .km-ai-composer .km-ai-image-button {
   align-self: end;
   padding: 8px;
   min-width: 44px;
