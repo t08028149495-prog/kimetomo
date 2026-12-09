@@ -7,7 +7,7 @@ DMとグループチャットのメッセージは送信から90日で自動削�
 ユーザー名は変更できず、表示名は変更できます。匿名相談の投稿者は管理者には分かります。
 AIはアカウントや投稿・DMを閲覧したり、設定変更・削除・通報・問い合わせ送信を代行したりできません。
 解決しない場合は「プロフィール」の「不具合を報告する」かcontact@kimetomo.comへ案内してください。
-キメ友AIの返信はCloudflare Workers AIで生成します。会話本文をキメ友のサーバーやログには保存しません。`;
+キメ友AIの返信はCloudflare Workers AIで生成します。通常の会話本文はキメ友のサーバーやログには保存しません。ユーザーが改善用に書き直して送った質問は運営が確認し、公開したFAQを今後の回答に使います。`;
 
 function grams(text) {
   const chars = [...text.toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '')];
@@ -44,9 +44,19 @@ export function supportContext(message, history = []) {
 }
 
 export function publishedContext(rows, message, history) {
-  const terms = grams(message + ' ' + history.map(turn => turn.user).join(' '));
+  const current = grams(message);
+  const previous = grams(history.map(turn => turn.user).join(' '));
   return rows.filter(row => typeof row.question === 'string' && typeof row.answer === 'string')
-    .map(row => ({ ...row, score: [...grams(row.question + row.answer)].filter(term => terms.has(term)).length }))
+    .map(row => {
+      const question = [...grams(row.question)];
+      const answer = [...grams(row.answer)];
+      const exact = question.length > 0 && question.length === current.size && question.every(term => current.has(term));
+      const score = (exact ? 1000 : 0)
+        + question.filter(term => current.has(term)).length * 4
+        + question.filter(term => previous.has(term)).length * 2
+        + answer.filter(term => current.has(term) || previous.has(term)).length;
+      return { ...row, score };
+    })
     .filter(row => row.score > 0).sort((a, b) => b.score - a.score).slice(0, 3)
     .map(row => `\n運営が公開したFAQ：${row.question.slice(0, 300)}\n${row.answer.slice(0, 1500)}`).join('');
 }

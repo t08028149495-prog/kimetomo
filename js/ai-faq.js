@@ -31,13 +31,23 @@
             <button type="submit">送信</button>
           </form>
           <p role="status"></p>
+          <details class="small km-ai-feedback" data-chat-feedback hidden>
+            <summary>回答の改善に協力する</summary>
+            <form>
+              <label for="km-ai-feedback-question">キメ友の使い方で、解決しなかったこと</label>
+              <p id="km-ai-feedback-note">個人情報を除いて質問を書き直してください。ここに書いた文だけが運営に届きます。運営が確認し、FAQの改善に使います。</p>
+              <textarea id="km-ai-feedback-question" rows="2" minlength="5" maxlength="300" required aria-describedby="km-ai-feedback-note"></textarea>
+              <button type="submit" class="ghost">質問を運営に送る</button>
+            </form>
+            <p role="status"></p>
+          </details>
           <div data-chat-recovery hidden><a class="km-ai-faq-action" href="./guide.html">使い方ガイドを開く</a></div>
           <p class="small km-ai-chat-note" id="km-ai-chat-note">個人情報や秘密は書かないでね。</p>
           <details class="small km-ai-chat-privacy">
             <summary>会話の送信と保存について</summary>
             <p>返信を作るため、メッセージ、直近3往復の会話、返し方の好みや話題に合う趣味をCloudflareに送ります。</p>
             <p>地域を設定していてニュース取得が有効な場合は、メッセージを送るたびに地域名だけをFree News APIに送り、ニュースの見出しを探します。</p>
-            <p>会話はキメ友のサーバーには保存しません。</p>
+            <p>通常の会話はキメ友のサーバーには保存しません。回答の改善に協力するときは、自分で書き直して送った質問だけを運営が確認します。</p>
             <p data-history-policy></p>
           </details>
         </div>
@@ -93,6 +103,11 @@
     const transcript = panel.querySelector('ol');
     const status = panel.querySelector('[role="status"]');
     const recovery = panel.querySelector('[data-chat-recovery]');
+    const feedback = panel.querySelector('[data-chat-feedback]');
+    const feedbackForm = feedback.querySelector('form');
+    const feedbackInput = feedbackForm.querySelector('textarea');
+    const feedbackSend = feedbackForm.querySelector('button');
+    const feedbackStatus = feedback.querySelector('[role="status"]');
     const limit = 20;
     const prefix = 'km-personal-ai-v1:';
     let mode;
@@ -100,6 +115,7 @@
     let key;
     let history = [];
     let pending;
+    let reporting;
 
     function read() {
       try {
@@ -185,6 +201,7 @@
 
     function render() {
       welcome.hidden = history.length > 0;
+      feedback.hidden = history.length === 0;
       transcript.replaceChildren(...history.map(turn => {
         const row = document.createElement('li');
         const message = document.createElement('p');
@@ -229,6 +246,12 @@
       key = id ? prefix + id : undefined;
       history = key && mode === 'save' ? read() : [];
       pending = undefined;
+      reporting = undefined;
+      feedbackInput.value = '';
+      feedbackStatus.textContent = '';
+      feedbackSend.disabled = false;
+      feedbackInput.readOnly = false;
+      feedback.open = false;
       send.disabled = false;
       send.textContent = '送信';
       recovery.hidden = true;
@@ -242,6 +265,43 @@
       if (mode !== 'save' || !key || (event.key !== key && event.key !== null)) return;
       history = read();
       render();
+    });
+
+    feedbackForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      syncAccount();
+      const { client, user } = session();
+      if (!account || !client || !history.length || reporting) return;
+      const question = feedbackInput.value.trim();
+      if (question.length < 5 || question.length > 300) {
+        feedbackStatus.textContent = '質問は5〜300文字で入力してください。';
+        return;
+      }
+
+      const report = {};
+      reporting = report;
+      const active = () => reporting === report && available() && session().user?.id === user.id;
+      feedbackSend.disabled = true;
+      feedbackInput.readOnly = true;
+      feedbackStatus.textContent = '送信中…';
+      try {
+        const { error } = await client.rpc('kimetomo_help_faq_suggest', { p_question: question });
+        if (error) throw error;
+        if (!active()) return;
+        feedbackInput.value = '';
+        feedbackStatus.textContent = '質問を受け付けました。ご協力ありがとうございます。';
+      } catch (error) {
+        if (!active()) return;
+        feedbackStatus.textContent = error?.code === 'PT429'
+          ? '今日の質問送信は上限に達しました。日本時間の午前9時にリセットされます。'
+          : '質問を送れませんでした。少し待ってからもう一度お試しください。';
+      } finally {
+        if (active()) {
+          reporting = undefined;
+          feedbackSend.disabled = false;
+          feedbackInput.readOnly = false;
+        }
+      }
     });
 
     function showSendFailure() {
