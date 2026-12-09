@@ -157,7 +157,7 @@ function kmAppendChatReactions(bubble,item,map){
   if(!current||window.kmActiveTab!=='chat'||document.hidden)return;
   const prev=getSeen()||'';
   const newest=(items||[]).reduce((m,p)=>p.created_at>m?p.created_at:m,prev)||new Date().toISOString();
-  setSeen(newest);show(0);
+  setSeen(newest);paintUnread();
   // ほかの端末（PC とスマホなど）にも「ここまで見た」を伝える（js/live.js。進んだときだけ）
   if(newest!==prev)window.kmSeenPush?.('chat',newest);
   // 相手から届いたメッセージだけ、開いたルーム単位でまとめて既読にする。
@@ -168,35 +168,70 @@ function kmAppendChatReactions(bubble,item,map){
   if(latest<=last)return;
   pendingReads.set(key,{uid,room,latest});scheduleChatRead();
  };
- // 入っているルームは、端末に10分覚えておく（毎回 Supabase に聞かない）
- let roomCache=null,roomAt=0,roomUid=null,lastAt=0,tick=0;
- async function myRooms(){
-  if(roomCache&&roomUid===current.id&&Date.now()-roomAt<600000)return roomCache;
-  const {data,error}=await client.from('circle_room_members').select('room_id').eq('user_id',current.id);
-  if(error)return null;
-  roomCache=(data||[]).map(r=>({room_id:r.room_id}));roomUid=current.id;roomAt=Date.now();return roomCache;
+ // 最初と再接続時だけ最新100件を照合し、その後は届いたIDを使う。
+ let unreadOwner=null,read=null,initialized=false,unreadRoom=null;
+ const unread=new Map();
+ function useOwner(uid){
+  if(unreadOwner===uid)return;
+  unreadOwner=uid;read=null;initialized=false;unreadRoom=null;unread.clear();
  }
- async function check(force){
-  if(typeof client==='undefined'||!client||!current||!document.body.classList.contains('km-nav-ready'))return;
+ function paintUnread(){
+  useOwner(current?.id);
+  const seen=getSeen();
+  let latest=null;
+  for(const [id,row] of unread){
+   if(row.created_at<=seen){unread.delete(id);continue}
+   if(!latest||row.created_at>latest.created_at)latest=row;
+  }
+  unreadRoom=latest?String(latest.room_id):null;
+  show(window.kmActiveTab==='chat'&&!document.hidden?0:unread.size);
+ }
+ window.addEventListener('km-live-chat',event=>{
+  const row=event.detail,uid=current?.id;
+  if(!uid||!row?.id||row.sender_id===uid||row.created_at<=getSeen())return;
+  useOwner(uid);
+  unread.set(String(row.id),row);
+  read?.live.set(String(row.id),row);
+  paintUnread();
+ });
+ async function check(reconnected=false){
+  const uid=current?.id;
+  if(!uid||!client||document.hidden||!document.body.classList.contains('km-nav-ready'))return;
+  useOwner(uid);
+  if(read){if(reconnected)read.again=true;return}
+  if(window.kmActiveTab==='chat'){paintUnread();return}
+  if(initialized&&!reconnected&&window.kmChatLiveOk)return;
   let seen=getSeen();
   if(!seen){seen=new Date().toISOString();setSeen(seen)}
-  if(window.kmActiveTab==='chat'&&!document.hidden){show(0);return}
-  // タブを続けて押したときなどは、30秒以内なら数え直さない
-  if(!force&&Date.now()-lastAt<30000)return;
-  lastAt=Date.now();
-  const rooms=await myRooms();
-  if(!rooms?.length||!current){show(0);return}
-  const {count,error}=await client.from('circle_messages').select('id',{count:'exact',head:true}).in('room_id',rooms.map(r=>r.room_id)).gt('created_at',seen).neq('sender_id',current.id);
-  if(!error)show(count||0);
-  // 新着があるルームを覚えておく（チャットタブを押したときにそのルームを開く）
-  if(!error&&count&&current){
-   const {data:latest}=await client.from('circle_messages').select('room_id').in('room_id',rooms.map(r=>r.room_id)).gt('created_at',seen).neq('sender_id',current.id).order('created_at',{ascending:false}).limit(1);
-   if(latest?.[0])window.kmChatTargetRoom=String(latest[0].room_id);
+  const job={live:new Map(),again:false};
+  read=job;
+  try{
+   let rooms=window.kmLiveChatRooms?.(uid);
+   if(!rooms){
+    const {data,error}=await client.from('circle_room_members').select('room_id').eq('user_id',uid);
+    if(error||read!==job||current?.id!==uid)return;
+    rooms=(data||[]).map(row=>row.room_id);
+   }
+   const result=rooms.length?await client.from('circle_messages').select('id,room_id,created_at')
+    .in('room_id',rooms).gt('created_at',seen).neq('sender_id',uid)
+    .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(100):{data:[]};
+   if(result.error||read!==job||current?.id!==uid)return;
+   unread.clear();
+   for(const row of result.data||[])unread.set(String(row.id),row);
+   for(const [id,row] of job.live)unread.set(id,row);
+   initialized=true;
+   paintUnread();
+  }catch(error){console.warn('グループチャットの新着取得:',error)}
+  finally{
+   if(read===job){
+    read=null;
+    if(job.again)check(true);
+   }
   }
  }
  // 新着があるルームへ切り替える
  window.kmOpenChatRoom=function(){
-  const room=window.kmChatTargetRoom;if(!room)return false;
+  const room=window.kmChatTargetRoom||unreadRoom;if(!room)return false;
   const sel=document.getElementById('chat-room');
   if(!sel||![...sel.options].some(o=>o.value===room)){return false}
   window.kmChatTargetRoom=null;
@@ -204,15 +239,9 @@ function kmAppendChatReactions(bubble,item,map){
   return false;
  };
  btn.addEventListener('click',()=>{show(0);setTimeout(()=>{if(!window.kmOpenChatRoom())window.loadChat?.()},0)});
- document.querySelectorAll('.km-bottom-nav [data-km-go]').forEach(b=>b.addEventListener('click',()=>setTimeout(check,300)));
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)check(true)});
- // リアルタイムでつながっている間は2分ごと、つながっていないときは1分ごとに数える
- setInterval(()=>{if(document.hidden)return;if(window.kmLiveOk&&++tick%2)return;check(true)},60000);
- setTimeout(()=>check(true),3000);
- // iPhone は起動が遅く、3 秒後にはまだログイン中のことがある。下のタブが出たらすぐ数える
- window.addEventListener('km-nav-ready',()=>check(true));
- // iPhone で前の画面に戻ったとき（DM から戻るなど。画面がそのまま戻る）も数え直す
+ window.addEventListener('km-live-chat-ready',()=>check(true));
+ window.addEventListener('km-nav-ready',()=>check());
+ setInterval(()=>{if(!window.kmChatLiveOk||!initialized)check()},60000);
  window.addEventListener('pageshow',e=>{if(e.persisted)check(true)});
- // ほかの端末でグループチャットを見たら、こちらの赤い数字も数え直す（js/live.js が端末の印を進めてから知らせる）
- window.addEventListener('km-seen-sync',e=>{if(e.detail?.includes('chat'))check(true)});
+ window.addEventListener('km-seen-sync',e=>{if(e.detail?.includes('chat'))paintUnread()});
 })();

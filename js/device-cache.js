@@ -6,6 +6,93 @@
  const P='km-c-';
  const photoStores=new Map();
  let photoOwner=null,photoGeneration=0;
+ const AVATARS='kimetomo-profile-avatars';
+ const avatarCache=new Map(), avatarTargets=new WeakMap();
+ let avatarOwner=null;
+ const avatarThumbPath=path=>path+'.small.webp';
+ function removeAvatar(key,entry){
+  avatarCache.delete(key);
+  clearTimeout(entry.timer);
+  if(entry.url)URL.revokeObjectURL(entry.url);
+ }
+ function clearAvatars(){
+  for(const [key,entry] of avatarCache)removeAvatar(key,entry);
+  avatarOwner=null;
+ }
+ async function avatarUrl(api,uid,path){
+  if(avatarOwner!==uid){clearAvatars();avatarOwner=uid}
+  const saved=avatarCache.get(path);
+  if(saved)return saved.promise;
+  const entry={};
+  entry.promise=(async()=>{
+   try{
+    const bucket=api.storage.from(AVATARS);
+    const options={cache:'no-store'};
+    let {data,error}=await bucket.download(avatarThumbPath(path),{},options);
+    if(error&&String(error.statusCode||error.status)==='404'){
+     ({data,error}=await bucket.download(path,{},options));
+    }
+    if(avatarCache.get(path)!==entry)return null;
+    if(error||!data?.size){removeAvatar(path,entry);return null}
+    entry.url=URL.createObjectURL(data);
+    entry.timer=setTimeout(()=>removeAvatar(path,entry),5*60000);
+    return entry.url;
+   }catch{
+    if(avatarCache.get(path)===entry)removeAvatar(path,entry);
+    return null;
+   }
+  })();
+  avatarCache.set(path,entry);
+  if(avatarCache.size>128){
+   const [key,old]=avatarCache.entries().next().value;
+   removeAvatar(key,old);
+  }
+  return entry.promise;
+ }
+ const avatarSelector='img[data-km-avatar]';
+ async function loadAvatar(img){
+  const target=avatarTargets.get(img);
+  if(!target||!img.isConnected||document.hidden)return;
+  const {api,owner,path,fallback}=target,uid=owner();
+  if(!uid||uid!==target.uid)return;
+  avatarTargets.delete(img);
+  delete img.dataset.kmAvatar;
+  avatarObserver?.unobserve(img);
+  const url=await avatarUrl(api,uid,path);
+  if(!img.isConnected||owner()!==uid)return;
+  if(!url){fallback();return}
+  img.onerror=fallback;
+  img.src=url;
+ }
+ const avatarObserver=typeof IntersectionObserver==='function'
+  ?new IntersectionObserver(entries=>{
+   for(const entry of entries)if(entry.isIntersecting)loadAvatar(entry.target);
+  },{rootMargin:'120px'}):null;
+ function visitAvatars(node,visit){
+  if(node.matches?.(avatarSelector))visit(node);
+  node.querySelectorAll?.(avatarSelector).forEach(visit);
+ }
+ const watchAvatar=img=>{if(avatarObserver)avatarObserver.observe(img);else loadAvatar(img)};
+ new MutationObserver(records=>{
+  for(const record of records){
+   for(const node of record.removedNodes)visitAvatars(node,img=>{if(!img.isConnected)avatarObserver?.unobserve(img)});
+   for(const node of record.addedNodes)visitAvatars(node,img=>{if(img.isConnected)watchAvatar(img)});
+  }
+ }).observe(document.documentElement,{childList:true,subtree:true});
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)return;
+  document.querySelectorAll(avatarSelector).forEach(img=>{
+   avatarObserver?.unobserve(img);
+   watchAvatar(img);
+  });
+ });
+ function paintAvatar(img,api,owner,path,fallback){
+  const uid=owner();
+  if(!api||!uid||!path)return;
+  avatarTargets.set(img,{api,uid,owner,path,fallback});
+  img.dataset.kmAvatar='';
+  if(img.isConnected)watchAvatar(img);
+ }
  const removeSavedPhotoUrls=()=>{
   try{
    localStorage.removeItem('km-avatar-urls-v1');
@@ -15,6 +102,7 @@
  removeSavedPhotoUrls();
  const clearPhotos=()=>{
   photoStores.clear();photoOwner=null;photoGeneration++;
+  clearAvatars();
   removeSavedPhotoUrls();
   window.caches?.delete('km-img-v1').catch(error=>console.warn('写真キャッシュの削除:',error));
  };
@@ -80,5 +168,5 @@
  // アプリの設定（固定のお知らせ・応援のリンク）：みんな同じ値なので10分覚える
  // 管理者が保存したときは del('set-キー') で消して、すぐ読み直す（ほかの人には最大10分遅れて届く）
  const setting=async(key,fetch,ttl=600e3)=>{const k='set-'+key,c=get(k,ttl);if(c&&'d' in c)return {data:c.d,error:null};const r=await fetch();if(r&&!r.error)set(k,{d:r.data??null});return r};
- window.kmDC={get,set,del,clearAll,photoUrls,authors,mine,setting};
+ window.kmDC={get,set,del,clearAll,photoUrls,authors,mine,setting,paintAvatar,avatarThumbPath,clearAvatars};
 })();

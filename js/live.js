@@ -1,20 +1,21 @@
 /* リアルタイム更新：新しい投稿の案内と、通知ベルの数をすぐ更新する（iPhone・Android・パソコン共通）
    無料プランに余裕を残すための決まり：
-   - 接続は 1 人 1 本だけ。画面を 2 分以上隠したら切り、戻ったらつなぎ直す（管理者だけ 10 分。1 人分なので負担は小さい）
+   - 表示中のページで接続を共有する。画面を隠したら接続を閉じ、戻ったときに差分を確認する
    - 管理者だけ：通報などの知らせが届いたら、管理者メニューの「対応が必要なこと」をすぐ数え直す
    - 新しい投稿が来ても自動で全部は読み直さず、「新しい投稿」ボタンを出すだけ（押した人だけ読み直す）
      ※ 管理者・マネージャー（js/manager.js）だけは、タイムラインを見ていれば自動で表示する（下の autoShow）
-   - ベルは数を数え直すだけ（続けて来ても 2 秒に 1 回にまとめる）。既読になったとき（ほかの端末で読んだときも）も数え直す
-   - つながっている間は、ベルの定期確認を 90 秒ごと → 3 分ごとに減らす（app.js の kmStartNotifications）
-   - 切れてつながり直したときも、ベルを数え直す（切れていた間の既読を取りこぼさない）
+   - ベルとグループの新着は届いた行で更新し、接続が戻ったらサーバーと照合する
    - 下のタブの赤い数字（タイムライン・グループ・管理の「気になる投稿」）の「どこまで見たか」を、同じアカウントの端末どうしでそろえる
      （2026-11-27。今までは端末ごとにしか覚えておらず、PC で見ても iPhone では未読のままだった。supabase/seen_marks.sql）
      ・見た端末：kmSeenPush で Supabase の 1 人 1 行の表に覚える（続けて見ても 1.5 秒に 1 回にまとめる）
      ・ほかの端末：同じ接続で知らせを受けて（追加の接続なし）、進んでいたら端末の印を進め、km-seen-sync で数え直してもらう
      ・つないだとき・5 秒以上隠れて戻ったときにも 1 回読む（切れていた間の分をそろえる。1 行だけなので通信は少しだけ） */
 (()=>{
- let ch=null,uid=null,hideTimer=null,bellTimer=null,hiddenAt=0;const fresh=new Set();
+ let ch=null,uid=null,bellTimer=null,hiddenAt=0,channelId=0;
+ let roomIds=[],roomsOwner=null;
+ const fresh=new Set();
  window.kmLiveOk=false;
+ window.kmChatLiveOk=false;
 
  // ── 「どこまで見たか」を端末どうしでそろえる ──
  // 端末に覚える場所（localStorage）は今までと同じ。Supabase のほうが進んでいたら、端末の印を進める（戻すことはない）
@@ -103,34 +104,57 @@
  function onBell(p){
   const k=p?.new?.kind||'';
   if(k==='chat')return;
-  // 既読になった（ほかの端末で読んだ・この端末で読んだ）ときも数え直す。この端末で読んだ直後の黄色い枠（3秒）を消さないよう少し待つ
   const upd=p?.eventType==='UPDATE';
-  clearTimeout(bellTimer);bellTimer=setTimeout(()=>window.kmCheckUnread?.(),upd?4000:2000);
+  if(!window.kmApplyLiveBell?.(p?.new)){
+   // 通知一覧を開いている間は、既読直後の枠が消えるのを待ってから更新する。
+   clearTimeout(bellTimer);bellTimer=setTimeout(()=>window.kmCheckUnread?.(),upd?4000:2000);
+  }
   if(upd)return;
   // 管理者だけ：通報・不具合報告などが届いたら、「対応が必要なこと」をすぐ数え直す
   if(window.kmIsAdmin&&(k==='admin_notice'||k.startsWith('request'))){clearTimeout(todoTimer);todoTimer=setTimeout(()=>window.kmLoadAdminTodo?.(),1500)}
  }
 
  function connect(){
-  if(ch||!client||!current)return;
-  uid=current.id;
-  const c=client.channel('kimetomo-live-'+uid+'-'+Date.now());
-  c.on('postgres_changes',{event:'INSERT',schema:'public',table:'kimetomo_timeline_posts'},onPost)
-   .on('postgres_changes',{event:'INSERT',schema:'public',table:'kimetomo_bell_notifications',filter:'recipient_id=eq.'+uid},onBell)
+  if(ch||!client||!uid||current?.id!==uid||document.hidden)return;
+  const owner=uid,rooms=roomsOwner===owner?roomIds:[];
+  const c=client.channel('kimetomo-live-'+owner+'-'+Date.now()+'-'+(++channelId));
+  const owned=fn=>p=>{if(ch===c&&current?.id===owner)fn(p)};
+  c.on('postgres_changes',{event:'INSERT',schema:'public',table:'kimetomo_timeline_posts'},owned(onPost))
+   .on('postgres_changes',{event:'INSERT',schema:'public',table:'kimetomo_bell_notifications',filter:'recipient_id=eq.'+owner},owned(onBell))
    // PC とスマホなど、同じアカウントのほかの端末で既読にしたら、こちらのベルの数もすぐそろえる
-   .on('postgres_changes',{event:'UPDATE',schema:'public',table:'kimetomo_bell_notifications',filter:'recipient_id=eq.'+uid},onBell)
+   .on('postgres_changes',{event:'UPDATE',schema:'public',table:'kimetomo_bell_notifications',filter:'recipient_id=eq.'+owner},owned(onBell))
    // ほかの端末でタイムライン・グループなどを見たら、こちらの下のタブの赤い数字もそろえる
-   .on('postgres_changes',{event:'*',schema:'public',table:'kimetomo_seen_marks',filter:'user_id=eq.'+uid},p=>seenAdopt(p?.new));
+   .on('postgres_changes',{event:'*',schema:'public',table:'kimetomo_seen_marks',filter:'user_id=eq.'+owner},owned(p=>seenAdopt(p?.new,owner)));
+  for(let i=0;i<rooms.length;i+=100){
+   const filter='room_id=in.('+rooms.slice(i,i+100).join(',')+')';
+   c.on('postgres_changes',{event:'INSERT',schema:'public',table:'circle_messages',filter},
+    owned(({new:row})=>window.dispatchEvent(new CustomEvent('km-live-chat',{detail:row}))));
+  }
   ch=c;
-  // 切れてからつながり直したときは、切れていた間に来た知らせ（ほかの端末で既読にした・新しく届いた）を取りこぼすので、ベルを数え直す
-  // （iPhone は裏から戻った直後、古い接続がしばらく「つながっている」ふりをしてから、つながり直すことがある）
-  let joined=false;
-  c.subscribe(s=>{if(ch!==c)return;window.kmLiveOk=s==='SUBSCRIBED';if(!window.kmLiveOk)return;window.kmLiveSince=Date.now();seenPull();if(joined){clearTimeout(bellTimer);bellTimer=setTimeout(()=>window.kmCheckUnread?.(),1000)}joined=true});
+  c.subscribe(s=>{
+   if(ch!==c||current?.id!==owner)return;
+   window.kmLiveOk=s==='SUBSCRIBED';
+   window.kmChatLiveOk=window.kmLiveOk&&rooms.length>0;
+   if(!window.kmLiveOk)return;
+   window.kmLiveSince=Date.now();
+   seenPull();
+   clearTimeout(bellTimer);
+   bellTimer=setTimeout(()=>window.kmCheckUnread?.(),1000);
+   if(window.kmChatLiveOk)window.dispatchEvent(new Event('km-live-chat-ready'));
+  });
  }
  async function disconnect(){
-  const c=ch;ch=null;window.kmLiveOk=false;
+  const c=ch;ch=null;window.kmLiveOk=false;window.kmChatLiveOk=false;
   if(c)await client.removeChannel(c).catch(()=>{});
  }
+ window.kmLiveSetChatRooms=(rooms,owner)=>{
+  if(owner!==uid)return;
+  const next=[...new Set(rooms.map(String))].sort();
+  if(roomsOwner===owner&&next.join(',')===roomIds.join(','))return;
+  roomsOwner=owner;roomIds=next;
+  disconnect().then(connect);
+ };
+ window.kmLiveChatRooms=owner=>roomsOwner===owner?roomIds:null;
  // 裏に回っていた間に来た投稿を確かめる（スマホは裏で通信が止まるため。番号だけ読むので通信は少しだけ）
  async function catchUp(since){
   if(!current)return;
@@ -146,15 +170,18 @@
   uid=current.id;// 裏で開かれたときも、表に出たらつながるように先に覚えておく
   if(!document.hidden)connect();
  };
- window.kmLiveStop=()=>{clearTimeout(hideTimer);clearTimeout(seenTimer);seenWait={};seenPullAt=0;disconnect();uid=null;fresh.clear();pill()};
+ window.kmLiveStop=()=>{
+  clearTimeout(bellTimer);clearTimeout(seenTimer);clearTimeout(todoTimer);
+  seenWait={};seenPullAt=0;roomIds=[];roomsOwner=null;
+  disconnect();uid=null;fresh.clear();pill();
+ };
 
  document.addEventListener('visibilitychange',()=>{
-  clearTimeout(hideTimer);
-  if(document.hidden){hiddenAt=Date.now();hideTimer=setTimeout(disconnect,window.kmIsAdmin?600000:120000);return}
+  if(document.hidden){
+   hiddenAt=Date.now();clearTimeout(bellTimer);disconnect();return;
+  }
   if(!uid||!current)return;
   connect();
-  // 5 秒以上隠れていたら、ベルの数を数え直す（隠れている間に、ほかの端末で読んだ・新しく届いた分をそろえる）
-  if(hiddenAt&&Date.now()-hiddenAt>5000){window.kmCheckUnread?.();seenPull()}
   // 30 秒以上隠れていたら、その間の投稿を確かめる
   if(hiddenAt&&Date.now()-hiddenAt>30000){catchUp(hiddenAt-5000);if(window.kmIsAdmin)window.kmLoadAdminTodo?.()}
   hiddenAt=0;

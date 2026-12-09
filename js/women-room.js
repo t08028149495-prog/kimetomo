@@ -157,9 +157,16 @@
   for(const id of ids){
    const row=mk('button','km-wroom-mrow');row.type='button';
    const p=pr.get(id),av=mk('span','profile-avatar km-wroom-mav'+(window.kmRingClass?window.kmRingClass(id,admins.has(id)):(admins.has(id)?' km-admin-ring':'')));
-   if(p?.url){const im=mk('img');im.src=p.url;im.alt='';im.loading='lazy';av.append(im)}else av.textContent=name(id).slice(0,1);
+   av.textContent=name(id).slice(0,1);
+   if(p?.path){
+    const im=mk('img');im.alt='';
+    const letter=av.firstChild;
+    im.addEventListener('load',()=>letter.remove(),{once:true});
+    window.kmPaintSmallAvatar(im,p.path,()=>im.remove());
+    av.append(im);
+   }
    row.append(av,mk('span','km-wroom-mname',name(id)+(admins.has(id)?' 👑':'')+(id===current.id?'（あなた）':'')));
-   row.onclick=()=>typeof kmOpenMemberProfile==='function'&&kmOpenMemberProfile(id,{name:name(id),url:p?.url||null},admins.has(id));
+   row.onclick=()=>typeof kmOpenMemberProfile==='function'&&kmOpenMemberProfile(id,{name:name(id),path:p?.path||null},admins.has(id));
    wrap.append(row);
   }
   wrap.append(btn('▲ たたむ','ghost km-wroom-fold-btn',close));
