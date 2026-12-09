@@ -28,7 +28,7 @@
   'background:var(--ig-bg2,#26161f);color:var(--ig-text,#fff1f8);border:1px solid var(--ig-line,#3a2531);box-shadow:0 8px 24px #0008;'+
   'font-size:13px;line-height:1.6;animation:km-crown-tip-in .15s ease-out}'+
   '.km-crown-tip b{display:block;font-size:14px;margin-bottom:4px}'+
-  '.km-crown-tip.km-manager-tip b{color:#d9dde3}.km-crown-tip:not(.km-manager-tip) b{color:#f2c14e}'+
+  '.km-crown-tip.km-manager-tip b{color:var(--km-muted)}.km-crown-tip:not(.km-manager-tip) b{color:var(--km-warn)}'+
   '@keyframes km-crown-tip-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}'+
   '@media(prefers-reduced-motion:reduce){.km-crown-tip{animation:none}}';
  document.head.append(css);

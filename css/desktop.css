@@ -14,20 +14,20 @@
     width: 230px; box-sizing: border-box;
     flex-direction: column; justify-content: flex-start; gap: 6px;
     padding: 28px 14px;
-    border-top: none; border-right: 1px solid #6f4557;
+    border-top: none; border-right: 1px solid var(--km-control-line);
     box-shadow: 8px 0 28px #0005;
   }
   .km-bottom-nav::before {
     content: "✦ キメ友SNS";
     display: block; margin: 0 6px 18px;
-    color: #ffdce9; font-size: 20px; font-weight: 800; letter-spacing: .02em;
+    color: var(--km-rose); font-size: 20px; font-weight: 800; letter-spacing: .02em;
   }
   .km-bottom-nav a, .km-bottom-nav button {
     flex: none; flex-direction: row; justify-content: flex-start;
     gap: 14px; min-height: 52px; padding: 10px 16px;
     border-radius: 14px; font-size: 16px; text-align: left;
   }
-  .km-bottom-nav a:hover, .km-bottom-nav button:hover { background: #402130; color: #ffdce9; }
+  .km-bottom-nav a:hover, .km-bottom-nav button:hover { background: var(--km-surface-strong); color: var(--km-rose); }
   .km-bottom-nav .km-icon { font-size: 22px; width: 26px; text-align: center; }
   /* 新着の赤い数字：文字に重ならないよう、右端に大きめに出す */
   .km-bottom-nav .km-nav-badge {
@@ -53,9 +53,9 @@
     width: 100%; display: flex; align-items: center; gap: 14px;
     min-height: 52px; padding: 10px 16px; margin: 0;
     background: transparent; border: 0; border-radius: 14px;
-    color: #cea9ba; font-size: 16px; font-weight: 600; text-align: left;
+    color: var(--km-muted); font-size: 16px; font-weight: 600; text-align: left;
   }
-  body.km-nav-ready #km-notify-button:hover { background: #402130; color: #ffdce9; }
+  body.km-nav-ready #km-notify-button:hover { background: var(--km-surface-strong); color: var(--km-rose); }
   body.km-nav-ready .km-notify-label { display: inline; }
   body.km-nav-ready #km-notify-button .km-notify-count {
     margin-left: auto; min-width: 24px; padding: 2px 8px; font-size: 13px; line-height: 20px; text-align: center;
@@ -94,23 +94,23 @@
   #admin > h2 { margin: 0; }
   #admin .km-fold, #admin #room-admin-tools > .km-fold { margin-top: 0; }
   #admin .km-fold > summary { border-radius: 10px; margin: -4px -6px; padding: 4px 6px; }
-  #admin .km-fold > summary:hover { background: #ffffff0d; }
+  #admin .km-fold > summary:hover { background: var(--km-surface); }
   #admin .km-fold[open] > summary { margin-bottom: 10px; }
   /* 「対応が必要なこと」とタブは、下にスクロールしても上に残す */
   #admin > .km-admin-tabs {
     position: sticky; top: 0; z-index: 5; margin: 0;
-    padding: 10px 0; background: var(--ig-bg, #1b1016); border-bottom: 1px solid var(--ig-line, #3a2531);
+    padding: 10px 0; background: var(--ig-bg, var(--km-bg)); border-bottom: 1px solid var(--ig-line, var(--km-line));
   }
   .km-admin-tab { flex: 0 1 auto; padding: 9px 18px; font-size: 14px; }
-  .km-admin-tab:hover:not(.active) { background: #4a2b3a; }
+  .km-admin-tab:hover:not(.active) { background: var(--km-surface-strong); }
   #admin .km-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; }
   /* 一覧（メンバー・通報など）は2列のカードにして、一度にたくさん見られるように */
   #km-ban-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
-  #km-ban-list > .person { margin: 0 !important; padding: 10px 12px !important; border-radius: 10px !important; background: var(--ig-bg2, #26161f) !important; }
+  #km-ban-list > .person { margin: 0 !important; padding: 10px 12px !important; border-radius: 10px !important; background: var(--ig-bg2, var(--km-surface)) !important; }
   #km-ban-list > button.full { grid-column: 1 / -1; }
   .km-admin-key { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 5px; border: 1px solid currentColor; font-size: 11px; opacity: .6; }
 }
 @media (max-width: 899px) { .km-admin-key { display: none; } }
 /* タブの横の赤い数字（スマホ・パソコン共通） */
-.km-admin-tab-count { display: inline-block; margin-left: 6px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: #e0245e; color: #fff; font-size: 12px; line-height: 18px; text-align: center; }
+.km-admin-tab-count { display: inline-block; margin-left: 6px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--km-danger); color: var(--km-on-accent); font-size: 12px; line-height: 18px; text-align: center; }
 .km-admin-tab-count.hide { display: none; }

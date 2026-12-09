@@ -7,12 +7,12 @@
 .km-compose-actions{display:flex!important;gap:8px;margin-top:8px}
 .km-compose-actions button{margin:0}
 .km-post-meta{display:flex!important;flex-direction:column;align-items:flex-end;gap:4px}
-.km-post-del{background:none!important;border:0!important;padding:0!important;width:auto!important;margin:0!important;font-size:12px!important;color:#c4abb7!important;text-decoration:underline}
+.km-post-del{background:none!important;border:0!important;padding:0!important;width:auto!important;margin:0!important;font-size:12px!important;color:var(--km-muted)!important;text-decoration:underline}
 .timeline-actions:empty{display:none!important}
 .km-comment-toggle{font-size:14px!important;padding:4px 9px!important;margin-right:2px!important;border-color:#c96698!important}
 .km-reaction-picker .km-react{padding:4px 6px;font-size:15px;gap:2px}
 .km-reaction-picker{gap:3px!important}
-.km-bio-view{margin:4px 0 0;color:#ead0dc;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.km-bio-view{margin:4px 0 0;color:var(--km-ink);font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 #km-profile-edit-btn{margin:4px 0 0}
 
 
@@ -23,29 +23,29 @@
 /* チャット欄を広く・最新へボタン */
 #chat-feed{max-height:none!important;height:calc(100dvh - 400px);min-height:240px!important}
 .km-feed-wrap{position:relative}
-.km-to-latest{position:absolute;right:12px;bottom:12px;z-index:5;width:auto!important;margin:0;padding:8px 14px;border-radius:999px;background:#432b37;color:#ffdbec;border:1px solid #c96698;font-size:13px;font-weight:700;box-shadow:0 6px 16px #0008}
-.km-to-latest.has-new{background:#b55581;color:#fff}
+.km-to-latest{position:absolute;right:12px;bottom:12px;z-index:5;width:auto!important;margin:0;padding:8px 14px;border-radius:999px;background:var(--km-surface-strong);color:var(--km-rose);border:1px solid #c96698;font-size:13px;font-weight:700;box-shadow:0 6px 16px #0008}
+.km-to-latest.has-new{background:var(--km-rose);color:var(--km-on-accent)}
 .km-to-latest.hide{display:none!important}
 
 
 /* いつでも入力できる投稿欄 */
 .km-quick{display:flex!important;gap:8px;align-items:flex-end;margin:2px 0 4px}
-.km-quick #timeline-body{flex:1;min-width:0;min-height:46px;max-height:220px;padding:12px 14px;border-radius:22px;border:1px solid #c96698;background:#1c1017;color:#fff;font:inherit;font-size:16px;line-height:1.4;resize:none;overflow-y:auto}
-.km-quick #timeline-body::placeholder{color:#c4abb7}
+.km-quick #timeline-body{flex:1;min-width:0;min-height:46px;max-height:220px;padding:12px 14px;border-radius:22px;border:1px solid #c96698;background:var(--km-paper);color:var(--km-ink);font:inherit;font-size:16px;line-height:1.4;resize:none;overflow-y:auto}
+.km-quick #timeline-body::placeholder{color:var(--km-muted)}
 .km-quick #timeline-submit{flex:0 0 auto;width:auto;margin:0;min-height:46px;padding:0 18px;border-radius:22px}
 #km-compose:not(.hide){margin-top:6px}
 
 
 
 
-.km-support-btn{display:block;text-align:center;padding:14px;border-radius:14px;background:#ff3b3b;color:#fff;font-weight:800;font-size:16px;text-decoration:none;margin-top:6px}
+.km-support-btn{display:block;text-align:center;padding:14px;border-radius:14px;background:var(--km-danger);color:var(--km-on-accent);font-weight:800;font-size:16px;text-decoration:none;margin-top:6px}
 #support-panel.hide{display:none!important}
 #km-support-url{width:100%}
 
 
 .km-req-fold>summary{cursor:pointer;font-weight:800;font-size:19px;list-style:none;display:flex;align-items:center;gap:6px}
 .km-req-fold>summary::-webkit-details-marker{display:none}
-.km-req-fold>summary::after{content:"⌄";margin-left:auto;color:#c4abb7;transition:transform .2s}
+.km-req-fold>summary::after{content:"⌄";margin-left:auto;color:var(--km-muted);transition:transform .2s}
 .km-req-fold[open]>summary::after{transform:rotate(180deg)}
 .km-req-fold>summary .small{font-weight:600;font-size:12px}
 .km-req-fold[open]>summary{margin-bottom:10px}
@@ -54,12 +54,12 @@
 .km-hp{position:absolute!important;left:-10000px!important;top:auto!important;width:1px!important;height:1px!important;overflow:hidden!important}
 
 /* 安心の設定：DMを受け取る相手の選択欄（年齢の欄と同じ見た目） */
-#km-dm-policy{width:100%;padding:12px;border-radius:12px;background:#1c1017;color:white;border:1px solid #5e4350;font:inherit;margin:6px 0}
+#km-dm-policy{width:100%;padding:12px;border-radius:12px;background:var(--km-paper);color:var(--km-ink);border:1px solid var(--km-control-line);font:inherit;margin:6px 0}
 
 /* 投稿の編集ボタン・「編集済み」・24時間で消える投稿の残り時間 */
-.km-post-edit{background:none!important;border:0!important;padding:0!important;width:auto!important;margin:0!important;font-size:12px!important;color:#c4abb7!important;text-decoration:underline}
-.km-post-edited{color:#ad93a0}
-.km-post-expire{color:#f0b46b;white-space:nowrap}
+.km-post-edit{background:none!important;border:0!important;padding:0!important;width:auto!important;margin:0!important;font-size:12px!important;color:var(--km-muted)!important;text-decoration:underline}
+.km-post-edited{color:var(--km-muted)}
+.km-post-expire{color:var(--km-warn);white-space:nowrap}
 .km-post-editor textarea{width:100%}
 .km-post-editor{flex-direction:column;align-items:stretch}
 .km-post-editor .km-compose-actions button{flex:1}
@@ -68,8 +68,8 @@
 .km-wbadge{margin-left:3px;font-size:.95em;line-height:1;vertical-align:-1px}
 
 /* 🌷 女性だけに見せる投稿 */
-.timeline-post.km-women-post{border-color:#704451!important;box-shadow:inset 3px 0 0 #ff9fcf}
-.km-post-women{color:#ffc2e1;white-space:nowrap}
+.timeline-post.km-women-post{border-color:var(--km-control-line)!important;box-shadow:inset 3px 0 0 #ff9fcf}
+.km-post-women{color:var(--km-rose);white-space:nowrap}
 
 /* 画面には出さず、読み上げだけに使う文字 */
 .km-sr-only{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;border:0!important}
@@ -84,11 +84,11 @@ html.km-ptr-active{overscroll-behavior-y:contain}
 .km-opts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
 .km-opts #km-img-compose{display:contents}
 .km-opts #km-img-compose.hide{display:none}
-.km-opt{position:relative;display:inline-flex;align-items:center;gap:4px;width:auto;margin:0;padding:7px 11px;border-radius:999px;background:#351f2a;border:1px solid #503442;color:#ead0dc;font-size:13px;font-weight:600;line-height:1.2;cursor:pointer;white-space:nowrap}
+.km-opt{position:relative;display:inline-flex;align-items:center;gap:4px;width:auto;margin:0;padding:7px 11px;border-radius:999px;background:var(--km-surface);border:1px solid var(--km-line);color:var(--km-ink);font-size:13px;font-weight:600;line-height:1.2;cursor:pointer;white-space:nowrap}
 .km-opt.hide{display:none!important}
 .km-opt input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
-.km-opt:has(input:checked),#km-compose:has(#km-poll-compose:not(.hide)) #km-poll-toggle{background:#d65c98;border-color:#d65c98;color:#fff}
-.km-opt:has(input:focus-visible){outline:2px solid #ffaed5;outline-offset:2px}
+.km-opt:has(input:checked),#km-compose:has(#km-poll-compose:not(.hide)) #km-poll-toggle{background:var(--km-rose);border-color:var(--km-rose);color:var(--km-on-accent)}
+.km-opt:has(input:focus-visible){outline:2px solid var(--km-rose);outline-offset:2px}
 .km-opt-note{display:none;margin:4px 2px}
 #km-compose:has(#km-comments-off:checked) .km-opt-note[data-opt="comments"],
 #km-compose:has(#km-expire-24h:checked) .km-opt-note[data-opt="expire"],
@@ -100,7 +100,7 @@ html.km-ptr-active{overscroll-behavior-y:contain}
 .km-opts.km-more-open #km-opt-more{display:none}
 
 /* 安心の設定の中の「ブロックしたユーザーを管理」 */
-.km-block-link{display:inline-block;padding:12px 16px;border-radius:12px;background:#5e3346;color:#fff;text-decoration:none;font-weight:700}
+.km-block-link{display:inline-block;padding:12px 16px;border-radius:12px;background:var(--km-rose);color:var(--km-on-accent);text-decoration:none;font-weight:700}
 
 /* 暗い画面に合わせて、スクロールバーや入力欄の部品も暗い色にする（パソコンの白いスクロールバー対策） */
 :root{color-scheme:dark}
@@ -122,7 +122,7 @@ html.km-ptr-active{overscroll-behavior-y:contain}
 /* リアルタイム：新しい投稿の案内（js/live.js） */
 .km-live-new{position:sticky;top:10px;z-index:20;display:block;width:100%;margin:12px 0 0;padding:11px 14px;border-radius:999px;font-weight:700;box-shadow:0 4px 14px #0007}
 /* アプリとして入れる（js/install-app.js） */
-.km-install{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:12px 0;padding:12px 14px;border-radius:14px;background:#442233;border:1px solid #a85a81;color:#ffdbec;font-size:14px;font-weight:600}
+.km-install{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:12px 0;padding:12px 14px;border-radius:14px;background:var(--km-surface);border:1px solid var(--km-control-line);color:var(--km-rose);font-size:14px;font-weight:600}
 .km-install.hide{display:none!important}
 .km-install>span{flex:1 1 200px}
 .km-install-btns{display:flex;gap:8px;flex:0 0 auto}
@@ -132,7 +132,7 @@ html.km-ptr-active{overscroll-behavior-y:contain}
 /* 投稿欄をすっきり（2026-11）：お題は1行の細いカード、🔄・おみくじは小さく、オプションは横1列（横にスクロール） */
 #km-topic{gap:6px;margin:6px 0 6px;align-items:stretch}
 #km-topic>button{min-height:42px;padding-top:4px;padding-bottom:4px}
-.km-topic-main{flex-direction:row!important;align-items:center;gap:6px;padding-left:12px;padding-right:12px;background:#2b1a23;border-color:#8a4b6a}
+.km-topic-main{flex-direction:row!important;align-items:center;gap:6px;padding-left:12px;padding-right:12px;background:var(--km-paper);border-color:var(--km-control-line)}
 .km-topic-main .small{display:none}
 .km-topic-main strong{font-size:13.5px;line-height:1.35;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .km-topic-main strong::before{content:attr(data-icon) ' '}
@@ -145,53 +145,53 @@ html.km-ptr-active{overscroll-behavior-y:contain}
 .timeline-post{scroll-margin-top:64px}
 
 /* 🔁 引用して投稿（js/quote.js） */
-.km-quote-btn{background:none!important;border:0!important;padding:0!important;width:auto!important;margin:0!important;font-size:12px!important;color:#ffb8db!important;white-space:nowrap}
-.km-quote{border:1px solid #634051;border-radius:12px;background:#301825;padding:9px 11px;margin:8px 0;cursor:pointer}
+.km-quote-btn{background:none!important;border:0!important;padding:0!important;width:auto!important;margin:0!important;font-size:12px!important;color:var(--km-rose)!important;white-space:nowrap}
+.km-quote{border:1px solid var(--km-line);border-radius:12px;background:var(--km-surface-strong);padding:9px 11px;margin:8px 0;cursor:pointer}
 .km-quote:hover{border-color:#c96698}
 .km-quote-head{display:flex;align-items:baseline;gap:8px;margin-bottom:3px;font-size:13px}
-.km-quote-head .small{color:#ad93a0}
-.km-quote-body{font-size:14px;color:#eed6e2;white-space:pre-wrap;overflow-wrap:anywhere}
-.km-quote-gone{cursor:default;color:#ad93a0}
-.km-quote-gone .km-quote-body{color:#ad93a0}
+.km-quote-head .small{color:var(--km-muted)}
+.km-quote-body{font-size:14px;color:var(--km-ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.km-quote-gone{cursor:default;color:var(--km-muted)}
+.km-quote-gone .km-quote-body{color:var(--km-muted)}
 .km-quote-compose{margin:6px 0 4px}
 .km-quote-compose.hide{display:none}
 .km-quote-compose .km-quote{cursor:default;margin:4px 0}
-.km-quote-label{color:#ffb8db}
+.km-quote-label{color:var(--km-rose)}
 .km-quote-x{width:auto!important;margin:0!important;padding:4px 10px!important;font-size:12px!important}
 
 /* 🔇 ミュート（js/mute.js） */
-.km-mute-manage{margin-top:14px;border-top:1px solid #49303c;padding-top:10px}
-.km-mute-manage summary{cursor:pointer;color:#dac2ce}
+.km-mute-manage{margin-top:14px;border-top:1px solid var(--km-line);padding-top:10px}
+.km-mute-manage summary{cursor:pointer;color:var(--km-ink)}
 .km-mute-list{margin-top:8px;display:flex;flex-direction:column;gap:6px}
 .km-mute-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .km-mute-row button{width:auto;margin:0;padding:5px 12px}
 /* 🌷 女性のための安心ガイド（プロフィールに固定。js/women-guide.js） */
-.km-women-guide{margin:14px 0;padding:14px 14px 6px;border-radius:16px;border:1px solid #ff9cc94d;background:linear-gradient(160deg,#4a2236e6,#2a1622e6);box-shadow:inset 0 1px 0 #ffffff12}
-.km-wg-title{margin:0 0 4px;font-size:1.02rem;color:#ffd3e6}
-.km-wg-lead{margin:0 0 8px;color:#dac2ce}
+.km-women-guide{margin:14px 0;padding:14px 14px 6px;border-radius:16px;border:1px solid var(--km-line);background:linear-gradient(160deg,var(--km-surface-strong),var(--km-paper));box-shadow:inset 0 1px 0 #ffffff12}
+.km-wg-title{margin:0 0 4px;font-size:1.02rem;color:var(--km-rose)}
+.km-wg-lead{margin:0 0 8px;color:var(--km-ink)}
 .km-wg-list{list-style:none;margin:0;padding:0}
-.km-wg-item{border-top:1px solid #ff9cc926}
+.km-wg-item{border-top:1px solid var(--km-line)}
 /* 折りたたみ：見出しの行だけ出して、押すと説明が開く */
 .km-wg-sum{display:flex;align-items:center;gap:10px;padding:9px 0;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
 .km-wg-sum::-webkit-details-marker{display:none}
 .km-wg-sum::marker{content:''}
 .km-wg-icon{flex:0 0 24px;font-size:1.15rem;line-height:1.3;text-align:center}
 .km-wg-name{flex:1;min-width:0;font-size:.92rem;line-height:1.35}
-.km-wg-chev{flex:0 0 auto;width:14px;text-align:center;color:#cdb3c0;font-size:1.1rem;line-height:1;transition:transform .2s}
+.km-wg-chev{flex:0 0 auto;width:14px;text-align:center;color:var(--km-muted);font-size:1.1rem;line-height:1;transition:transform .2s}
 .km-wg-det[open]>.km-wg-sum .km-wg-chev{transform:rotate(90deg)}
 .km-wg-body{padding:0 0 10px 34px}
-.km-wg-body p{margin:0;color:#dac2ce;line-height:1.55}
-.km-wg-state{flex:0 0 auto;font-size:.75rem;padding:2px 10px;border-radius:999px;background:#ffffff14;color:#cdb3c0}
-.km-wg-state.on{background:#ff8fbf;color:#2a1020;font-weight:700}
+.km-wg-body p{margin:0;color:var(--km-ink);line-height:1.55}
+.km-wg-state{flex:0 0 auto;font-size:.75rem;padding:2px 10px;border-radius:999px;background:var(--km-surface);color:var(--km-muted)}
+.km-wg-state.on{background:var(--km-rose);color:var(--km-on-accent);font-weight:700}
 .km-wg-go{width:auto;margin:8px 0 0;padding:6px 14px;min-height:34px;font-size:.85rem}
 /* 女性だけの部屋に入れる人：機能紹介のいちばん上で目立たせる */
-.km-wg-item.km-wg-pick{margin:0 -8px 4px;padding:2px 8px;border-radius:14px;border-top-color:transparent;background:linear-gradient(135deg,#ff9cc924,#c9a2ff1f);box-shadow:inset 0 0 0 1px #ff9cc94d}
-.km-wg-go.km-wg-main{padding:8px 18px;background:linear-gradient(135deg,#ff8fbf,#b98af0);color:#2a1020;font-weight:700;border:0}
+.km-wg-item.km-wg-pick{margin:0 -8px 4px;padding:2px 8px;border-radius:14px;border-top-color:transparent;background:linear-gradient(135deg,var(--km-surface-strong),var(--km-lavender));box-shadow:inset 0 0 0 1px #ff9cc94d}
+.km-wg-go.km-wg-main{padding:8px 18px;background:linear-gradient(135deg,var(--km-rose),var(--km-lavender-ink));color:var(--km-on-accent);font-weight:700;border:0}
 
 /* ✨ 今日のお題：入力欄のすぐ上に、いつも見えるカードとして出す（js/quick-compose.js） */
 #km-topic.km-topic-card{margin:2px 0 8px}
-.km-topic-card .km-topic-main{flex-direction:column!important;align-items:flex-start;gap:2px;padding:7px 12px;background:linear-gradient(135deg,#3d1f2f,#2b1830);border:1px solid #c9669888;border-radius:16px}
-.km-topic-card .km-topic-main .small{display:block;font-size:11px;line-height:1.3;color:#fdb5da;opacity:.9}
+.km-topic-card .km-topic-main{flex-direction:column!important;align-items:flex-start;gap:2px;padding:7px 12px;background:linear-gradient(135deg,var(--km-surface-strong),var(--km-lavender));border:1px solid var(--km-line);border-radius:16px}
+.km-topic-card .km-topic-main .small{display:block;font-size:11px;line-height:1.3;color:var(--km-rose);opacity:.9}
 .km-topic-card .km-topic-main strong{font-size:14px}
 .km-topic-card>.km-topic-next{border-radius:16px}
 
@@ -200,13 +200,13 @@ html.km-ptr-active{overscroll-behavior-y:contain}
 .km-login-help summary{cursor:pointer;font-weight:700}
 .km-login-help ol{margin:10px 0 8px;padding-left:1.3em;line-height:1.7}
 .km-login-help li{margin-bottom:6px}
-.km-login-help a{color:#ffb3cf}
+.km-login-help a{color:var(--km-danger)}
 
 
 /* 🚪 退会（プロフィールのいちばん下。目立たせすぎない） */
 .km-del{margin-top:18px;padding-top:12px;border-top:1px solid rgba(255,170,200,.18)}
-.km-del summary{cursor:pointer;font-size:13px;color:#c4abb7}
-.km-del[open] summary{color:#ffbdc8;font-weight:700}
+.km-del summary{cursor:pointer;font-size:13px;color:var(--km-muted)}
+.km-del[open] summary{color:var(--km-danger);font-weight:700}
 .km-del p{margin:10px 0}
 .km-del button:disabled{opacity:.45;cursor:not-allowed}
 /* 管理者・マネージャーの印は名前の下に出す（js/app.js の kmBadgeLine）。横並びの箱は折り返して印だけ次の行へ */
@@ -223,8 +223,8 @@ html.km-ptr-active{overscroll-behavior-y:contain}
 .km-avatar-zoomable{cursor:zoom-in}
 .km-avatar-zoom{position:fixed;inset:0;z-index:10050;background:rgba(10,4,8,.92);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out;animation:km-avatar-zoom-in .18s ease-out}
 .km-avatar-zoom img{width:min(86vw,86vh,520px);height:min(86vw,86vh,520px);border-radius:50%;object-fit:cover;box-shadow:0 10px 40px rgba(0,0,0,.5)}
-.km-avatar-zoom-close{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:14px;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:26px;line-height:44px;cursor:pointer}
+.km-avatar-zoom-close{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:14px;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:var(--km-on-accent);font-size:26px;line-height:44px;cursor:pointer}
 @keyframes km-avatar-zoom-in{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
 
 /* 📖 使い方ガイド（guide.html）へのボタン：ログイン画面とプロフィール */
-.km-guide-link{display:block;margin-top:10px;padding:12px 16px;border-radius:8px;border:1px solid #6b4157;background:#33202a;color:#fff1f8;text-align:center;text-decoration:none;font-weight:600}
+.km-guide-link{display:block;margin-top:10px;padding:12px 16px;border-radius:8px;border:1px solid var(--km-control-line);background:var(--km-surface-strong);color:var(--km-ink);text-align:center;text-decoration:none;font-weight:600}

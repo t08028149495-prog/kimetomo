@@ -41,7 +41,7 @@ body.km-nav-ready main{animation:km-fade-in .45s ease-out both}
 @keyframes km-card-in{from{opacity:0;transform:translateY(26px) scale(.94)}}
 
 /* ── 夜のローズ：ピンク→ラベンダーのグラデーションと、ふわっと光るボタン ── */
-:root{--km-rose:#ff9cc9;--km-lav:#c9a2ff;--km-grad:linear-gradient(135deg,var(--km-rose),var(--km-lav))}
+:root{--km-grad:linear-gradient(135deg,#93496d,#71568a)}
 /* ふつうのボタン（色指定のないもの）はグラデーションに。.ghost などは今まで通り */
 button{background-image:var(--km-grad);transition:transform .15s ease,box-shadow .3s ease,filter .3s ease}
 button:where(:active){transform:scale(.96);box-shadow:0 0 0 4px #ff9cc933,0 0 22px #ff9cc977}
