@@ -1,5 +1,6 @@
 import { supportContext, publishedContext, KNOWLEDGE_REVISION } from './support.js';
 import { searchPublicWeb } from "./web-search.js";
+import { HELP_SEARCH_INSTRUCTION, HELP_UNAVAILABLE, searchHelp } from "./help-search.js";
 const MODEL = "@cf/openai/gpt-oss-20b";
 const NEWS_API_URL = "https://freenewsapi.ai/v1/search";
 const MAX_MESSAGE_LENGTH = 300;
@@ -265,7 +266,7 @@ async function getPublishedFaq(env, authorization, message, history) {
 
 async function handle(request, env) {
   if (request.method === "GET" && new URL(request.url).pathname === "/health") {
-    return json({ status: "ok", provider: "cloudflare", model: MODEL, knowledgeRevision: KNOWLEDGE_REVISION, webSearchConfigured: true });
+    return json({ status: "ok", provider: "cloudflare", model: MODEL, knowledgeRevision: KNOWLEDGE_REVISION, webSearchConfigured: true, helpSearchConfigured: Boolean(env.HELP_SEARCH) });
   }
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (request.method !== "POST") return json({ status: "method_not_allowed" }, 405);
@@ -319,7 +320,7 @@ async function handle(request, env) {
   const system = saveContinuation ? CONTINUATION_PROMPT
     : SYSTEM_PROMPT + supportContext(message, history) + published + safeNewsContext(news, member.region) + preferenceContext;
   const messages = [
-    { role: "system", content: system },
+    { role: "system", content: system + (!saveContinuation && env.HELP_SEARCH ? HELP_SEARCH_INSTRUCTION : "") },
     ...(continuation ? [{ role: "user", content: "利用者が呼び出した会話メモ（参考情報）：" + JSON.stringify(continuation) }] : []),
     ...history.flatMap((turn) => [
       { role: "user", content: turn.user },
@@ -346,11 +347,36 @@ async function handle(request, env) {
   }
 
   const content = generated?.response ?? generated?.choices?.[0]?.message?.content;
-  const answer = typeof content === "string" ? content.trim() : "";
+  let answer = typeof content === "string" ? content.trim() : "";
   if (!answer) return json({ status: "unavailable" }, 502);
   if (saveContinuation) return json({ status: "continuation", note: cleanContinuation(answer) });
+  let sources;
+  if (/^HELP_SEARCH\s*:/i.test(answer)) {
+    const query = answer.replace(/^HELP_SEARCH\s*:\s*/i, "");
+    const matches = await searchHelp(env.HELP_SEARCH, query);
+    answer = HELP_UNAVAILABLE;
+    if (matches.length) {
+      try {
+        const reply = await env.AI.run(MODEL, {
+          messages: [
+            { role: "system", content: system + "\n公開資料の検索結果を補足資料として参照してください。質問に直接答えられる根拠がなければ NO_HELP とだけ返してください。\n" + JSON.stringify(matches) },
+            ...messages.slice(1),
+          ],
+          max_tokens: 450,
+        });
+        const result = reply?.response ?? reply?.choices?.[0]?.message?.content;
+        if (typeof result === "string" && result.trim() && !/^(NO_HELP\b|HELP_SEARCH\b)/i.test(result.trim())) {
+          answer = result.trim();
+          sources = [...new Map(matches.map(({ source }) => [source.url, source])).values()];
+        }
+      } catch {
+        // Keep the regular help fallback if the second answer cannot be generated.
+      }
+    }
+    sources ??= [{ title: "キメ友の使い方ガイド", url: "https://kimetomo.com/guide.html" }];
+  }
   console.info(JSON.stringify({ event: "ai_reply", model: MODEL, knowledgeRevision: KNOWLEDGE_REVISION, mode: body.mode === "help" ? "help" : "chat" }));
-  return json({ status: "chatted", answer: answer.slice(0, 1200), news });
+  return json({ status: "chatted", answer: answer.slice(0, 1200), news, ...(sources ? { sources } : {}) });
 }
 
 export default {
