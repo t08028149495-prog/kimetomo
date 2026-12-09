@@ -1,21 +1,21 @@
 :root {
   color-scheme: light;
-  --km-bg: #fbf6f8;
-  --km-paper: #fffdfd;
-  --km-surface: #f6edf3;
-  --km-surface-strong: #f0e2ec;
-  --km-lavender: #f0eaf8;
-  --km-lavender-line: #d8cae8;
-  --km-lavender-ink: #63517e;
-  --km-ink: #342739;
-  --km-muted: #715e72;
-  --km-rose: #8b4365;
-  --km-rose-hover: #793654;
+  --km-bg: #faf9fb;
+  --km-paper: #fff;
+  --km-surface: #f5f3f6;
+  --km-surface-strong: #ede8f0;
+  --km-lavender: #f1eef7;
+  --km-lavender-line: #ded6e8;
+  --km-lavender-ink: #5e4b76;
+  --km-ink: #25232c;
+  --km-muted: #625d69;
+  --km-rose: #72405b;
+  --km-rose-hover: #60314a;
   --km-on-accent: #fff;
-  --km-line: #e9dce6;
-  --km-control-line: #a6879e;
-  --km-shadow: 0 12px 32px #56354e0c;
-  --km-overlay: #34273988;
+  --km-line: #e5e0e8;
+  --km-control-line: #9d90a2;
+  --km-shadow: 0 1px 2px #30243c07, 0 12px 36px #30243c0b;
+  --km-overlay: #2723317d;
   --km-avatar: #805872;
   --km-danger: #a33654;
   --km-danger-surface: #fae7ed;
@@ -24,9 +24,32 @@
   --km-warn: #76511d;
   --km-warn-surface: #fcf2df;
   --km-blue: #276292;
-  --km-tint: linear-gradient(135deg, #f7e3ee, #eae1f5);
-  --km-page: radial-gradient(ellipse at 10% 0%, #f7e5ed, transparent 42rem),
-    radial-gradient(ellipse at 95% 10%, #ede6f7, transparent 44rem), var(--km-bg);
+  --km-tint: linear-gradient(135deg, #f5edf2, #eeebf6);
+  --km-page: radial-gradient(ellipse 38rem 24rem at 10% 0, #f7edf3, transparent),
+    radial-gradient(ellipse 40rem 28rem at 93% 4rem, #eeecf8, transparent), var(--km-bg);
+  --km-card-fill: #ffffffe6;
+  --km-chrome: var(--km-paper);
+  --km-chrome-filter: none;
+}
+
+html.km-lite { --km-card-fill: var(--km-paper); }
+
+/* 固定ヘッダーとナビだけをぼかす。軽量モードや非対応ブラウザーでは白い面を使う。 */
+@supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
+  html:not(.km-lite) {
+    --km-chrome: #ffffffd6;
+    --km-chrome-filter: blur(16px) saturate(125%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html {
+    --km-card-fill: var(--km-paper);
+  }
+  html:not(.km-lite) {
+    --km-chrome: var(--km-paper);
+    --km-chrome-filter: none;
+  }
 }
 
 body { accent-color: var(--km-rose); }
