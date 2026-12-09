@@ -13,10 +13,14 @@ import os
 import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# dm.html も js/report.js などを読み込むので、一緒に番号を付け直す
-PAGES = [os.path.join(ROOT, 'index.html'), os.path.join(ROOT, 'dm.html')]
+# 共有のテーマ CSS はログイン前後の画面とガイドで読み込む。
+PAGES = [os.path.join(ROOT, name) for name in (
+    'index.html', 'dm.html', 'guide.html', 'terms.html', 'blocked.html',
+)]
+MANIFEST = os.path.join(ROOT, 'manifest.webmanifest')
 ASSET = re.compile(
-    r'((?:href|src)="\./)((?:css/[\w.-]+\.css|js/[\w.-]+\.js|(?:push|vapid-public)\.js))'
+    r'((?:href|src)="\./|"src":\s*"\./)((?:css/[\w.-]+\.css|js/[\w.-]+\.js|(?:push|vapid-public)\.js'
+    r'|manifest\.webmanifest|(?:icon-192|icon-512|apple-touch-icon)\.png))'
     r'(?:\?v=([\w-]*))?(")'
 )
 APP_VERSION = re.compile(r'(<meta name="km-app-version" content=")[a-f0-9]+(">)')
@@ -29,7 +33,8 @@ def normalize(raw):
 
 def file_hash(rel):
     with open(os.path.join(ROOT, rel), 'rb') as f:
-        return hashlib.sha1(normalize(f.read())).hexdigest()[:8]
+        content = f.read()
+        return hashlib.sha1(content if rel.endswith('.png') else normalize(content)).hexdigest()[:8]
 
 
 def main():
@@ -42,13 +47,20 @@ def main():
             changed.append(rel)
         return f'{m.group(1)}{rel}?v={new}{m.group(4)}'
 
+    with open(MANIFEST, encoding='utf-8', newline='') as f:
+        manifest = f.read()
+    versioned_manifest = ASSET.sub(repl, manifest)
+    if versioned_manifest != manifest:
+        with open(MANIFEST, 'w', encoding='utf-8', newline='') as f:
+            f.write(versioned_manifest)
+
     pages = {}
     for page in PAGES:
         with open(page, encoding='utf-8', newline='') as f:
             html = f.read()
         pages[page] = (html, ASSET.sub(repl, html))
 
-    index, dm = PAGES
+    index, dm = PAGES[:2]
     original, versioned = pages[index]
     # バージョン番号自身を除いた画面と、通知を管理する Service Worker を照合する。
     unsigned, count = APP_VERSION.subn(r'\g<1>0\2', versioned)

@@ -13,7 +13,7 @@ const kmCaptcha=(()=>{
   clearTimeout(loadTimer);setStatus('');
   try{
    widget=window.turnstile.render('#km-captcha',{
-    sitekey:KM_TURNSTILE_SITEKEY,theme:'dark',language:'ja',
+    sitekey:KM_TURNSTILE_SITEKEY,theme:'light',language:'ja',
     callback:t=>{token=t;setStatus('')},
     'expired-callback':()=>fail('ロボット確認の有効期限が切れました。もう一度確認してください。'),
     'timeout-callback':()=>fail('ロボット確認の時間が過ぎました。もう一度確認してください。'),
@@ -280,7 +280,7 @@ function kmAuthMessage(err){const m=err?.message||String(err);if(err?.code==='ca
 let kmNameTimer=null,kmNameSeq=0,kmLastName='',kmLastAvailable=null,kmChecking=false;
 function kmAvailabilityText(message,status){
  const el=$('km-name-availability');el.textContent=message;el.style.display=mode==='signup'?'block':'none';
- el.style.color=status==='ok'?'#86efac':status==='bad'?'#fca5a5':'#e6c5d4';
+ el.style.color=status==='ok'?'var(--km-success)':status==='bad'?'var(--km-danger)':'var(--km-muted)';
 }
 function kmResetAvailability(){
  clearTimeout(kmNameTimer);kmNameSeq++;kmLastName='';kmLastAvailable=null;kmChecking=false;
@@ -1515,16 +1515,16 @@ async function setupRoomAdmin() {
       <details class="km-subfold">
         <summary>メンバーをルームに追加（ルームを増やしたとき用）</summary>
         <label for="admin-room-select">追加先のルーム</label>
-        <select id="admin-room-select" style="width:100%;padding:13px;border-radius:12px;background:#1c1017;color:white;border:1px solid #5e4350"></select>
+        <select id="admin-room-select" style="width:100%;padding:13px;border-radius:12px;background:var(--km-paper);color:var(--km-ink);border:1px solid var(--km-control-line)"></select>
         <label for="admin-user-select">追加するメンバー</label>
-        <select id="admin-user-select" style="width:100%;padding:13px;border-radius:12px;background:#1c1017;color:white;border:1px solid #5e4350"></select>
+        <select id="admin-user-select" style="width:100%;padding:13px;border-radius:12px;background:var(--km-paper);color:var(--km-ink);border:1px solid var(--km-control-line)"></select>
         <button id="add-room-member-btn" class="full">メンバーを追加</button>
       </details>
       <details id="delete-room-fold" class="km-subfold danger hide">
         <summary>チャットルームの削除</summary>
         <p class="small">削除するとルーム・参加情報・メッセージが消え、元に戻せません。「みんなのチャット」と女性だけの部屋は削除できません。</p>
         <label for="delete-room-select">削除するルーム</label>
-        <select id="delete-room-select" style="width:100%;padding:13px;border-radius:12px;background:#1c1017;color:white;border:1px solid #6c3042"></select>
+        <select id="delete-room-select" style="width:100%;padding:13px;border-radius:12px;background:var(--km-paper);color:var(--km-ink);border:1px solid var(--km-danger)"></select>
         <button id="delete-room-btn" class="danger full" type="button">選択したルームを削除</button>
         <p id="delete-room-status" class="small" role="status"></p>
       </details>

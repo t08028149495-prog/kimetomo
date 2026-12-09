@@ -1,30 +1,18 @@
-body.km-nav-ready[data-km-tab="ai"] {
-  background:
-    radial-gradient(ellipse at 30% 8%, #b75b892f, transparent 58%),
-    var(--ig-bg, #1b1016) !important;
-}
-
 body.km-nav-ready[data-km-tab="ai"] main { max-width: 820px; }
 #km-ai-faq-home { padding-block: clamp(12px, 3vw, 28px); }
 
 .km-ai-panel.panel {
-  --km-ai-line: #c7d1ff3b;
-  --km-ai-muted: #cdd0e6;
-  --km-ai-accent: #e2deff;
+  --km-ai-line: var(--km-lavender-line);
+  --km-ai-muted: var(--km-muted);
+  --km-ai-accent: var(--km-lavender-ink);
   margin: 0;
   padding: 0;
   border: 1px solid var(--km-ai-line);
-  border-top-color: #e1e6ff6b;
+  border-top-color: var(--km-line);
   border-radius: clamp(20px, 3vw, 30px);
-  background:
-    radial-gradient(ellipse at 92% 0%, #aabaff2e, transparent 60%),
-    linear-gradient(155deg, #3f455fd9, #292e42ea 54%, #25283cf2);
-  color: #f6f4ff;
-  box-shadow: inset 0 1px 0 #ecedff1a, 0 20px 52px #10070c70;
-}
-html:not(.km-lite) .km-ai-panel {
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  background: radial-gradient(ellipse at 90% 0%, var(--km-lavender), transparent 72%), var(--km-paper);
+  color: var(--km-ink);
+  box-shadow: var(--km-shadow);
 }
 
 .km-ai-heading {
@@ -37,10 +25,10 @@ html:not(.km-lite) .km-ai-panel {
 .km-ai-heading h2 { margin: 0; font-size: 1rem; }
 .km-ai-avatar {
   flex: none;
-  border: 1px solid #ffd4e89c;
+  border: 1px solid var(--km-lavender-line);
   border-radius: 50%;
   object-fit: cover;
-  box-shadow: 0 0 16px #ed83b845;
+  box-shadow: 0 2px 8px #78558a1a;
 }
 .km-ai-heading .km-ai-close {
   display: grid;
@@ -51,12 +39,12 @@ html:not(.km-lite) .km-ai-panel {
   padding: 0;
   border: 1px solid var(--km-ai-line);
   border-radius: 50%;
-  background: #cad4ff0f;
+  background: var(--km-paper);
   color: var(--km-ai-accent);
   font-size: 24px;
   line-height: 1;
 }
-.km-ai-heading .km-ai-close:hover { background: #cad4ff24; }
+.km-ai-heading .km-ai-close:hover { background: var(--km-lavender); }
 
 .km-ai-layout {
   width: min(100%, 42rem);
@@ -97,9 +85,9 @@ html:not(.km-lite) .km-ai-panel {
   justify-self: end;
   max-width: 85%;
   padding: 9px 14px;
-  border: 1px solid #c4ceff53;
+  border: 1px solid var(--km-lavender-line);
   border-radius: 18px 18px 5px 18px;
-  background: linear-gradient(145deg, #a8bbff48, #a89eea2e);
+  background: var(--km-lavender);
 }
 .km-ai-transcript .km-ai-reply { padding-inline: 4px; }
 .km-ai-reply strong {
@@ -115,10 +103,10 @@ html:not(.km-lite) .km-ai-panel {
   align-items: end;
   gap: 6px;
   padding: 7px;
-  border: 1px solid #d4dcff75;
+  border: 1px solid var(--km-control-line);
   border-radius: 20px;
-  background: linear-gradient(115deg, #c9d6ff36, #abb7ed26);
-  box-shadow: inset 0 1px 0 #eef0ff26, 0 8px 24px #1012215e;
+  background: var(--km-paper);
+  box-shadow: var(--km-shadow);
 }
 .km-ai-panel .km-ai-composer:focus-within { border-color: var(--km-ai-accent); }
 .km-ai-panel .km-ai-composer textarea {
@@ -140,8 +128,8 @@ html:not(.km-lite) .km-ai-panel {
   min-height: 44px;
   padding: 8px 14px;
   border-radius: 14px;
-  background: linear-gradient(135deg, #ffc1df, #d8b7f6);
-  color: #32182b;
+  background: var(--km-rose);
+  color: var(--km-on-accent);
 }
 .km-ai-panel :is(button, a, input, summary, .km-ai-transcript):focus-visible {
   outline: 2px solid var(--km-ai-accent);
@@ -178,7 +166,7 @@ html:not(.km-lite) .km-ai-panel {
   padding: 10px 12px;
   border: 1px solid var(--km-ai-line);
   border-radius: 12px;
-  background: #cad4ff12;
+  background: var(--km-lavender);
   font-size: .88rem;
   text-underline-offset: .2em;
 }
@@ -189,16 +177,16 @@ html:not(.km-lite) .km-ai-panel {
   width: min(580px, calc(100% - 24px));
   max-height: calc(100dvh - 24px);
   padding: 0;
-  border: 1px solid #8d5874;
+  border: 1px solid var(--km-control-line);
   border-radius: 18px;
-  background: #25151f;
-  color: #fff1f8;
+  background: var(--km-paper);
+  color: var(--km-ink);
   overscroll-behavior: contain;
 }
-.km-ai-faq-dialog::backdrop { background: #12070cbf; }
+.km-ai-faq-dialog::backdrop { background: var(--km-overlay); }
 body:has(.km-ai-faq-dialog[open]) { overflow: hidden; }
 .km-ai-faq-dialog .km-ai-faq-panel { margin: 0; padding: 16px; background: none; border: 0; box-shadow: none; }
-.km-ai-faq-dialog .km-ai-faq-panel a { color: #ffc8e2; }
+.km-ai-faq-dialog .km-ai-faq-panel a { color: var(--km-rose); }
 .km-ai-faq-dialog .small { font-size: .83rem; }
 .km-ai-faq-dialog label { display: block; }
 #km-ai-faq-question {
@@ -206,15 +194,15 @@ body:has(.km-ai-faq-dialog[open]) { overflow: hidden; }
   box-sizing: border-box;
   margin: 6px 0;
   padding: 10px;
-  border: 1px solid #815069;
+  border: 1px solid var(--km-line);
   border-radius: 10px;
-  background: #25151f;
-  color: #fff1f8;
+  background: var(--km-paper);
+  color: var(--km-ink);
   font: inherit;
   font-size: 16px;
   resize: vertical;
 }
-.km-ai-faq-dialog #km-ai-faq-send { width: 100%; min-height: 44px; color: #331327 !important; }
+.km-ai-faq-dialog #km-ai-faq-send { width: 100%; min-height: 44px; color: var(--km-on-accent) !important; }
 .km-ai-faq-dialog #km-ai-faq-log { max-height: 36dvh; }
 .km-ai-faq-actions,.km-ai-faq-controls,.km-ai-faq-suggestions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .km-ai-faq-actions { justify-content: space-between; }
@@ -223,17 +211,17 @@ body:has(.km-ai-faq-dialog[open]) { overflow: hidden; }
 #km-ai-faq-prompt-title { cursor: pointer; font-weight: 700; }
 .km-ai-faq-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
 .km-ai-faq-modes button { margin: 0; min-height: 44px; }
-.km-ai-faq-modes button[aria-pressed="true"] { background: #512b3d; color: #fff1f8; border: 1px solid #d98db8; }
+.km-ai-faq-modes button[aria-pressed="true"] { background: var(--km-surface-strong); color: var(--km-ink); border: 1px solid var(--km-control-line); }
 #km-ai-faq-prompt-list[open] #km-ai-faq-suggestions { margin-top: 8px; }
 #km-ai-faq-log { max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; margin: 12px 0; }
 #km-ai-faq-log p { margin: 0; white-space: pre-wrap; }
 #km-ai-faq-log p+p { margin-top: 8px; }
-.km-ai-faq-message { padding: 10px 14px; margin: 8px 0; border-radius: 12px; background: #33202a; }
-.km-ai-faq-message[data-self] { margin-left: 12%; background: #512b3d; }
-.km-ai-faq-part + .km-ai-faq-part { border-top: 1px solid #815069; margin-top: 12px; padding-top: 10px; }
+.km-ai-faq-message { padding: 10px 14px; margin: 8px 0; border-radius: 12px; background: var(--km-surface); }
+.km-ai-faq-message[data-self] { margin-left: 12%; background: var(--km-surface-strong); }
+.km-ai-faq-part + .km-ai-faq-part { border-top: 1px solid var(--km-line); margin-top: 12px; padding-top: 10px; }
 .km-ai-faq-part h3 { margin: 0 0 5px; font-size: .95rem; }
 .km-ai-faq-message .km-ai-faq-suggestions { margin: 8px 0; }
-.km-ai-faq-action { display: inline-flex; align-items: center; min-height: 44px; margin: 4px 0 8px; padding: 5px 12px; border: 1px solid #a26382; border-radius: 8px; color: #ffdce9; text-decoration: none; }
+.km-ai-faq-action { display: inline-flex; align-items: center; min-height: 44px; margin: 4px 0 8px; padding: 5px 12px; border: 1px solid var(--km-control-line); border-radius: 8px; color: var(--km-rose); text-decoration: none; }
 .km-ai-faq-intro {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -241,14 +229,14 @@ body:has(.km-ai-faq-dialog[open]) { overflow: hidden; }
   gap: 8px;
   margin: 10px 0 12px;
   padding: 10px 12px;
-  border: 1px solid #815069;
+  border: 1px solid var(--km-line);
   border-radius: 12px;
-  background: #34212b;
-  color: #fff1f8;
+  background: var(--km-lavender);
+  color: var(--km-ink);
 }
 .km-ai-faq-intro[hidden] { display: none; }
 .km-ai-faq-intro .km-ai-faq-suggestions { gap: 4px 8px; margin-top: 4px; }
-.km-ai-faq-intro .km-ai-faq-suggestions button { color: #ffd9ea; }
+.km-ai-faq-intro .km-ai-faq-suggestions button { color: var(--km-lavender-ink); }
 .km-ai-faq-intro-dismiss { margin: 0; width: 44px; min-height: 44px; padding: 0; }
 
 .km-faq-answer { white-space: pre-wrap; overflow-wrap: anywhere; }

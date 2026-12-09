@@ -1,0 +1,41 @@
+:root {
+  color-scheme: light;
+  --km-bg: #fbf6f8;
+  --km-paper: #fffdfd;
+  --km-surface: #f6edf3;
+  --km-surface-strong: #f0e2ec;
+  --km-lavender: #f0eaf8;
+  --km-lavender-line: #d8cae8;
+  --km-lavender-ink: #63517e;
+  --km-ink: #342739;
+  --km-muted: #715e72;
+  --km-rose: #8b4365;
+  --km-rose-hover: #793654;
+  --km-on-accent: #fff;
+  --km-line: #e9dce6;
+  --km-control-line: #a6879e;
+  --km-shadow: 0 12px 32px #56354e0c;
+  --km-overlay: #34273988;
+  --km-avatar: #805872;
+  --km-danger: #a33654;
+  --km-danger-surface: #fae7ed;
+  --km-success: #35624c;
+  --km-success-surface: #ebf4ee;
+  --km-warn: #76511d;
+  --km-warn-surface: #fcf2df;
+  --km-blue: #276292;
+  --km-tint: linear-gradient(135deg, #f7e3ee, #eae1f5);
+  --km-page: radial-gradient(ellipse at 10% 0%, #f7e5ed, transparent 42rem),
+    radial-gradient(ellipse at 95% 10%, #ede6f7, transparent 44rem), var(--km-bg);
+}
+
+body { accent-color: var(--km-rose); }
+
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--km-rose);
+  outline-offset: 3px;
+}
+
+:where(input, textarea)::placeholder { color: var(--km-muted); opacity: 1; }
+
+::selection { color: var(--km-ink); background: var(--km-surface-strong); }

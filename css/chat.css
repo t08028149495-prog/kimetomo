@@ -20,10 +20,10 @@
   padding: 16px 10px;
   background: linear-gradient(
     180deg,
-    #23131c 0%,
-    #291520 100%
+    var(--km-paper) 0%,
+    var(--km-paper) 100%
   );
-  border: 1px solid #442b38;
+  border: 1px solid var(--km-line);
   border-radius: 18px;
   scroll-behavior: smooth;
 }
@@ -32,8 +32,8 @@
   align-self: center;
   padding: 5px 12px;
   border-radius: 999px;
-  background: #47303c;
-  color: #e4ced8;
+  background: var(--km-surface-strong);
+  color: var(--km-ink);
   font-size: 11px;
   margin: 9px 0;
 }
@@ -56,8 +56,8 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #5f3347;
-  color: #ffe6f1;
+  background: var(--km-rose);
+  color: var(--km-ink);
   font-size: 14px;
   font-weight: 700;
 }
@@ -86,7 +86,7 @@
 }
 
 #chat-feed .chat-sender {
-  color: #dba8c0;
+  color: var(--km-muted);
   font-size: 11px;
   padding-left: 5px;
 }
@@ -95,8 +95,8 @@
   width: fit-content;
   max-width: 100%;
   padding: 10px 13px;
-  background: #47303c;
-  color: #fff5fa;
+  background: var(--km-surface-strong);
+  color: var(--km-ink);
   border-radius: 15px 15px 15px 4px;
   font-size: 14px;
   line-height: 1.6;
@@ -105,13 +105,13 @@
 }
 
 #chat-feed .chat-message.mine .chat-bubble {
-  background: #b55581;
-  color: white;
+  background: var(--km-rose);
+  color: var(--km-ink);
   border-radius: 15px 15px 4px 15px;
 }
 
 #chat-feed .chat-time {
-  color: #ae919f;
+  color: var(--km-muted);
   font-size: 10px;
   white-space: nowrap;
   padding: 0 4px;
@@ -133,8 +133,8 @@
 
 #chat #chat-text {
   border-radius: 22px;
-  background: #36212c;
-  border: 1px solid #5f404f;
+  background: var(--km-paper);
+  border: 1px solid var(--km-line);
   padding: 13px 15px;
 }
 
@@ -157,44 +157,44 @@
 }
 
 /* 🌷 女性だけの部屋：申請カード・部屋の中の注意書き・知らせる欄 */
-.km-wroom-card{margin:12px 0;padding:12px 14px;border-radius:14px;background:#2b181f;border:1px solid #5e3a45}
-.km-wroom-card.inside{background:#26171d}
-.km-wroom-title{margin:0 0 6px;font-weight:800;color:#ffc2e1}
+.km-wroom-card{margin:12px 0;padding:12px 14px;border-radius:14px;background:var(--km-paper);border:1px solid var(--km-line)}
+.km-wroom-card.inside{background:var(--km-paper)}
+.km-wroom-title{margin:0 0 6px;font-weight:800;color:var(--km-rose)}
 .km-wroom-card .small{line-height:1.6}
-.km-wroom-conds{margin:4px 0 10px;padding-left:4px;list-style:none;font-size:13px;line-height:1.8;color:#dec6d1}
-.km-wroom-conds li.ok{color:#9fe0b4}
+.km-wroom-conds{margin:4px 0 10px;padding-left:4px;list-style:none;font-size:13px;line-height:1.8;color:var(--km-ink)}
+.km-wroom-conds li.ok{color:var(--km-success)}
 .km-wroom-state{margin:8px 0 0;font-size:14px}
-.km-wroom-card textarea,.km-wroom-card select{width:100%;padding:10px;margin:6px 0;border-radius:10px;border:1px solid #5e4350;background:#1c1017;color:white;font:inherit;font-size:16px}
-.km-wroom-report{margin-top:10px;padding-top:10px;border-top:1px solid #50353e}
-.km-wroom-h{margin:14px 0 4px;font-size:14px;color:#ffc2e1}
+.km-wroom-card textarea,.km-wroom-card select{width:100%;padding:10px;margin:6px 0;border-radius:10px;border:1px solid var(--km-control-line);background:var(--km-paper);color:var(--km-ink);font:inherit;font-size:16px}
+.km-wroom-report{margin-top:10px;padding-top:10px;border-top:1px solid var(--km-line)}
+.km-wroom-h{margin:14px 0 4px;font-size:14px;color:var(--km-rose)}
 .km-wroom-members{margin-top:12px}
-.km-wroom-member{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #503140}
+.km-wroom-member{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--km-line)}
 .km-wroom-member button{width:auto;margin:0;padding:6px 12px}
 .km-wroom-card.mini{padding:0;margin:8px 0;background:none;border:0}
-.km-wroom-open{width:100%;margin:0;border-color:#5e3a45!important;color:#ffc2e1!important}
-.km-wroom-pin>summary{cursor:pointer;font-weight:700;color:#ffc2e1;line-height:1.5;list-style:none}
+.km-wroom-open{width:100%;margin:0;border-color:var(--km-line)!important;color:var(--km-rose)!important}
+.km-wroom-pin>summary{cursor:pointer;font-weight:700;color:var(--km-rose);line-height:1.5;list-style:none}
 .km-wroom-pin>summary::-webkit-details-marker{display:none}
-.km-wroom-pin>summary::after{content:'▼ 開く';display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:#41242e;color:#ffc2e1;font-size:12px;font-weight:700;vertical-align:1px}
+.km-wroom-pin>summary::after{content:'▼ 開く';display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:var(--km-surface-strong);color:var(--km-rose);font-size:12px;font-weight:700;vertical-align:1px}
 .km-wroom-pin[open]>summary::after{content:'▲ たたむ'}
-.km-wroom-pin-body{margin-top:6px;white-space:pre-wrap;font-size:13px;line-height:1.7;color:#f2dfe8}
+.km-wroom-pin-body{margin-top:6px;white-space:pre-wrap;font-size:13px;line-height:1.7;color:var(--km-ink)}
 .km-wroom-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .km-wroom-acts button{width:auto;margin:0}
-.km-wroom-add{padding-bottom:10px;border-bottom:1px solid #503140}
-.km-wroom-add input{width:100%;padding:10px;margin:4px 0 6px;border-radius:10px;border:1px solid #5e4350;background:#1c1017;color:white;font:inherit;font-size:16px}
-.km-wroominv-note{width:100%;padding:10px;margin:6px 0;border-radius:10px;border:1px solid #5e4350;background:#1c1017;color:white;font:inherit;font-size:14px}
+.km-wroom-add{padding-bottom:10px;border-bottom:1px solid var(--km-line)}
+.km-wroom-add input{width:100%;padding:10px;margin:4px 0 6px;border-radius:10px;border:1px solid var(--km-control-line);background:var(--km-paper);color:var(--km-ink);font:inherit;font-size:16px}
+.km-wroominv-note{width:100%;padding:10px;margin:6px 0;border-radius:10px;border:1px solid var(--km-control-line);background:var(--km-paper);color:var(--km-ink);font:inherit;font-size:14px}
 /* 📷 AIで確認して入る */
-.km-wroom-ai{margin-top:12px;padding-top:12px;border-top:1px solid #50353e}
-.km-wroom-ai ul{margin:4px 0 8px;padding-left:18px;font-size:13px;line-height:1.7;color:#dec6d1}
+.km-wroom-ai{margin-top:12px;padding-top:12px;border-top:1px solid var(--km-line)}
+.km-wroom-ai ul{margin:4px 0 8px;padding-left:18px;font-size:13px;line-height:1.7;color:var(--km-ink)}
 .km-wroom-ai-agree{display:flex;align-items:flex-start;gap:8px;margin:6px 0 10px;font-size:13px;line-height:1.6}
 .km-wroom-ai-agree input{width:auto;margin:3px 0 0}
-.km-wroom-ai-pose{margin:6px 0;padding:10px 12px;border-radius:10px;background:#41242e;color:#ffe3f1;font-weight:700;line-height:1.6}
+.km-wroom-ai-pose{margin:6px 0;padding:10px 12px;border-radius:10px;background:var(--km-surface-strong);color:var(--km-rose);font-weight:700;line-height:1.6}
 .km-wroom-ai video{display:block;width:100%;max-height:60vh;margin:6px 0;border-radius:12px;background:#000;object-fit:cover;transform:scaleX(-1)}
 .km-wroom-ai-cam{position:relative}
-.km-wroom-ai-count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:800;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.7);pointer-events:none}
+.km-wroom-ai-count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:800;color:var(--km-on-accent);text-shadow:0 2px 12px rgba(0,0,0,.7);pointer-events:none}
 .km-wroom-ai-count[hidden]{display:none}
 .km-wroom-ai-shot{display:block;width:100%;max-height:60vh;margin:6px 0;border-radius:12px;background:#000;object-fit:contain;transform:scaleX(-1)}
-.km-wroom-ai-tips{margin:6px 0 8px;padding:8px 12px;border-radius:10px;background:#2e1a22}
-.km-wroom-ai-tips summary{cursor:pointer;font-size:13px;font-weight:700;color:#ffe3f1}
+.km-wroom-ai-tips{margin:6px 0 8px;padding:8px 12px;border-radius:10px;background:var(--km-surface)}
+.km-wroom-ai-tips summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--km-rose)}
 .km-wroom-ai-tips ul{margin:6px 0 2px}
 .km-wroom-ai-row{display:flex;gap:6px}
 .km-wroom-ai-row button{flex:1;margin:0}
@@ -227,31 +227,31 @@
 }
 /* 👥 女性だけの部屋のメンバー一覧（js/women-room.js の openMembers） */
 .km-wroom-mlist .km-wroom-h{margin-top:0}
-.km-wroom-mrow{display:flex;align-items:center;gap:10px;width:100%;margin:0;padding:8px 2px;border:0;border-top:1px solid #503140;border-radius:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.km-wroom-mrow{display:flex;align-items:center;gap:10px;width:100%;margin:0;padding:8px 2px;border:0;border-top:1px solid var(--km-line);border-radius:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer}
 .km-wroom-mav{flex:0 0 36px;width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;border-radius:50%;font-size:14px}
 .km-wroom-mav img{width:100%;height:100%;object-fit:cover;border-radius:50%}
 .km-wroom-mav.km-admin-ring{padding:2px;background:var(--km-gold-ring,#d9b45a)!important}
 .km-wroom-mav.km-manager-ring{padding:2px;background:var(--km-silver-ring,#c3c8cf)!important}
 .km-wroom-mname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* たたむ・閉じるボタン（固定メッセージ・メンバー一覧） */
-.km-wroom-fold-btn{display:block;width:100%!important;margin:10px 0 0!important;padding:9px!important;border-color:#5e3a45!important;color:#ffc2e1!important;font-weight:700}
+.km-wroom-fold-btn{display:block;width:100%!important;margin:10px 0 0!important;padding:9px!important;border-color:var(--km-line)!important;color:var(--km-rose)!important;font-weight:700}
 .km-wroom-mhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .km-wroom-mhead .km-wroom-h{margin:0}
-.km-wroom-x{width:auto!important;margin:0!important;padding:6px 12px!important;border-color:#5e3a45!important;color:#ffc2e1!important}
-.km-wroom-acts button.on{background:#41242e!important;color:#ffc2e1!important}
+.km-wroom-x{width:auto!important;margin:0!important;padding:6px 12px!important;border-color:var(--km-line)!important;color:var(--km-rose)!important}
+.km-wroom-acts button.on{background:var(--km-surface-strong)!important;color:var(--km-rose)!important}
 /* ↩️ グループチャットの返信（js/chat-reply.js） */
-.km-chat-react.reply{color:#ffc2e1}
-#chat-feed .km-chat-quote{display:flex;flex-direction:column;gap:1px;width:100%;margin:0 0 6px;padding:5px 9px;border:0;border-left:3px solid #ff9cc9;border-radius:8px;background:#00000038;color:inherit;text-align:left;font-size:12px;font-weight:400;line-height:1.4;min-height:0;cursor:pointer}
-#chat-feed .km-chat-quote strong{font-size:11px;color:#ffc2e1}
-#chat-feed .chat-message.mine .km-chat-quote{border-left-color:#fff;background:#ffffff26}
-#chat-feed .chat-message.mine .km-chat-quote strong{color:#fff}
+.km-chat-react.reply{color:var(--km-rose)}
+#chat-feed .km-chat-quote{display:flex;flex-direction:column;gap:1px;width:100%;margin:0 0 6px;padding:5px 9px;border:0;border-left:3px solid var(--km-control-line);border-radius:8px;background:var(--km-surface);color:inherit;text-align:left;font-size:12px;font-weight:400;line-height:1.4;min-height:0;cursor:pointer}
+#chat-feed .km-chat-quote strong{font-size:11px;color:var(--km-rose)}
+#chat-feed .chat-message.mine .km-chat-quote{border-left-color:#fff;background:var(--km-surface)}
+#chat-feed .chat-message.mine .km-chat-quote strong{color:var(--km-rose)}
 #chat-feed .km-chat-quote span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
-.km-chat-replybar{display:flex;align-items:center;gap:8px;margin-top:8px;padding:7px 8px 7px 12px;border-left:3px solid #ff9cc9;border-radius:14px 14px 4px 4px;background:#2a1820}
+.km-chat-replybar{display:flex;align-items:center;gap:8px;margin-top:8px;padding:7px 8px 7px 12px;border-left:3px solid var(--km-control-line);border-radius:14px 14px 4px 4px;background:var(--km-surface)}
 /* 返信の帯が出ているときは、入力欄を帯の真下にくっつける */
 #chat .km-chat-replybar:not(.hide)+.chat-compose{padding-top:4px}
 .km-chat-replybar-text{flex:1;min-width:0;display:flex;flex-direction:column;font-size:12px}
-.km-chat-replybar-text strong{color:#ffc2e1}
-.km-chat-replybar-text span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c4abb7}
-.km-chat-replybar-x{flex:none;background:none!important;color:#c4abb7!important;padding:6px 9px!important;font-size:14px;min-height:0}
+.km-chat-replybar-text strong{color:var(--km-rose)}
+.km-chat-replybar-text span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--km-muted)}
+.km-chat-replybar-x{flex:none;background:none!important;color:var(--km-muted)!important;padding:6px 9px!important;font-size:14px;min-height:0}
 #chat-feed .chat-message.km-chat-flash .chat-bubble{outline:3px solid transparent;outline-offset:2px;animation:km-chat-flash 2s ease-out}
 @keyframes km-chat-flash{0%,30%{outline-color:#ff9cc9}100%{outline-color:#ff9cc900}}
