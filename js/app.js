@@ -608,8 +608,8 @@ function kmIsAdminId(id){if(!id)return false;let s=window.kmAdminCache?.set;if(!
 function kimetomoCrown(){
   const crown=document.createElement('span');crown.className='kimetomo-crown';
   const icon=document.createElement('span');icon.className='kimetomo-crown-icon';icon.textContent='👑';
-  const label=document.createElement('span');label.className='kimetomo-crown-label';label.textContent='管理者';
-  crown.append(icon,label);crown.title='キメ友SNS 管理者';crown.setAttribute('aria-label','管理者');return crown;
+  const label=document.createElement('span');label.className='kimetomo-crown-label';label.textContent='開発者&管理者';
+  crown.append(icon,label);crown.title='キメ友SNS 開発者&管理者';crown.setAttribute('aria-label','開発者&管理者');return crown;
 }
 // 👑 管理者なら王冠、マネージャー（js/manager.js）ならシルバーの印（名前の下に出す）。どちらでもなければ null
 // 印は名前の下に出すため、1行分の箱（.km-badge-line）に入れて返す
