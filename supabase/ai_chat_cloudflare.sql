@@ -1,5 +1,5 @@
 -- Workers AI 用。チャット本文は保存せず、ユーザーIDと時刻だけを短期間保持する。
--- 合計50回/日の上限はCloudflare Durable Object側で原子的に管理する。
+-- 合計500回/日の上限はCloudflare Durable Object側で原子的に管理する。
 -- この公開RPCは個人ごとの上限だけを判定し、特定ユーザーによる全体枠の消費を防ぐ。
 create table if not exists public.kimetomo_ai_chat_requests (
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -50,7 +50,7 @@ begin
     into daily_total, per_minute
     from public.kimetomo_ai_chat_requests;
 
-  if daily_total >= 25 or per_minute >= 8 then
+  if daily_total >= 100 or per_minute >= 8 then
     return false;
   end if;
 
