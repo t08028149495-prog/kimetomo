@@ -212,8 +212,8 @@ function kmLastLoginText(dateTime,now=Date.now()){
 }
 function kmOrderAdminMembers(people,now=Date.now()){
   const recent=[],older=[],unknown=[];
-  const cutoff=now-2*KM_DAY_MS;
-  // サーバーの優先順を保ちながら、48時間以上と記録なしを一覧の末尾へ移す。
+  const cutoff=now-3*KM_DAY_MS;
+  // サーバーの優先順を保ちながら、3日以上と記録なしを一覧の末尾へ移す。
   for(const person of people){
     const at=Date.parse(person.last_sign_in_at);
     if(!Number.isFinite(at))unknown.push(person);
