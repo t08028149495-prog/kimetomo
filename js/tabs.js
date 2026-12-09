@@ -49,7 +49,7 @@
  }
  window.addEventListener('km-nav-ready',()=>{
    const url=new URL(location.href);
-   const target={push:'push-settings',dm:'km-dm-policy'};
+   const target={push:'push-settings',dm:'km-dm-policy',email:'km-email-box',profile:'km-profile-edit-btn'};
    const action=url.searchParams.get('aiHelp');
    if(window.kmActiveTab!=='profile'||!Object.hasOwn(target,action))return;
    const section=document.getElementById(target[action]);
@@ -61,8 +61,9 @@
    if(box)box.open=true;
    requestAnimationFrame(()=>{
      if(window.kmActiveTab!=='profile')return;
+     if(action==='profile'&&document.getElementById('km-profile-edit')?.classList.contains('hide'))section.click();
      section.scrollIntoView({block:'start'});
-     const focus=action==='dm'?section:section.querySelector('h2');
+     const focus=action==='push'?section.querySelector('h2'):action==='email'?section.querySelector('summary'):section;
      if(focus&&action==='push')focus.tabIndex=-1;
      focus?.focus({preventScroll:true});
    });

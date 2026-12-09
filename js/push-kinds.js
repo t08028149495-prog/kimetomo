@@ -43,29 +43,45 @@
   if(error){state.textContent='設定を読み込めませんでした。';loadedFor=null;return}
   off=new Set(data?.off_kinds||[]);discreet=data?.discreet===true;dCb.checked=discreet;state.textContent='';paint();
  }
+ function change(uid,kind,on){
+  if(!uid||typeof on!=='boolean'||(kind!=='discreet'&&!KINDS.some(([id])=>id===kind)))return Promise.resolve(false);
+  const apply=async()=>{
+   const c=sb();
+   if(!c||(await c.auth.getSession()).data.session?.user?.id!==uid)return false;
+   const read=await c.from('kimetomo_push_prefs').select('off_kinds,discreet').eq('user_id',uid).maybeSingle();
+   if(read.error||(await c.auth.getSession()).data.session?.user?.id!==uid)return false;
+   const next=new Set(read.data?.off_kinds||[]);
+   if(kind!=='discreet'){if(on)next.delete(kind);else next.add(kind)}
+   const result=kind==='discreet'
+    ? await c.rpc('kimetomo_set_push_discreet',{p_on:on})
+    : await c.rpc('kimetomo_set_push_off',{p_kinds:[...next]});
+   if(result.error||(kind==='discreet'?result.data!==on:!Array.isArray(result.data)||result.data.includes(kind)===on))return false;
+   window.kmDC?.mine.forget('push');
+   loadedFor=null;
+   void load().catch(()=>{});
+   return true;
+  };
+  const result=saving.then(apply);
+  saving=result.catch(()=>{});
+  return result;
+ }
+ window.kmAiPushKindChange=change;
  list.addEventListener('change',e=>{
   const cb=e.target.closest('input[data-kind]');if(!cb)return;
-  if(cb.checked)off.delete(cb.dataset.kind);else off.add(cb.dataset.kind);
-  const kinds=[...off];
+  const on=cb.checked;
   state.textContent='保存中…';
-  // 続けて押されても、押した順に保存する
-  saving=saving.then(async()=>{
-   let error=null;
-   window.kmDC?.mine.forget('push');
-   try{({error}=await sb().rpc('kimetomo_set_push_off',{p_kinds:kinds}))}catch(e){error=e}
-   state.textContent=error?'保存できませんでした。時間をおいてもう一度お試しください。':'保存しました。';
-  });
+  void change(loadedFor,cb.dataset.kind,on).then(ok=>{
+   if(!ok&&cb.checked===on)cb.checked=!on;
+   state.textContent=ok?'保存しました。':'保存できませんでした。時間をおいてもう一度お試しください。';
+  }).catch(()=>{if(cb.checked===on)cb.checked=!on;state.textContent='保存できませんでした。'});
  });
  dCb.addEventListener('change',()=>{
   const on=dCb.checked;
   state.textContent='保存中…';
-  saving=saving.then(async()=>{
-   let error=null;
-   window.kmDC?.mine.forget('push');
-   try{({error}=await sb().rpc('kimetomo_set_push_discreet',{p_on:on}))}catch(e){error=e}
-   if(error)dCb.checked=discreet;else discreet=on;
-   state.textContent=error?'保存できませんでした。時間をおいてもう一度お試しください。':'保存しました。';
-  });
+  void change(loadedFor,'discreet',on).then(ok=>{
+   if(!ok&&dCb.checked===on)dCb.checked=discreet;
+   state.textContent=ok?'保存しました。':'保存できませんでした。時間をおいてもう一度お試しください。';
+  }).catch(()=>{if(dCb.checked===on)dCb.checked=discreet;state.textContent='保存できませんでした。'});
  });
  // ログインして画面が使えるようになったら読み込む
  new MutationObserver(()=>{if(document.body.classList.contains('km-nav-ready'))load().catch(()=>{})})

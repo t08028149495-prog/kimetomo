@@ -146,6 +146,23 @@ function kmEmailPaint(r){const has=!!r?.email,ok=has&&r.verified;if(!kmEmailInpu
 async function kmEmailInvokeError(r){let m=r.error?.message||'送信に失敗しました';try{const j=await r.error.context.json();if(j?.error)m=j.error}catch{}return new Error(m)}
 $('km-email-save').onclick=async()=>{const b=$('km-email-save'),st=$('km-email-state'),email=$('km-email-input').value.trim();if(!email){st.textContent='メールアドレスを入力してください。';return}b.disabled=true;st.textContent='送信中…';try{const {data,error}=await client.rpc('kimetomo_set_email',{p_email:email});if(error)throw error;if(data==='sent'){const r=await client.functions.invoke('kimetomo-email',{body:{action:'send_verify'}});if(r.error)throw await kmEmailInvokeError(r)}if(kmEmailInput.value.trim()===email)delete kmEmailInput.dataset.kmDirty;await kmEmailLoad()}catch(e){st.textContent=safeError(e)}finally{b.disabled=false}};
 const kmEmailChecks=[$('km-email-reply'),$('km-email-dm')];
+window.kmAiEmailChange=async(uid,kind,on)=>{
+ if(!uid||current?.id!==uid||kmEmailPrefsSaving||!['dm','reply','both'].includes(kind)||typeof on!=='boolean')return false;
+ kmEmailPrefsSaving=true;++kmEmailLoadVersion;
+ kmEmailChecks.forEach(input=>{input.disabled=true});
+ try{
+  const {data,error}=await client.rpc('kimetomo_my_email');
+  const required=Array.isArray(data)?data[0]:data;
+  if(error||current?.id!==uid||!required?.verified)return false;
+  const {error:saveError}=await client.rpc('kimetomo_set_email_notify',{p_reply:kind==='dm'?null:on,p_dm:kind==='reply'?null:on});
+  if(saveError)throw saveError;
+  window.kmDC?.mine.forget('email');
+  return true;
+ }finally{
+  kmEmailPrefsSaving=false;
+  if(current)void kmEmailLoad();
+ }
+};
 for(const check of kmEmailChecks)check.onchange=async()=>{
  if(kmEmailPrefsSaving||!current)return;
  const uid=current.id,st=$('km-email-state');
@@ -169,6 +186,50 @@ $('km-email-remove').onclick=async()=>{if(!confirm('メールアドレスの登�
 // 書きかけがある間は、読み直しで入力欄を上書きしない（保存した・編集をやめた・ログアウトしたら元に戻す）
 for(const t of ['input','change'])$('km-profile-edit')?.addEventListener(t,e=>{if(e.target?.dataset)e.target.dataset.kmDirty='1'});
 function kmProfileFill(id,v){const e=$(id);if(e&&!e.dataset.kmDirty)e.value=v}
+// 設定画面とAI画面は同じ本人のプロフィールを部分更新する。
+async function kmWriteOwnProfilePatch(uid, row){
+ if(!uid||current?.id!==uid||!document.body.classList.contains('km-nav-ready'))throw new Error('ログインし直してください。');
+ const fields=Object.keys(row);
+ if(fields.length!==1||!['display_name','bio','gender','age_range','prefecture','dm_policy','gender_hidden','women_badge'].includes(fields[0]))throw new Error('この項目は変更できません。');
+ const update=()=>client.from('kimetomo_user_profiles').update(row).eq('user_id',uid).select('user_id');
+ let {data,error}=await update();
+ if(error)throw error;
+ if(data?.length)return;
+ if(current?.id!==uid)throw new Error('ログイン状態が変わりました。');
+ const name=window.kmMyName||current.user_metadata?.display_name||'メンバー';
+ ({error}=await client.from('kimetomo_user_profiles').insert({display_name:name,...row,user_id:uid}));
+ if(error?.code==='23505'&&current?.id===uid){
+  ({data,error}=await update());
+  if(!error&&!data?.length)throw new Error('プロフィールを保存できませんでした。');
+ }
+ if(error)throw error;
+}
+window.kmWriteOwnProfilePatch=kmWriteOwnProfilePatch;
+window.kmAiProfileChange=async function(uid,field,value){
+ if(!uid||current?.id!==uid||!document.body.classList.contains('km-nav-ready'))return false;
+ const options={gender:'my-profile-gender',age_range:'my-profile-age',prefecture:'my-profile-pref'};
+ if(field==='display_name'){
+  if(typeof value!=='string'||!value.trim()||value.length>60)return false;
+  const {data:allowed,error}=await client.rpc('kimetomo_imp_name_ok',{p_name:value});
+  if(error||allowed!==true||current?.id!==uid)return false;
+  if(value.toLowerCase()!==String(window.kmMyName||'').toLowerCase()){
+   const {data:taken,error:check}=await client.rpc('kimetomo_name_taken',{p_name:value.normalize('NFC')});
+   if(check||taken!==false||current?.id!==uid)return false;
+  }
+ }else if(field==='bio'){
+  if(typeof value!=='string'||value.length>200)return false;
+ }else if(Object.hasOwn(options,field)){
+  if(value!==null&&![...($(options[field])?.options||[])].some(option=>option.value===value))return false;
+ }else return false;
+ await kmWriteOwnProfilePatch(uid,{[field]:value});
+ if(current?.id===uid){
+  window.kmDC?.authors.forget(uid);
+  window.kmDC?.mine.forget('profile');
+  if(field==='prefecture')window.kmPrefSet?.(uid,value);
+  void loadMyProfile();
+ }
+ return true;
+};
 function kmProfileClean(){
  const dirty=$('km-profile-edit')?.querySelectorAll('[data-km-dirty]')||[];
  for(const input of dirty)delete input.dataset.kmDirty;
