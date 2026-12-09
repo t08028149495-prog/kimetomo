@@ -1,4 +1,5 @@
 import { supportContext, publishedContext, KNOWLEDGE_REVISION } from './support.js';
+import { searchPublicWeb } from "./web-search.js";
 const MODEL = "@cf/openai/gpt-oss-20b";
 const NEWS_API_URL = "https://freenewsapi.ai/v1/search";
 const MAX_MESSAGE_LENGTH = 300;
@@ -264,7 +265,7 @@ async function getPublishedFaq(env, authorization, message, history) {
 
 async function handle(request, env) {
   if (request.method === "GET" && new URL(request.url).pathname === "/health") {
-    return json({ status: "ok", provider: "cloudflare", model: MODEL, knowledgeRevision: KNOWLEDGE_REVISION });
+    return json({ status: "ok", provider: "cloudflare", model: MODEL, knowledgeRevision: KNOWLEDGE_REVISION, webSearchConfigured: true });
   }
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (request.method !== "POST") return json({ status: "method_not_allowed" }, 405);
@@ -298,6 +299,8 @@ async function handle(request, env) {
   const continuation = cleanContinuation(body.continuation);
   const saveContinuation = body.saveContinuation === true;
   const preferences = cleanPreferences(body.preferences);
+  const web = saveContinuation || body.mode === "help" ? null : await searchPublicWeb(message, env, MODEL);
+  if (web) return json({ status: "chatted", ...web, news: null });
   const [news, published] = saveContinuation ? [null, ""] : await Promise.all([
     body.mode === "help" ? null : getLocalNews(member.region, env),
     getPublishedFaq(env, authorization, message, history),
