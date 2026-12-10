@@ -202,6 +202,7 @@
     nudge().catch(() => {});
   });
 
+  const help = document.getElementById('km-push-help-device')?.closest('details');
   const helpDevice = document.getElementById('km-push-help-device');
   if (helpDevice) {
     const guides = ['ios', 'android', 'desktop'].map(
