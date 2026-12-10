@@ -11,7 +11,25 @@ self.addEventListener('activate', event => {
 const KM_PRIVATE_IMAGE = /^https:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\/object\/sign\/(kimetomo-profile-avatars|kimetomo-post-images|circle-private-media)\//;
 self.addEventListener('fetch', event => {
   const req = event.request;
-  if (req.method !== 'GET' || !KM_PRIVATE_IMAGE.test(req.url)) return;
+  if (req.method !== 'GET') return;
+  if (req.mode === 'navigate' && new URL(req.url).origin === self.location.origin) {
+    event.respondWith(fetch(req).catch(() => new Response(`<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>キメ友SNS｜接続できません</title>
+<style>
+body{font:1rem/1.6 system-ui,sans-serif;margin:0;background:#faf9fb;color:#211924}
+main{max-width:32rem;margin:12vh auto;padding:1.25rem}
+a{display:inline-block;padding:.7rem 1rem;background:#743958;color:white;border-radius:.5rem}
+</style>
+<main><h1>キメ友SNSに接続できません</h1>
+<p>インターネット接続を確認して、もう一度読み込んでください。</p>
+<a href="">もう一度読み込む</a></main></html>`, {
+      status: 503,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+    })));
+    return;
+  }
+  if (!KM_PRIVATE_IMAGE.test(req.url)) return;
   event.respondWith(fetch(req, { cache: 'no-store' }));
 });
 
