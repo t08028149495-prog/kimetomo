@@ -18,6 +18,7 @@
   if(live){fill(text,v)}
   box.classList.toggle('hide',!live||closed===stamp);
   if(state){if(live){const h=Math.ceil((until-Date.now())/3600000);state.textContent='📌 表示中・あと'+(h>=24?Math.floor(h/24)+'日'+(h%24?h%24+'時間':''):h+'時間')}else state.textContent=v?'⚪ 期限切れ（非表示）':'⚪ なし'}
+  remove?.classList.toggle('hide',!live);
   if(input&&document.activeElement!==input&&!input.dataset.touched)input.value=v;
  }
  body.onclick=()=>{const o=box.classList.toggle('open');body.setAttribute('aria-expanded',String(o))};

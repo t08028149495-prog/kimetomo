@@ -73,7 +73,10 @@
   );
   // 女性だけの部屋：入れる人・参加中の人には、いちばん上に出して目立たせる。ほかの人は4番目
   const room=roomItem();if(wr?.kind==='open'||wr?.kind==='member')list.prepend(room);else list.insertBefore(room,list.children[3]||null);
-  box.replaceChildren(mk('h3','km-wg-title','🌷 女性に便利な機能紹介'),mk('p','small km-wg-lead','気になることがあれば、ひとりで抱えずに通報や管理者への連絡をしてください。'),list);
+  const guide=mk('details','km-email-box');
+  guide.open=box.querySelector(':scope > details')?.open??false;
+  guide.append(mk('summary','km-wg-title','🌷 女性に便利な機能紹介'),mk('p','small km-wg-lead','気になることがあれば、ひとりで抱えずに通報や管理者への連絡をしてください。'),list);
+  box.replaceChildren(guide);
  }
  // loadMyProfile（js/app.js）から、保存されている性別を渡してもらう
  window.kmWomenGuide=g=>{female=g!=='male';if(g!==gender){gender=g||'';wrAt=0}paint();loadRoom().then(()=>{if(female)paint()})};

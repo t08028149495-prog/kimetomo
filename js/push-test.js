@@ -43,6 +43,12 @@
   const settings = document.getElementById('push-settings');
   if (settings) {
     const test = control(() => ({ client: window.client, user: window.current }));
-    if (test) settings.append(test);
+    const toggle = document.getElementById('kimetomo-push-button');
+    if (test && toggle) {
+      const sync = () => { test.hidden = toggle.dataset.on !== '1'; };
+      sync();
+      new MutationObserver(sync).observe(toggle, { attributes: true, attributeFilter: ['data-on'] });
+      settings.append(test);
+    }
   }
 })();
