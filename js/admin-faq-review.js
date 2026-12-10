@@ -127,6 +127,7 @@
             card.remove();
             offset = Math.max(0, offset - 1);
             status.textContent = message;
+            window.kmLoadAdminTodo?.();
           }
         } catch (error) {
           if (active()) feedback.textContent = error.code === '40001'
@@ -157,6 +158,7 @@
 
   function setupChatSuggestions(admin) {
     const queue = document.createElement('details');
+    queue.id = 'km-faq-chat-questions';
     queue.className = 'km-email-box';
     queue.innerHTML = `
       <summary>チャットから届いた質問</summary>
@@ -231,6 +233,7 @@
           if (error) throw error;
           if (!active()) return;
           card.remove();
+          window.kmLoadAdminTodo?.();
           const remaining = list.childElementCount;
           queue.querySelector('[role="status"]').textContent = publishing
             ? 'FAQを公開しました。'

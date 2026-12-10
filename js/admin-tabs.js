@@ -5,7 +5,7 @@
  const h2=admin.querySelector(':scope > h2');if(!h2)return;
  const groups=[
   {key:'watch',label:'🛡 見守り',ids:['km-report-fold','km-flag-fold','km-bugadm-fold','km-wroom-fold','km-ban-panel','km-admin-stats']},
-  {key:'ops',label:'📣 運営',ids:['km-pin-fold','km-mascot-fold','km-room-fold','room-admin-tools','km-support-fold','km-faq-review']},
+  {key:'ops',label:'📣 運営',ids:['km-pin-fold','km-mascot-fold','km-room-fold','room-admin-tools','km-support-fold','km-faq-review','km-faq-chat-questions']},
   {key:'invite',label:'👥 招待',ids:['km-openinv-fold','km-waitlist-fold','km-wroominv-fold','km-invlog-fold']},
   {key:'settings',label:'⚙️ 設定',ids:['km-mfa-fold']}
  ];
@@ -61,7 +61,10 @@
  async function loadTodo(){
   const c=window.client;if(!c||!window.kmIsAdmin)return;if(loading){again=true;return}loading=true;again=false;todoAt=Date.now();
   try{
-   const [fl,bu,wq,wr,rp]=await Promise.all([c.rpc('kimetomo_admin_flagged'),c.rpc('kimetomo_admin_bug_reports'),c.rpc('kimetomo_admin_room_requests'),c.rpc('kimetomo_admin_room_reports'),c.rpc('kimetomo_admin_reports')]);
+   const [fl,bu,wq,wr,rp,faq,questions]=await Promise.all([c.rpc('kimetomo_admin_flagged'),c.rpc('kimetomo_admin_bug_reports'),c.rpc('kimetomo_admin_room_requests'),c.rpc('kimetomo_admin_room_reports'),c.rpc('kimetomo_admin_reports'),
+     c.from('kimetomo_help_faq_reviews').select('id',{count:'exact',head:true}).eq('status','pending'),
+     c.from('kimetomo_help_faq_suggestions').select('id',{count:'exact',head:true})
+   ]);
    const day=Date.now()-864e5;
    // 一覧を開いて見た分は数えない（js/soft-filter.js が見た印を残す）
    let seen=0;try{seen=Number(localStorage.getItem('km-flag-seen')||0)}catch{}
@@ -70,10 +73,12 @@
     ['⚠️ まだ見ていない気になる投稿',(fl.data||[]).filter(x=>new Date(x.created_at).getTime()>day&&Number(x.id)>seen).length,'km-flag-fold'],
     ['🌷 女性だけの部屋の申請',(wq.data||[]).filter(x=>x.status==='pending').length,'km-wroom-fold'],
     ['🚩 女性だけの部屋からの知らせ',(wr.data||[]).filter(x=>x.status==='open').length,'km-wroom-fold'],
-    ['🐞 未対応の不具合報告',(bu.data||[]).filter(x=>x.status==='new'||x.status==='checking').length,'km-bugadm-fold']
+    ['🐞 未対応の不具合報告',(bu.data||[]).filter(x=>x.status==='new'||x.status==='checking').length,'km-bugadm-fold'],
+    ['FAQ改善候補',faq.count||0,'km-faq-review'],
+    ['チャットから届いた質問',questions.count||0,'km-faq-chat-questions']
    ].filter(x=>x[1]>0);
    // 読み込みに失敗しても止まらず 0件 に見えてしまうので、失敗したものは名前を出す
-   const failed=[[rp,'通報'],[fl,'気になる投稿'],[wq,'女性だけの部屋の申請'],[wr,'女性だけの部屋からの知らせ'],[bu,'不具合報告']].filter(([r])=>r.error).map(([,name])=>name);
+   const failed=[[rp,'通報'],[fl,'気になる投稿'],[wq,'女性だけの部屋の申請'],[wr,'女性だけの部屋からの知らせ'],[bu,'不具合報告'],[faq,'FAQ改善候補'],[questions,'チャットから届いた質問']].filter(([r])=>r.error).map(([,name])=>name);
    if(failed.length)console.warn('admin todo: 読み込めなかったもの',failed,[rp,fl,wq,wr,bu].map(r=>r.error).filter(Boolean));
    paintTodo(list,failed);
    // 次に開いたとき（アプリを開き直したときも）すぐ出せるように端末に覚えておく（失敗があったときは覚えない）

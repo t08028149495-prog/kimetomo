@@ -1146,6 +1146,7 @@ async function kmLoadNotifications(){
   if(error)throw error;
   if(!current||current.id!==userId)return;
   const raw=data||[],notices=kmGroupNotices(raw),unread=notices.filter(n=>!n.read_at).length;
+  $('km-notify-readall').classList.toggle('hide',unread===0);
   kmNoticeUnreadIds=raw.filter(n=>!n.read_at&&n.kind!=='dm').map(n=>n.id);
   kmNoticeDmLeft=new Set(raw.filter(n=>!n.read_at&&n.kind==='dm').map(n=>n.actor_id)).size;
   kmSetDmBadge(raw.filter(n=>!n.read_at&&n.kind==='dm').length);
