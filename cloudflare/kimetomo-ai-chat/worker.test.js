@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import worker from './worker.js';
 import { supportContext } from './support.js';
 import { readModelStream } from './chat-stream.js';
+import { selectReplyStyle } from './learning.js';
 
 function fixture(t, { approved = true, allowed = true, failFaq = false, faqPages, publicFetch } = {}) {
   const calls = [];
@@ -35,6 +36,36 @@ function fixture(t, { approved = true, allowed = true, failFaq = false, faqPages
   });
   return { env, calls, request, prompt: () => prompt };
 }
+
+test('rates a supported answer without sending the conversation to the rating store', async t => {
+  const f = fixture(t);
+  f.env.GLOBAL_DAILY_LIMIT.get = () => ({ fetch: async (url, init) => {
+    if (url.endsWith('/claim')) {
+      assert.deepEqual(JSON.parse(init.body), { topic: 'notifications', member: 'member' });
+      return Response.json({ allowed: true, learning: { style: 1, ticket: 'issued-ticket' } });
+    }
+    assert.match(url, /\/feedback$/);
+    assert.deepEqual(JSON.parse(init.body), { member: 'member', ticket: 'issued-ticket', helpful: false });
+    return new Response(null, { status: 204 });
+  } });
+  const chat = await worker.fetch(f.request({ message: '通知が届かない', rateable: true }), f.env);
+  assert.equal((await chat.json()).feedbackTicket, 'issued-ticket');
+  assert.match(f.prompt()[0].content, /今すぐ試せる最初の一手/);
+  const feedback = await worker.fetch(new Request('https://ai.example/feedback', {
+    method: 'POST', headers: { Authorization: 'Bearer member-session' },
+    body: JSON.stringify({ ticket: 'issued-ticket', helpful: false, message: 'discard this' }),
+  }), f.env);
+  assert.equal((await feedback.json()).status, 'recorded');
+  assert.equal(f.calls.filter(url => url.includes('/rpc/kimetomo_ai_chat_claim')).length, 1);
+});
+
+test('favors better-rated guidance only with enough evidence and keeps a comparison group', () => {
+  const rows = [{ style: 0, yes: 0, total: 10 }, { style: 1, yes: 10, total: 10 }];
+  assert.equal(selectReplyStyle(rows, 8), 1);
+  assert.equal(selectReplyStyle(rows, 9), 0);
+  assert.equal(selectReplyStyle([{ ...rows[0], total: 9 }, rows[1]], 8), 0);
+  assert.equal(selectReplyStyle([{ ...rows[0], yes: 10 }, { ...rows[1], yes: 0 }], 1), 0);
+});
 
 test('streams answer text without exposing model reasoning', async t => {
   const f = fixture(t);
