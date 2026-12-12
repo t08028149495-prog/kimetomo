@@ -59,6 +59,10 @@ function approvedPushEndpoint(raw: string): string | null {
     return null;
   }
   if (url.protocol !== "https:" || url.port || url.username || url.password || url.hash) return null;
+  // Chromium の FCM 登録先。Google の他のパスは配信に使わない。
+  if (url.hostname === "jmt17.google.com") {
+    return /^\/fcm\/send\/[^/]+$/.test(url.pathname) && !url.search ? url.href : null;
+  }
   if (!PUSH_HOSTS.has(url.hostname) && !/^[a-z0-9-]+\.notify\.windows\.com$/.test(url.hostname)) return null;
   return url.href;
 }
