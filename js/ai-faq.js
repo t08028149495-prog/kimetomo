@@ -78,20 +78,26 @@
           <div data-saved-post-results hidden></div>
           <details class="small km-ai-feedback" data-chat-feedback hidden>
             <summary>回答の改善に協力する</summary>
+            <div data-chat-rating hidden>
+              <p>この回答は役に立ちましたか？ 評価を送ると、質問の種類と評価が今後の案内の改善に使われます。</p>
+              <button type="button" class="ghost" data-helpful="yes">役に立った</button>
+              <button type="button" class="ghost" data-helpful="no">役に立たなかった</button>
+              <p role="status"></p>
+            </div>
             <form>
               <label for="km-ai-feedback-question">キメ友の使い方で、解決しなかったこと</label>
               <p id="km-ai-feedback-note">個人情報を除いて質問を書き直してください。ここに書いた文だけが運営に届きます。運営が確認し、FAQの改善に使います。</p>
               <textarea id="km-ai-feedback-question" rows="2" minlength="5" maxlength="300" required aria-describedby="km-ai-feedback-note"></textarea>
               <button type="submit" class="ghost">質問を運営に送る</button>
             </form>
-            <p role="status"></p>
+            <p role="status" data-chat-suggestion-status></p>
           </details>
           <div data-chat-recovery hidden><a class="km-ai-faq-action" href="./guide.html">使い方ガイドを開く</a></div>
           <p class="small km-ai-chat-note" id="km-ai-chat-note">個人情報や秘密は書かないでね。</p>
           <details class="small km-ai-chat-privacy">
             <summary>会話の送信と保存について</summary>
             <p>返信を作るため、メッセージ、直近3往復と同じ会話中の前の発言の一部、返し方の好みや話題に合う趣味をCloudflareに送ります。会話の練習は、この画面を開いている間だけです。</p>
-            <p>通常の会話はキメ友のサーバーには保存しません。回答の改善に協力するときは、自分で書き直して送った質問だけを運営が確認します。</p>
+            <p>通常の会話はキメ友のサーバーには保存しません。評価を送ると、質問の種類、案内の出し方、評価を今後の案内に使います。同じ人の評価を重ねて数えないよう、アカウントから作った照合用の値も記録します。これらの記録は28日が過ぎたら順次削除します。書き直して運営に送った質問は、運営が確認してFAQの改善に使います。</p>
             <p data-history-policy></p>
             <p>「今日は聞いてほしい」は開いている間の希望として扱います。「これからもまず聞いてほしい」のように伝えると、普段の好みとしてこのブラウザーに残せます。「好みを忘れて」と送ると消せます。</p>
             <p>「この話、次も続けたい」と送ると、直近の会話から短いメモを作ってこのブラウザーに残せます。メモは新しい順に5件までです。「前の話の続き」や「釣りの話の続き」で呼び出せます。呼び出したメモは返答を作るためにCloudflareに送ります。「続きのメモを見せて」「続きのメモを全部消して」も使えます。</p>
@@ -469,7 +475,10 @@
     const feedbackForm = feedback.querySelector('form');
     const feedbackInput = feedbackForm.querySelector('textarea');
     const feedbackSend = feedbackForm.querySelector('button');
-    const feedbackStatus = feedback.querySelector('[role="status"]');
+    const feedbackStatus = feedback.querySelector('[data-chat-suggestion-status]');
+    const rating = feedback.querySelector('[data-chat-rating]');
+    const ratingStatus = rating.querySelector('[role="status"]');
+    const ratingButtons = [...rating.querySelectorAll('button')];
     const limit = 20;
     const noteLimit = 5;
     const prefix = 'km-personal-ai-v1:';
@@ -480,6 +489,7 @@
     let temporaryPreferences = {};
     let pending;
     let reporting;
+    let ratingVote;
     let draftSetting;
     let settingSave;
     const attachment = setupScreenshot(panel, status, () => !!key && !pending && available());
@@ -630,6 +640,9 @@
       practiceEnd.disabled = !!pending;
       welcome.hidden = history.length > 0 || !!pending?.message;
       feedback.hidden = history.length === 0;
+      rating.hidden = !ratingVote || history.at(-1) !== ratingVote.turn || !!pending?.message;
+      ratingStatus.textContent = ratingVote?.status || '';
+      for (const button of ratingButtons) button.disabled = !!(ratingVote?.sending || ratingVote?.done);
       transcript.replaceChildren(...history.map(turn => {
         const row = document.createElement('li');
         const message = document.createElement('p');
@@ -809,6 +822,7 @@
       attachment.clear();
       attachment.busy(false);
       reporting = undefined;
+      ratingVote = undefined;
       feedbackInput.value = '';
       feedbackStatus.textContent = '';
       feedbackSend.disabled = false;
@@ -827,6 +841,42 @@
       if (mode !== 'save' || !key || (event.key !== key && event.key !== null)) return;
       history = read();
       render();
+    });
+
+    for (const button of ratingButtons) button.addEventListener('click', async () => {
+      syncAccount();
+      const { client, user } = session();
+      const vote = ratingVote;
+      if (!client || !vote || rating.hidden || vote.sending || vote.done) return;
+      const active = () => ratingVote === vote && available() && session().user?.id === user.id;
+      vote.sending = true;
+      vote.status = '送信中…';
+      render();
+      try {
+        const { data, error } = await client.auth.getSession();
+        if (!active()) return;
+        const token = data?.session?.access_token;
+        if (error || !token || (data.session.user?.id && data.session.user.id !== user.id)) throw new Error('Session changed');
+        const response = await fetch(KIMETOMO_AI_CHAT_URL + '/feedback', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ticket: vote.ticket, helpful: button.dataset.helpful === 'yes' }),
+        });
+        if (!active()) return;
+        if (response.status === 400) {
+          vote.done = true;
+          vote.status = 'この回答の評価は受け付けを終了しました。';
+        } else {
+          if (!response.ok) throw new Error('Could not send rating');
+          vote.done = true;
+          vote.status = '評価を受け付けました。';
+        }
+      } catch {
+        vote.status = '評価を送れませんでした。もう一度お試しください。';
+      } finally {
+        vote.sending = false;
+        if (active()) render();
+      }
     });
 
     feedbackForm.addEventListener('submit', async event => {
@@ -872,7 +922,7 @@
       recovery.hidden = false;
     }
 
-    function finishTurn(message, answer, { sources, setting, proposal, report, actions, local = false } = {}) {
+    function finishTurn(message, answer, { sources, setting, proposal, report, actions, feedbackTicket, local = false } = {}) {
       if (pending) pending.message = '';
       const turn = { user: message, assistant: answer, ...(setting ? { setting } : {}), ...(Array.isArray(sources) ? { sources: sources.slice(0, 3) } : {}), ...(local ? { local } : {}) };
       const sameKind = history.filter(item => !!item.local === local);
@@ -884,6 +934,7 @@
       if (actions) turn.actions = actions;
       if (!local) liveTurns = [...liveTurns, turn].slice(-9);
       history = [...history.filter(item => item !== oldest), turn];
+      ratingVote = !local && typeof feedbackTicket === 'string' ? { turn, ticket: feedbackTicket } : undefined;
       if (proposal) draftSetting = { proposal, turn, account, expires: Date.now() + 120000 };
       status.textContent = '';
       if (mode === 'save' && !local) save();
@@ -1062,7 +1113,7 @@
             message, history: recent, preferences: practiceRequest ? undefined : preferences, continuation: continuation || undefined,
             conversationDetails: details.length ? details : undefined,
             practice: practiceRequest,
-            saveContinuation: command.action === 'save' || undefined, stream: command.action !== 'save',
+            saveContinuation: command.action === 'save' || undefined, stream: command.action !== 'save', rateable: true,
           }),
         });
         const data = response.headers.get('content-type')?.includes('application/x-ndjson')
@@ -1100,7 +1151,7 @@
           finishTurn(message, data.answer, { local: true });
           return;
         }
-        finishTurn(message, data.answer, { sources: data.sources, local: !!image });
+        finishTurn(message, data.answer, { sources: data.sources, feedbackTicket: data.feedbackTicket, local: !!image });
         updatePreferences(changes.filter(change => !change.once), true);
       } catch {
         if (active()) showSendFailure();

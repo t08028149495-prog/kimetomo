@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import { parseHTML } from 'linkedom';
 
-function chatFixture({ lite = false, store = new Map(), sources, notification, member, answer = 'DMに写真は添付できません。<script>bad()</script>' } = {}) {
+function chatFixture({ lite = false, store = new Map(), sources, notification, member, feedbackTicket, answer = 'DMに写真は添付できません。<script>bad()</script>' } = {}) {
   const { window } = parseHTML('<html><body class="km-nav-ready"><div id="km-ai-faq-home"></div></body></html>');
   const calls = [];
   const reports = [];
@@ -27,7 +27,7 @@ function chatFixture({ lite = false, store = new Map(), sources, notification, m
     fetch: async (url, init) => {
       calls.push({ url, body: JSON.parse(init.body) });
       if (calls.at(-1).body.saveContinuation) return Response.json({ status: 'continuation', note: '週末の釣りに向けて、持ち物を相談したい。' });
-      return Response.json({ status: 'chatted', answer, sources });
+      return Response.json({ status: 'chatted', answer, sources, feedbackTicket });
     },
   });
   for (const name of ['ai-settings.js', 'ai-member.js', 'ai-faq.js']) {
@@ -40,6 +40,26 @@ function chatFixture({ lite = false, store = new Map(), sources, notification, m
   const send = async message => { input.value = message; await submit(form); };
   return { window, doc, submit, form, input, calls, reports, send, store, signIn(id) { account = id; } };
 }
+
+test('only shares the rating and ticket when a user chooses to rate the latest answer', async () => {
+  const f = chatFixture({ feedbackTicket: 'signed-ticket' });
+  const rating = f.doc.querySelector('[data-chat-rating]');
+  assert.equal(rating.hidden, true);
+  await f.send('アンケートの作り方を教えて');
+  assert.equal(f.calls.length, 1);
+  assert.equal(rating.hidden, false);
+  const helpful = rating.querySelector('[data-helpful="yes"]');
+  helpful.click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(f.calls.length, 2);
+  assert.match(f.calls[1].url, /\/feedback$/);
+  assert.deepEqual(f.calls[1].body, { ticket: 'signed-ticket', helpful: true });
+  assert.equal(helpful.disabled, true);
+  assert.equal([...f.store.values()].some(value => value.includes('signed-ticket')), false);
+  f.signIn('another-account');
+  f.window.dispatchEvent(new f.window.Event('km-lite-result'));
+  assert.equal(rating.hidden, true);
+});
 
 test('opens reporting from chat without sending the link to the model', async () => {
   const f = chatFixture();
@@ -164,7 +184,7 @@ test('one chat form handles support questions, follow-ups and casual messages', 
   feedbackInput.value = '  DMに写真を添付できますか？  ';
   await submit(feedbackForm);
   assert.deepEqual(reports, [['kimetomo_help_faq_suggest', { p_question: 'DMに写真を添付できますか？' }]]);
-  assert.match(feedback.querySelector('[role="status"]').textContent, /受け付けました/);
+  assert.match(feedback.querySelector('[data-chat-suggestion-status]').textContent, /受け付けました/);
   assert.equal(feedbackInput.value, '');
 });
 
