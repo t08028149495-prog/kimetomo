@@ -153,7 +153,7 @@ body.km-nav-ready .brand .muted{display:none}
     padding:4px max(6px,env(safe-area-inset-left)) calc(4px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-right))!important;
     gap:0!important}
   .km-bottom-nav a,.km-bottom-nav button{min-height:50px!important;gap:2px!important;padding:4px 0 2px!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:var(--ig-sub)!important;position:relative}
-  .km-bottom-nav a>span:not(.km-icon):not(.km-nav-badge),.km-bottom-nav button>span:not(.km-icon):not(.km-nav-badge){font-size:10px;line-height:1.2;font-weight:600;white-space:nowrap;letter-spacing:0}
+  .km-bottom-nav a>span:not(.km-icon):not(.km-nav-badge),.km-bottom-nav button>span:not(.km-icon):not(.km-nav-badge){font-size:10px;line-height:1.2;font-weight:600;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center;letter-spacing:0}
   .km-bottom-nav .km-current{color:var(--km-rose)!important}
   .km-bottom-nav .km-current .km-icon:not(.km-ai-tab-art){
     background:var(--km-surface-strong);border-radius:11px;width:40px;height:29px
@@ -328,11 +328,11 @@ body>header strong{font-family:'Zen Maru Gothic',sans-serif}
   .km-mood-list{flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;max-height:none!important;scrollbar-width:thin}
   body.km-nav-ready .brand{display:none}
   body.km-nav-ready main{padding-top:20px}
-  .km-bottom-nav{border-right:1px solid var(--ig-line)!important;box-shadow:none!important;width:244px;padding:28px 12px!important}
+  .km-bottom-nav{border-right:1px solid var(--ig-line)!important;box-shadow:none!important;width:244px;padding:28px 12px!important;overflow-y:auto;scrollbar-width:thin}
   body.km-nav-ready{padding-left:244px}
   .km-bottom-nav::before{display:none}
   .km-nav-brand{
-    display:flex;align-items:center;gap:11px;margin:4px 10px 24px;padding-block:4px;
+    display:flex;flex:none;align-items:center;gap:11px;margin:4px 10px 24px;padding-block:4px;
     color:var(--km-ink);font-family:'Zen Maru Gothic',sans-serif;font-size:22px;font-weight:700
   }
   .km-nav-brand img{border-radius:11px}
@@ -346,6 +346,11 @@ body>header strong{font-family:'Zen Maru Gothic',sans-serif}
   body.km-nav-ready #km-notify-button:hover{background:var(--ig-bg2)!important}
   .timeline-post .km-post-img{margin:10px 0 4px;border-radius:6px;overflow:hidden;border:1px solid var(--ig-line)}
   #km-notify-panel:not(.hide){background:var(--km-paper)!important;border:1px solid var(--ig-line)!important;border-radius:12px!important;padding:16px!important;backdrop-filter:none!important}
+}
+
+/* 通知ボタンと左メニューが重ならないように、低い画面ではメニュー内をスクロールする。 */
+@media (min-width:900px) and (max-height:540px){
+  body.km-nav-ready:has(#km-notify-button) .km-bottom-nav{bottom:84px}
 }
 
 /* ───── 👑 管理者のアイコンだけ金色の輪（js で km-admin-ring を付ける。ほかの人は今までどおり） ───── */
