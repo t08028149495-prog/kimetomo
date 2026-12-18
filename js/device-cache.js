@@ -19,48 +19,62 @@
   for(const [key,entry] of avatarCache)removeAvatar(key,entry);
   avatarOwner=null;
  }
- async function avatarUrl(api,uid,path){
+ // 非公開の写真はページのメモリだけに置き、表示し直すときに再利用する。
+ async function avatarUrl(api,uid,path,original=false){
+  if(!uid||!path)return null;
   if(avatarOwner!==uid){clearAvatars();avatarOwner=uid}
-  const saved=avatarCache.get(path);
-  if(saved)return saved.promise;
+  const key=original?path:avatarThumbPath(path);
+  const saved=avatarCache.get(key);
+  if(saved){
+   avatarCache.delete(key);avatarCache.set(key,saved);
+   return saved.promise;
+  }
   const entry={};
   entry.promise=(async()=>{
    try{
     const bucket=api.storage.from(AVATARS);
     const options={cache:'no-store'};
-    let {data,error}=await bucket.download(avatarThumbPath(path),{},options);
-    if(error&&String(error.statusCode||error.status)==='404'){
+    let {data,error}=await bucket.download(key,{},options);
+    if(!original&&error&&String(error.statusCode||error.status)==='404'){
      ({data,error}=await bucket.download(path,{},options));
     }
-    if(avatarCache.get(path)!==entry)return null;
-    if(error||!data?.size){removeAvatar(path,entry);return null}
+    if(avatarCache.get(key)!==entry)return null;
+    if(error||!data?.size){removeAvatar(key,entry);return null}
     entry.url=URL.createObjectURL(data);
-    entry.timer=setTimeout(()=>removeAvatar(path,entry),5*60000);
+    entry.timer=setTimeout(()=>removeAvatar(key,entry),(original?5:15)*60000);
     return entry.url;
    }catch{
-    if(avatarCache.get(path)===entry)removeAvatar(path,entry);
+    if(avatarCache.get(key)===entry)removeAvatar(key,entry);
     return null;
    }
   })();
-  avatarCache.set(path,entry);
-  if(avatarCache.size>128){
+  avatarCache.set(key,entry);
+  if(avatarCache.size>192){
    const [key,old]=avatarCache.entries().next().value;
    removeAvatar(key,old);
   }
   return entry.promise;
  }
  const avatarSelector='img[data-km-avatar]';
+ const avatarModeKey='avatar-savings-v2';
  let avatarMode={enabled:false,until:0,pending:null};
  async function useAvatarInitials(api){
   if(avatarMode.pending)return avatarMode.pending;
   if(Date.now()<avatarMode.until)return avatarMode.enabled;
+  // 節約設定だけは端末に5分覚え、DMへの画面移動でも再利用する。
+  const saved=get(avatarModeKey,5*60000);
+  if(saved&&saved.until>Date.now()){
+   avatarMode.enabled=saved.enabled;avatarMode.until=saved.until;
+   return saved.enabled;
+  }
   avatarMode.pending=(async()=>{
    try{
-    const {data,error}=await api.from('kimetomo_app_settings').select('value')
-     .eq('key','avatar_egress_savings').maybeSingle();
+    const keys=['avatar_egress_savings','avatar_egress_force'];
+    const {data,error}=await api.from('kimetomo_app_settings').select('key,value').in('key',keys);
     if(error)throw error;
-    avatarMode.enabled=data?.value==='true';
-    avatarMode.until=Date.now()+15*60000;
+    avatarMode.enabled=(data||[]).some(row=>keys.includes(row.key)&&row.value==='true');
+    avatarMode.until=Date.now()+5*60000;
+    set(avatarModeKey,{enabled:avatarMode.enabled,until:avatarMode.until});
    }catch{
     avatarMode.until=Date.now()+60000;
    }
@@ -190,5 +204,6 @@
  // アプリの設定（固定のお知らせ・応援のリンク）：みんな同じ値なので10分覚える
  // 管理者が保存したときは del('set-キー') で消して、すぐ読み直す（ほかの人には最大10分遅れて届く）
  const setting=async(key,fetch,ttl=600e3)=>{const k='set-'+key,c=get(k,ttl);if(c&&'d' in c)return {data:c.d,error:null};const r=await fetch();if(r&&!r.error)set(k,{d:r.data??null});return r};
- window.kmDC={get,set,del,clearAll,photoUrls,authors,mine,setting,paintAvatar,avatarThumbPath,clearAvatars};
+ window.kmDC={get,set,del,clearAll,photoUrls,authors,mine,setting,paintAvatar,avatarThumbPath,clearAvatars,
+  originalAvatar:(api,uid,path)=>avatarUrl(api,uid,path,true),resetAvatarMode:()=>{avatarMode.until=0;del(avatarModeKey)}};
 })();

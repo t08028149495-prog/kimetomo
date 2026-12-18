@@ -104,11 +104,9 @@ window.kmTimelineHiddenIds=()=>new Set([...kmBlocked,...(window.kmMuted||[])]);
 async function kmLoadBlocks(){const uid=current?.id;if(!uid)return;/* 自分のブロック一覧は端末に30分覚える（変えたら消す。js/device-cache.js） */const kmF=()=>client.from('user_blocks').select('blocked_id').eq('blocker_id',uid);const {data,error}=await (window.kmDC?window.kmDC.mine.get('blocks',uid,1800e3,kmF):kmF());if(current?.id!==uid)return;if(!error)kmBlocked=new Set((data||[]).map(r=>r.blocked_id));await window.kmLoadMutes?.();if(current?.id===uid)window.dispatchEvent(new Event('km-timeline-visibility'))}
 let myProfileLoaded=false;
 function profileStatus(t){$('my-profile-status').textContent=t||''}
-// 非公開の写真へのリンクは、表示しているページのメモリだけで再利用する。
+// プロフィールの写真も、認証付きで取得し、同じページで何度開いても再取得しない。
 async function getAvatarUrl(path){
- if(!path)return null;
- const urls=await window.kmDC.photoUrls(client,current?.id,'kimetomo-profile-avatars',[path]);
- return urls.get(path)||null;
+ return window.kmDC.originalAvatar(client,current?.id,path);
 }
 function kmPaintSmallAvatar(img,path,fallback){
  window.kmDC.paintAvatar(img,client,()=>current?.id,path,fallback);
