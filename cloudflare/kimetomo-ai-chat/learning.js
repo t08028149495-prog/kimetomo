@@ -75,6 +75,10 @@ export class ReplyLearning {
     return new Uint8Array(await crypto.subtle.sign('HMAC', await this.key(), encoder.encode(text)));
   }
 
+  async inquiryVoter(category, member) {
+    return encode(await this.sign(`inquiry:${category}:${member}`));
+  }
+
   async assign(topic, member, now = Date.now()) {
     if (!topicNames.has(topic) || typeof member !== 'string') return;
     const bucketBytes = await this.sign(`bucket:${topic}:${member}`);
