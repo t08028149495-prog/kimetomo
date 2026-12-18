@@ -12,6 +12,7 @@ test('visible avatars share one private request and an older avatar falls back t
   let owner = 'alice';
   let now = Date.now();
   let savings = false;
+  let forced = false;
   let releaseDownload;
   const downloads = [];
   const revoked = [];
@@ -36,8 +37,11 @@ test('visible avatars share one private request and an older avatar falls back t
   };
   vm.runInNewContext(source('device-cache.js'), context);
   const api = { from() {
-    return { select() { return this; }, eq() { return this; },
-      async maybeSingle() { return { data: { value: String(savings) } }; } };
+    return { select() { return this; },
+      async in() { return { data: [
+        { key: 'avatar_egress_savings', value: String(savings) },
+        { key: 'avatar_egress_force', value: String(forced) },
+      ] }; } };
   }, storage: { from(bucket) {
     assert.equal(bucket, 'kimetomo-profile-avatars');
     return { async download(object, _, options) {
@@ -72,8 +76,8 @@ test('visible avatars share one private request and an older avatar falls back t
   assert.equal(pending.src, undefined);
   assert.deepEqual(revoked, ['blob:avatar']);
 
-  savings = true;
-  now += 16 * 60000;
+  forced = true;
+  now += 6 * 60000;
   let initialShown = false;
   const list = image('bob/list.jpg', () => { initialShown = true; });
   const profile = image('bob/profile.jpg', undefined, { profile: true });
@@ -82,6 +86,25 @@ test('visible avatars share one private request and an older avatar falls back t
   assert.equal(initialShown, true);
   assert.equal(profile.src, 'blob:avatar');
   assert.equal(downloads.some(object => object.includes('/list.jpg')), false);
+  const count = downloads.length;
+  const [one, two] = await Promise.all([
+    window.kmDC.originalAvatar(api, owner, 'bob/full.jpg'),
+    window.kmDC.originalAvatar(api, owner, 'bob/full.jpg'),
+  ]);
+  assert.equal(one, two);
+  assert.deepEqual(downloads.slice(count), ['bob/full.jpg']);
+  window.kmDC.clearAvatars();
+  await window.kmDC.originalAvatar(api, 'charlie', 'bob/full.jpg');
+  assert.deepEqual(downloads.slice(count), ['bob/full.jpg', 'bob/full.jpg']);
+  forced = false;
+  savings = true;
+  now += 6 * 60000;
+  let autoInitial = false;
+  const auto = image('bob/auto.jpg', () => { autoInitial = true; });
+  onIntersection([{ target: auto, isIntersecting: true }]);
+  await settle();
+  assert.equal(autoInitial, true);
+  assert.equal(downloads.some(object => object.includes('/auto.jpg')), false);
 });
 
 test('bell events merge with an in-flight unread snapshot and update it by id', async () => {

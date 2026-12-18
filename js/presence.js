@@ -20,7 +20,7 @@
   const c=api();if(!c||!myId()||!window.kmIsAdmin)return;
   if(!away&&Date.now()-lastPing<45000)return;
   lastPing=away?0:Date.now();
-  try{await c.rpc('kimetomo_presence_ping',{p_away:!!away,p_device:dev});if(!away){at=0;soon()}}catch(e){}
+  try{await c.rpc('kimetomo_presence_ping',{p_away:!!away,p_device:dev});window.kmDC?.del('presence-'+myId());if(!away){at=0;soon()}}catch(e){}
  }
  // 5 秒ごとに見る（通信するのは 2 分に 1 回だけ）。画面を開いてすぐ「いるよ」を送れる
  setInterval(()=>{if(visible()&&Date.now()-lastPing>=PING_MS)ping(false)},5000);
@@ -46,12 +46,23 @@
  }
  async function refresh(force){
   const c=api();
-  if(!c||!myId()||!document.querySelector('[data-km-presence]')){paint();return}
-  if(busy||(!force&&Date.now()-at<STALE_MS)){paint();return}
+  const uid=myId();
+  if(!c||!uid||!document.querySelector('[data-km-presence]')){paint();return}
+  if(!visible()||busy||(!force&&Date.now()-at<STALE_MS)){paint();return}
+  const cacheKey='presence-'+uid;
+  const saved=window.kmDC?.get(cacheKey,45000);
+  if(saved&&Array.isArray(saved.rows)){
+   admins=new Map(saved.rows.map(r=>[r.user_id,!!r.online]));
+   at=saved.at;paint();return;
+  }
   busy=true;
   try{
    const {data,error}=await c.rpc('kimetomo_admin_online');
-   if(!error){admins=new Map((data||[]).map(r=>[r.user_id,!!r.online]));at=Date.now()}
+   if(!error&&myId()===uid){
+    const rows=data||[];
+    admins=new Map(rows.map(r=>[r.user_id,!!r.online]));at=Date.now();
+    window.kmDC?.set(cacheKey,{rows,at});
+   }
   }catch(e){}finally{busy=false}
   paint();
  }
