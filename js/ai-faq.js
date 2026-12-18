@@ -45,6 +45,7 @@
       <div class="km-ai-layout">
         <div data-personal-chat>
           <div class="km-ai-chat-welcome" data-chat-welcome>
+            <div class="km-ai-welcome-portrait" aria-hidden="true"><img src="./ai-tab-avatar.png" width="116" height="116" alt=""></div>
             <h3>今日はどんな一日だった？</h3>
             <p>恋愛や人間関係の相談、気持ちの整理、投稿や自己紹介の文案、キメ友の使い方。気軽に話しかけてね。</p>
             <p class="small" data-chat-example></p>
@@ -53,10 +54,10 @@
           <form class="km-ai-composer">
             <label for="km-personal-message" class="km-sr-only">メッセージ</label>
             <textarea id="km-personal-message" rows="2" maxlength="300" required placeholder="メッセージを入力" aria-describedby="km-ai-chat-note"></textarea>
-            <button type="submit">送信</button>
             <div class="km-ai-input-tools">
-              <button class="ghost km-ai-image-button" type="button" data-ai-image aria-label="操作を聞きたい画面のスクショを選ぶ" title="スクショで操作を聞く">📎</button>
+              <button class="ghost km-ai-image-button" type="button" data-ai-image aria-label="操作を聞きたい画面のスクショを選ぶ" title="スクショで操作を聞く">スクショ</button>
             </div>
+            <button type="submit">送信</button>
             <input type="file" accept="image/png,image/jpeg,image/webp" data-ai-image-file hidden>
           </form>
           <div class="km-ai-image-preview" data-ai-image-preview hidden>
@@ -420,7 +421,7 @@
   function setupPersonalChat(panel) {
     const form = panel.querySelector('form');
     const input = panel.querySelector('textarea');
-    const send = form.querySelector('button');
+    const send = form.querySelector('button[type="submit"]');
     const savedResults = panel.querySelector('[data-saved-post-results]');
     let savedRequest;
     if (window.kmSavedPosts) {

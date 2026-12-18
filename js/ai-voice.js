@@ -34,7 +34,7 @@
     const mic = document.createElement('button');
     mic.type = 'button';
     mic.className = 'ghost km-ai-image-button';
-    mic.textContent = '🎙';
+    mic.textContent = '音声';
     mic.setAttribute('aria-label', '音声で入力');
     mic.title = '音声で入力';
     form.querySelector('.km-ai-input-tools').append(mic);
@@ -52,6 +52,8 @@
       job.abort.abort();
       stop(job);
       mic.disabled = false;
+      mic.textContent = '音声';
+      mic.title = '音声で入力';
       mic.setAttribute('aria-label', '音声で入力');
     }
 
@@ -120,7 +122,9 @@
         recorder.start();
         job.timer = setTimeout(() => stop(job), duration * 1000);
         mic.disabled = false;
-        mic.setAttribute('aria-label', '録音を止めて文字にする');
+        mic.textContent = '録音停止';
+        mic.title = '録音停止して文字にする';
+        mic.setAttribute('aria-label', '録音停止して文字にする');
         status.textContent = '録音中。マイクをもう一度押すと止まります。最大30秒です。';
       } catch {
         if (active()) status.textContent = '録音できませんでした。マイクの許可を確認してください。';
