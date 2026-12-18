@@ -1,17 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import worker from './worker.js';
-import { supportContext } from './support.js';
+import { DatabaseSync } from 'node:sqlite';
+import worker, { GlobalDailyLimit } from './worker.js';
+import { KNOWLEDGE_REVISION, supportContext } from './support.js';
 import { readModelStream } from './chat-stream.js';
 import { selectReplyStyle } from './learning.js';
+import { InquiryLearning, classifyInquiry } from './inquiry-learning.js';
 
 function fixture(t, { approved = true, allowed = true, failFaq = false, faqPages, publicFetch } = {}) {
   const calls = [];
+  let member = 'member';
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const url = String(input);
     calls.push(url);
-    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'member', is_anonymous: false });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: member, is_anonymous: false });
     if (url.includes('/circle_profiles?')) return Response.json([{ status: approved ? 'approved' : 'pending' }]);
     if (url.includes('/kimetomo_user_profiles?')) return Response.json([{ prefecture: '' }]);
     if (url.includes('/rpc/kimetomo_ai_chat_claim')) return Response.json(allowed);
@@ -34,14 +37,54 @@ function fixture(t, { approved = true, allowed = true, failFaq = false, faqPages
   const request = (body, authenticated = true) => new Request('https://ai.example/', {
     method: 'POST', headers: authenticated ? { Authorization: 'Bearer member-session' } : {}, body: JSON.stringify(body),
   });
-  return { env, calls, request, prompt: () => prompt };
+  return { env, calls, request, prompt: () => prompt, member: value => { member = value; } };
+}
+
+function sqliteStorage(t) {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const sql = {
+    exec(statement, ...bindings) {
+      let rows = [];
+      if (/^\s*CREATE\b/iu.test(statement)) db.exec(statement);
+      else rows = db.prepare(statement).all(...bindings);
+      return { toArray: () => rows, one: () => {
+        assert.equal(rows.length, 1);
+        return rows[0];
+      } };
+    },
+  };
+  return {
+    sql,
+    async get() { return undefined; },
+    transactionSync(callback) {
+      db.exec('BEGIN');
+      try {
+        const result = callback();
+        db.exec('COMMIT');
+        return result;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
+}
+
+function bindLearning(t, fixture) {
+  const storage = sqliteStorage(t);
+  const object = new GlobalDailyLimit({ storage }, fixture.env);
+  fixture.env.GLOBAL_DAILY_LIMIT.get = () => ({
+    fetch: (url, init) => object.fetch(new Request(url, init)),
+  });
+  return storage;
 }
 
 test('rates a supported answer without sending the conversation to the rating store', async t => {
   const f = fixture(t);
   f.env.GLOBAL_DAILY_LIMIT.get = () => ({ fetch: async (url, init) => {
     if (url.endsWith('/claim')) {
-      assert.deepEqual(JSON.parse(init.body), { topic: 'notifications', member: 'member' });
+      assert.deepEqual(JSON.parse(init.body), { topic: 'notifications', member: 'member', inquiry: { category: 'help:notifications' } });
       return Response.json({ allowed: true, learning: { style: 1, ticket: 'issued-ticket' } });
     }
     assert.match(url, /\/feedback$/);
@@ -65,6 +108,160 @@ test('favors better-rated guidance only with enough evidence and keeps a compari
   assert.equal(selectReplyStyle(rows, 9), 0);
   assert.equal(selectReplyStyle([{ ...rows[0], total: 9 }, rows[1]], 8), 0);
   assert.equal(selectReplyStyle([{ ...rows[0], yes: 10 }, { ...rows[1], yes: 0 }], 1), 0);
+});
+
+test('learns from every accepted inquiry without ratings and searches the current official guide first next time', async t => {
+  const f = fixture(t);
+  const storage = bindLearning(t, f);
+  const queries = [];
+  f.env.HELP_SEARCH = { search: async options => {
+    queries.push(options.query);
+    return { chunks: [{ item: { key: 'guide-' + KNOWLEDGE_REVISION + '.md' }, text: '公開検索資料の通知案内' }] };
+  } };
+  let generations = 0;
+  f.env.AI.run = async (_model, options) => {
+    generations++;
+    if (generations === 1) return { response: 'HELP_SEARCH: 通知設定' };
+    assert.match(options.messages[0].content, /公開検索資料の通知案内/);
+    if (options.stream) return new Response('data: {"response":"通知設定を確認してね。"}\n\ndata: [DONE]\n\n').body;
+    return { response: '通知設定を確認してね。' };
+  };
+  const privateText = '私が会話で使った秘密の文章';
+  const result = await worker.fetch(f.request({ message: '通知が届かない。' + privateText }), f.env);
+  assert.equal((await result.json()).status, 'chatted');
+  const pending = [];
+  const response = await worker.fetch(f.request({ message: '通知が来ない', stream: true }), f.env, {
+    waitUntil: promise => pending.push(promise),
+  });
+  const events = (await response.text()).trim().split('\n').map(line => JSON.parse(line));
+  await Promise.all(pending);
+  assert.deepEqual(events.map(event => event.type), ['search', 'delta', 'done']);
+  assert.equal(generations, 3);
+  assert.deepEqual(queries, ['通知設定', 'スマホ プッシュ通知 通知が届かない 通知オン オフ 通知する内容']);
+  assert.equal(events.at(-1).data.sources[0].url, 'https://kimetomo.com/guide.html');
+  const rows = storage.sql.exec('SELECT category, outcome FROM inquiry_learning_events ORDER BY id').toArray();
+  assert.deepEqual(rows.map(row => [row.category, row.outcome]), [
+    ['help:notifications', 'searched'], ['help:notifications', 'prefetched'],
+  ]);
+  const saved = JSON.stringify(storage.sql.exec('SELECT * FROM inquiry_learning_events').toArray());
+  assert.equal(saved.includes(privateText), false);
+  assert.equal(saved.includes('member'), false);
+  assert.equal(saved.includes('通知設定を確認してね'), false);
+  assert.equal((await (await worker.fetch(new Request('https://ai.example/health'), f.env)).json()).inquiryLearning, true);
+  assert.equal((await worker.fetch(new Request('https://ai.example/inquiry-outcome', { method: 'POST' }), f.env)).status, 404);
+});
+
+test('learns a common format from natural requests by distinct members and respects the current user preference', async t => {
+  const f = fixture(t);
+  const storage = bindLearning(t, f);
+  const plans = [];
+  f.env.AI.run = async (_model, options) => {
+    plans.push(options);
+    return { response: '返信です。' };
+  };
+  const ask = (message, extra = {}) => worker.fetch(f.request({ message, ...extra }), f.env);
+  await ask('通知が届かない。詳しく教えて');
+  await ask('通知が届かない。詳しく教えて');
+  f.member('second-member');
+  await ask('通知が届かない');
+  assert.doesNotMatch(plans.at(-1).messages[0].content, /これまでの同じ種類の質問/);
+  await ask('通知が届かない。具体的に教えて');
+  f.member('third-member');
+  await ask('通知が届かない');
+  assert.match(plans.at(-1).messages[0].content, /これまでの同じ種類の質問.*理由や必要な背景/u);
+  assert.equal(plans.at(-1).max_tokens, 900);
+  await ask('通知が届かない', { preferences: { length: 'short' } });
+  assert.doesNotMatch(plans.at(-1).messages[0].content, /これまでの同じ種類の質問/);
+  assert.match(plans.at(-1).messages[0].content, /短く簡潔に/);
+  await ask('通知が届かない。短く答えて');
+  assert.doesNotMatch(plans.at(-1).messages[0].content, /これまでの同じ種類の質問/);
+  const votes = storage.sql.exec('SELECT * FROM inquiry_learning_formats').toArray();
+  assert.equal(votes.length, 3);
+  assert.ok(votes.every(vote => /^[\w-]{43}$/u.test(vote.voter)));
+  assert.equal(storage.sql.exec('SELECT COUNT(*) AS total FROM inquiry_learning_events').one().total, 7);
+});
+
+test('an unresolved follow-up leads to a fresh guide lookup and a useful learned route', async t => {
+  const f = fixture(t);
+  const storage = bindLearning(t, f);
+  let searches = 0;
+  f.env.HELP_SEARCH = { search: async () => {
+    searches++;
+    return { chunks: [{ item: { key: 'guide-' + KNOWLEDGE_REVISION + '.md' }, text: '公開の手順' }] };
+  } };
+  await worker.fetch(f.request({ message: '通知が届かない' }), f.env);
+  await worker.fetch(f.request({
+    message: 'まだ分かりません',
+    history: [{ user: '通知が届かない', assistant: '設定を確認してください。' }],
+  }), f.env);
+  assert.equal(searches, 1);
+  assert.match(f.prompt()[0].content, /公開の手順/);
+  await worker.fetch(f.request({ message: '通知が届かない' }), f.env);
+  assert.equal(searches, 2);
+  assert.equal(storage.sql.exec('SELECT COUNT(*) AS total FROM inquiry_learning_events').one().total, 3);
+});
+
+test('a natural confirmation of understanding contributes to the previous topic without storing its reply', async t => {
+  const f = fixture(t);
+  const storage = bindLearning(t, f);
+  const previous = {
+    user: '通知が届かない',
+    assistant: '1. プロフィールを開く\n2. 通知がオンか確認する',
+  };
+  await worker.fetch(f.request({ message: 'ありがとう、解決した！', history: [previous] }), f.env);
+  f.member('second');
+  await worker.fetch(f.request({ message: '分かりやすかった', history: [previous] }), f.env);
+  f.member('third');
+  await worker.fetch(f.request({ message: previous.user }), f.env);
+  assert.match(f.prompt()[0].content, /これまでの同じ種類の質問.*順番に示して/u);
+  const votes = storage.sql.exec('SELECT category, format FROM inquiry_learning_formats').toArray();
+  assert.deepEqual(votes.map(row => [row.category, row.format]), [
+    ['help:notifications', 'steps'], ['help:notifications', 'steps'],
+  ]);
+  assert.equal(JSON.stringify(storage.sql.exec('SELECT * FROM inquiry_learning_events').toArray()).includes(previous.assistant), false);
+});
+
+test('records bounded categories for ordinary, writing, practice, summary and screenshot inquiries', () => {
+  assert.deepEqual(classifyInquiry('今日は疲れたよ', { quick: true }), { category: 'conversation' });
+  assert.deepEqual(classifyInquiry('この文章を短く書いて', { writing: true }), { category: 'writing', format: 'short' });
+  assert.deepEqual(classifyInquiry('練習したい', { practice: { phase: 'start' } }), { category: 'practice' });
+  assert.deepEqual(classifyInquiry('ここまでの話をまとめて', { summary: true }), { category: 'summary' });
+  assert.deepEqual(classifyInquiry('どこを押す？', { screenshot: true }), { category: 'screenshot' });
+  assert.deepEqual(classifyInquiry('覚えて', { saveContinuation: true }), { category: 'memory' });
+  assert.deepEqual(classifyInquiry('招待リンクの期限は？', { useGuide: true }), { category: 'help:invites' });
+  assert.deepEqual(classifyInquiry('まだ分かりません', { useGuide: true, history: [{ user: '通知が届かない' }] }),
+    { category: 'help:notifications', format: 'steps', clarification: true });
+  assert.deepEqual(classifyInquiry('もっと短くして', { useGuide: true, history: [{ user: '地球の大きさを教えて' }] }),
+    { category: 'question', format: 'short' });
+  assert.deepEqual(classifyInquiry('もっと猫の種類を詳しく教えて', { useGuide: true, history: [{ user: '通知が届かない' }] }),
+    { category: 'question', format: 'detailed' });
+});
+
+test('learning persists, handles duplicate completions and expires or relearns when guide evidence changes', t => {
+  const storage = sqliteStorage(t);
+  const now = Date.UTC(2026, 11, 18);
+  const kind = { category: 'help:notifications', format: 'steps' };
+  let learning = new InquiryLearning(storage);
+  const first = learning.observe(kind, 'revision-a', 'voter-a', now);
+  assert.equal(first.searchFirst, false);
+  learning.complete(first.id, 'searched');
+  learning.complete(first.id, 'failed');
+  learning = new InquiryLearning(storage);
+  const second = learning.observe(kind, 'revision-a', 'voter-b', now);
+  assert.equal(second.searchFirst, true);
+  assert.equal(second.format, 'steps');
+  learning.complete(second.id, 'prefetch_missed');
+  assert.equal(learning.observe({ category: kind.category }, 'revision-a', undefined, now).searchFirst, false);
+  assert.equal(learning.observe({ category: kind.category }, 'revision-b', undefined, now).searchFirst, false);
+  assert.equal(learning.observe({ category: 'untrusted chat text', format: 'bad' }, 'revision-a', undefined, now), undefined);
+  assert.equal(learning.complete(first.id, 'untrusted chat text'), false);
+  const later = now + 28 * 86400_000;
+  const next = learning.observe({ category: kind.category }, 'revision-a', undefined, later);
+  assert.equal(next.format, undefined);
+  assert.equal(next.searchFirst, false);
+  learning.purge(later);
+  assert.equal(storage.sql.exec('SELECT COUNT(*) AS total FROM inquiry_learning_events').one().total, 1);
+  assert.equal(storage.sql.exec('SELECT COUNT(*) AS total FROM inquiry_learning_formats').one().total, 0);
 });
 
 test('streams answer text without exposing model reasoning', async t => {
