@@ -165,9 +165,8 @@ html.km-ptr-active{overscroll-behavior-y:contain}
 .km-mute-list{margin-top:8px;display:flex;flex-direction:column;gap:6px}
 .km-mute-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .km-mute-row button{width:auto;margin:0;padding:5px 12px}
-/* 🌷 女性のための安心ガイド（プロフィールに固定。js/women-guide.js） */
-.km-women-guide{margin:14px 0;padding:14px 14px 6px;border-radius:16px;border:1px solid var(--km-line);background:linear-gradient(160deg,var(--km-surface-strong),var(--km-paper));box-shadow:inset 0 1px 0 #ffffff12}
-.km-wg-title{margin:0 0 4px;font-size:1.02rem;color:var(--km-rose)}
+/* 🌷 女性向けの機能紹介（js/women-guide.js） */
+.km-wg-title{margin:0}
 .km-wg-lead{margin:0 0 8px;color:var(--km-ink)}
 .km-wg-list{list-style:none;margin:0;padding:0}
 .km-wg-item{border-top:1px solid var(--km-line)}

@@ -14,7 +14,8 @@ body.km-nav-ready[data-km-tab="timeline"] #chat,body.km-nav-ready[data-km-tab="t
 body.km-nav-ready[data-km-tab="chat"] #timeline,body.km-nav-ready[data-km-tab="chat"] #my-profile,body.km-nav-ready[data-km-tab="chat"] #admin{display:none!important}
 body.km-nav-ready[data-km-tab="profile"] #timeline,body.km-nav-ready[data-km-tab="profile"] #chat{display:none!important}
 body.km-nav-ready[data-km-tab="profile"] #my-profile{display:block!important}
-body.km-nav-ready[data-km-tab="profile"] #admin{display:none!important}body.km-nav-ready[data-km-tab="admin"] #timeline,body.km-nav-ready[data-km-tab="admin"] #chat,body.km-nav-ready[data-km-tab="admin"] #my-profile{display:none!important}body.km-nav-ready[data-km-tab="admin"] #admin:not(.hide){display:block!important}.km-admin-off{display:none!important}.km-admin-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 12px}.km-admin-tab{flex:1 1 auto;width:auto;margin:0;padding:8px 10px;border-radius:999px;background:var(--km-surface);border:1px solid var(--km-line);color:var(--km-muted);font-size:13px;font-weight:700}.km-admin-tab.active{background:var(--km-rose);border-color:var(--km-rose);color:var(--km-on-accent)}.km-admin-todo{margin:8px 0 4px;padding:10px 12px;border-radius:12px;background:var(--km-surface);border:1px solid var(--km-line)}.km-admin-todo-title{margin:0;font-weight:700}.km-admin-todo-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.km-admin-todo-item{width:auto;margin:0;padding:7px 12px;border-radius:999px;background:var(--km-warn-surface);border:1px solid #e7c372;color:var(--km-warn);font-size:13px;font-weight:700}
+body.km-nav-ready[data-km-tab="profile"] #admin{display:none!important}body.km-nav-ready[data-km-tab="admin"] #timeline,body.km-nav-ready[data-km-tab="admin"] #chat,body.km-nav-ready[data-km-tab="admin"] #my-profile{display:none!important}body.km-nav-ready[data-km-tab="admin"] #admin:not(.hide){display:block!important}
+
 
 
 /* 未読通知があるときベルに赤いプッシュドットを表示 */
@@ -25,10 +26,26 @@ body.km-nav-ready[data-km-tab="profile"] #admin{display:none!important}body.km-n
 @media(max-width:370px){.km-notify-actions{gap:2px}.km-notify-actions button{padding:8px}}
 
 
-/* プロフィールタブ最上部の小さな共有リンク */
-#km-share-top{display:none;margin:4px 0 8px;text-align:right}
-body.km-nav-ready[data-km-tab="profile"] #km-share-top{display:block}
-#km-share-top button{background:none;border:0;padding:4px 2px;color:var(--km-rose);font-size:13px;font-weight:600;text-decoration:underline;cursor:pointer}
+/* プロフィールの設定：閉じている項目は1行ずつ表示する */
+#my-profile-status:empty{margin:0}
+#my-profile > .km-email-box,#km-women-guide > .km-email-box{margin:0;padding:0;border-top:1px solid var(--km-line)}
+#my-profile > .km-email-box[open],#km-women-guide > .km-email-box[open]{padding-bottom:14px}
+#my-profile > .km-email-box > summary,#km-women-guide > .km-email-box > summary{
+  display:flex;align-items:center;gap:8px;min-height:50px;padding:10px 2px;
+  list-style:none;font-size:15px;font-weight:700;color:var(--km-ink);cursor:pointer
+}
+#my-profile > .km-email-box > summary::-webkit-details-marker,#km-women-guide > .km-email-box > summary::-webkit-details-marker{display:none}
+#my-profile > .km-email-box > summary::after,#km-women-guide > .km-email-box > summary::after{
+  content:'›';margin-left:auto;flex:none;color:var(--km-muted);font-size:20px;line-height:1
+}
+#my-profile > .km-email-box[open] > summary::after,#km-women-guide > .km-email-box[open] > summary::after{transform:rotate(90deg)}
+#my-profile > .km-email-box > summary .small{margin-left:auto;text-align:right;font-weight:400}
+#my-profile > .km-email-box > summary:has(.small:not(:empty))::after{margin-left:0}
+#my-profile > .km-email-box > summary .small:empty{display:none}
+#km-bug-fold{margin-top:12px;padding-top:10px;border-top:1px solid var(--km-line)}
+#km-bug-fold > summary{font-size:15px}
+#push-settings > .muted{margin:0 0 12px}
+body.km-nav-ready:not([data-km-tab="profile"]):not([data-km-tab="timeline"]) #km-install{display:none!important}
 
 
 /* 通知のオンの仕方 */
@@ -38,8 +55,6 @@ body.km-nav-ready[data-km-tab="profile"] #km-share-top{display:block}
 .km-push-help ol{margin:0;padding-left:22px;line-height:1.8}
 
 
-/* プライバシー・通知の欄はプロフィールタブだけに表示（未ログイン時も非表示） */
-#push-settings,#bug-panel,#logout-panel,#support-panel{display:none}
-#pending>#logout-panel,#rejected>#logout-panel{display:block}
-body.km-nav-ready[data-km-tab="profile"] #push-settings,body.km-nav-ready[data-km-tab="profile"] #bug-panel,body.km-nav-ready[data-km-tab="profile"] #logout-panel{display:block}
-body.km-nav-ready[data-km-tab="profile"] #support-panel:not(.hide){display:block}
+/* ログアウトと退会はプロフィールと利用停止・確認中の画面で表示する */
+#logout-panel{display:none}
+#pending>#logout-panel,#rejected>#logout-panel,body.km-nav-ready[data-km-tab="profile"] #logout-panel{display:block}

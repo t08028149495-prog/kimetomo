@@ -7,6 +7,7 @@
     button.textContent = 'この端末にテスト通知';
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
+    status.className = 'small';
     const box = document.createElement('div');
     box.append(button, status);
     button.addEventListener('click', async () => {
@@ -48,7 +49,7 @@
       const sync = () => { test.hidden = toggle.dataset.on !== '1'; };
       sync();
       new MutationObserver(sync).observe(toggle, { attributes: true, attributeFilter: ['data-on'] });
-      settings.append(test);
+      document.getElementById('kimetomo-push-status').after(test);
     }
   }
 })();

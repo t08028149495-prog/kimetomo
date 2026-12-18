@@ -1,7 +1,7 @@
 
 /* 💝 応援（PayPay）の表示と、管理者による設定 */
 (function(){
- const panel=document.getElementById('support-panel'),link=document.getElementById('km-support-link'),upd=document.getElementById('km-support-updated');
+ const panel=document.getElementById('support-panel'),link=document.getElementById('km-support-link');
  const input=document.getElementById('km-support-url'),save=document.getElementById('km-support-save'),msg=document.getElementById('km-support-msg'),state=document.getElementById('km-support-state');
  const adminFold=document.getElementById('km-support-fold');
  if(!panel)return;
@@ -36,5 +36,5 @@
  input?.addEventListener('input',()=>{input.dataset.touched='1'});
  adminFold?.addEventListener('toggle',()=>{if(adminFold.open)load()});
  document.querySelectorAll('.km-bottom-nav [data-km-go="profile"],.km-bottom-nav [data-km-go="admin"]').forEach(x=>x.addEventListener('click',()=>setTimeout(load,300)));
- setTimeout(()=>{if(window.kmActiveTab==='profile')load();if(new URLSearchParams(location.search).get('support')==='1')setTimeout(()=>{const f=document.getElementById('km-support-fold');if(f){f.open=true;f.scrollIntoView({behavior:'smooth',block:'start'})}},1500)},3000);
+ setTimeout(()=>{if(window.kmActiveTab==='profile')load();if(new URLSearchParams(location.search).get('support')==='1')window.kmOpenAdminItem?.('km-support-fold')},3000);
 })();
