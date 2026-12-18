@@ -6,7 +6,7 @@ import { HELP_SEARCH_INSTRUCTION, HELP_UNAVAILABLE, searchHelp } from "./help-se
 import { chatStream, readModelStream } from "./chat-stream.js";
 import { refreshKnowledge } from "./knowledge-sync.js";
 import { learningTopic, ReplyLearning, STEP_BY_STEP } from './learning.js';
-import { SYSTEM_PROMPT, writingPrompt, SUMMARY_PROMPT, CHAT_MODEL as MODEL, REASONING_MODEL, quickConversation, needsReasoning, wantsExpandedReply, writingRequested, summaryRequested, conversationDetails, practiceInput, practicePrompt } from './conversation.js';
+import { SYSTEM_PROMPT, WRITING_SYSTEM_PROMPT, writingPrompt, SUMMARY_PROMPT, CHAT_MODEL as MODEL, REASONING_MODEL, quickConversation, needsReasoning, wantsExpandedReply, writingRequested, summaryRequested, conversationDetails, practiceInput, practicePrompt } from './conversation.js';
 const VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const MAX_MESSAGE_LENGTH = 1200;
 const MAX_HISTORY_TURNS = 3;
@@ -304,7 +304,8 @@ async function generateChat(body, message, env, authorization, knowledge, learni
   const summary = body.mode !== 'help' && !writing && history.length && summaryRequested(message);
   const web = saveContinuation || practice || quick || writing || summary || body.mode === 'help' ? null : await searchPublicWeb(message, env, MODEL);
   if (web) return { status: 'chatted', ...web };
-  const useGuide = !saveContinuation && !practice && !quick && !writing && !summary;
+  const writingAboutKimetomo = writing && /キメ友.{0,20}(?:使い方|規約|ルール|機能|設定|登録|招待)/u.test(message);
+  const useGuide = !saveContinuation && !practice && !quick && (!writing || writingAboutKimetomo) && !summary;
   const published = useGuide ? await getPublishedFaq(env, authorization, message, history) : '';
   const vote = useGuide && !preferences.length ? learning : undefined;
   const guidedStyle = vote?.style === 1 ? STEP_BY_STEP : '';
@@ -321,7 +322,8 @@ async function generateChat(body, message, env, authorization, knowledge, learni
 
   const system = saveContinuation ? CONTINUATION_PROMPT
     : practice ? practicePrompt(practice)
-    : SYSTEM_PROMPT + (summary ? "\n" + SUMMARY_PROMPT : quick ? "" : "\n" + writingPrompt(body.draftOptions === true))
+    : (writing ? WRITING_SYSTEM_PROMPT : SYSTEM_PROMPT)
+      + (summary ? "\n" + SUMMARY_PROMPT : quick ? "" : "\n" + writingPrompt(body.draftOptions === true))
       + (useGuide ? supportContext(message, history, knowledge) + published : "") + preferenceContext;
   const messages = [
     { role: "system", content: system + guidedStyle + (useGuide && env.HELP_SEARCH ? HELP_SEARCH_INSTRUCTION : '') },
@@ -352,8 +354,8 @@ async function generateChat(body, message, env, authorization, knowledge, learni
     const result = await env.AI.run(selected, {
       messages,
       max_tokens: expanded ? 900 : saveContinuation || selected === REASONING_MODEL ? 700 : quick ? 260 : 450,
-      reasoning_effort: selected === REASONING_MODEL ? 'medium' : 'low',
-      temperature: 0.5, top_p: 0.9, presence_penalty: 0.1,
+      reasoning_effort: selected === REASONING_MODEL && !writing ? 'medium' : 'low',
+      temperature: writing ? 0.3 : 0.5, top_p: 0.9, presence_penalty: 0.1,
       ...(emit ? { stream: true } : {}),
     });
     const content = emit ? await readModelStream(result, publish, signal)
