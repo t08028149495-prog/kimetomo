@@ -2,12 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { parseHTML } from 'linkedom';
 
-function chatFixture({ lite = false, store = new Map(), sources, notification, member, feedbackTicket, answer = 'DMに写真は添付できません。<script>bad()</script>' } = {}) {
+function chatFixture({ lite = false, store = new Map(), sources, notification, member, feedbackTicket, respond, answer = 'DMに写真は添付できません。<script>bad()</script>' } = {}) {
   const { window } = parseHTML('<html><body class="km-nav-ready"><div id="km-ai-faq-home"></div></body></html>');
   const calls = [];
   const reports = [];
+  const copied = [];
   const client = {
     auth: { getSession: async () => ({ data: { session: { access_token: 'test-token' } } }) },
     rpc: async (name, payload) => { reports.push([name, { ...payload }]); return { error: null }; },
@@ -24,8 +26,10 @@ function chatFixture({ lite = false, store = new Map(), sources, notification, m
   const localStorage = { getItem: key => store.get(key) ?? null, setItem: (k, v) => store.set(k, v), removeItem: key => store.delete(key), get length() { return store.size; }, key: i => [...store.keys()][i] };
   const context = vm.createContext({ window, document: window.document, MutationObserver: window.MutationObserver,
     localStorage, location: { origin: 'https://kimetomo.com', search: '' }, URL, URLSearchParams, Event: window.Event, AbortController, AbortSignal, TextDecoder, console,
+    crypto: { randomUUID }, confirm: () => true, navigator: { clipboard: { writeText: async text => copied.push(text) } },
     fetch: async (url, init) => {
       calls.push({ url, body: JSON.parse(init.body) });
+      if (respond) return respond(url, init, calls);
       if (calls.at(-1).body.saveContinuation) return Response.json({ status: 'continuation', note: '週末の釣りに向けて、持ち物を相談したい。' });
       return Response.json({ status: 'chatted', answer, sources, feedbackTicket });
     },
@@ -35,10 +39,13 @@ function chatFixture({ lite = false, store = new Map(), sources, notification, m
   }
   const submit = async form => { form.dispatchEvent(new window.Event('submit', { cancelable: true })); await new Promise(resolve => setTimeout(resolve, 10)); };
   const doc = window.document;
+  const dialog = doc.querySelector('.km-ai-conversations');
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; };
   const form = doc.querySelector('[data-personal-chat] form');
   const input = form.querySelector('textarea');
   const send = async message => { input.value = message; await submit(form); };
-  return { window, doc, submit, form, input, calls, reports, send, store, signIn(id) { account = id; } };
+  return { window, doc, submit, form, input, calls, reports, send, store, copied, signIn(id) { account = id; } };
 }
 
 test('only shares the rating and ticket when a user chooses to rate the latest answer', async () => {
@@ -440,4 +447,166 @@ test('isolates rehearsal and feedback from saved ordinary conversation', async (
   await f.send('普段の話に戻ります');
   assert.equal(f.calls.at(-1).body.history.length, 1);
   assert.equal(f.calls.at(-1).body.practice, undefined);
+});
+
+test('separate conversations keep their histories on this device and can be found, reopened and removed', async () => {
+  const key = 'km-personal-ai-v1:member';
+  const store = new Map([[key, JSON.stringify({ turns: [{ user: '散歩の相談', assistant: '公園はどう？' }] })]]);
+  const f = chatFixture({ store });
+  const transcript = f.doc.querySelector('.km-ai-transcript');
+  const openHistory = () => f.doc.querySelector('[data-chat-history]').click();
+  const search = f.doc.querySelector('input[type="search"]');
+  const findChat = text => [...f.doc.querySelectorAll('.km-ai-chat-open')].find(button => button.textContent.includes(text));
+  assert.match(transcript.textContent, /散歩の相談/);
+  openHistory();
+  f.doc.querySelector('[data-new-chat]').click();
+  assert.equal(transcript.textContent, '');
+  await f.send('仕事の相談を始めたい');
+  assert.equal(f.calls[0].body.history.length, 0);
+  openHistory();
+  search.value = '公園';
+  search.dispatchEvent(new f.window.Event('input'));
+  assert.equal(f.doc.querySelectorAll('.km-ai-chat-open').length, 1);
+  findChat('散歩の相談').click();
+  assert.match(transcript.textContent, /散歩の相談/);
+  assert.doesNotMatch(transcript.textContent, /仕事の相談/);
+  await f.send('それはどこ？');
+  assert.equal(f.calls[1].body.history[0].user, '散歩の相談');
+  openHistory();
+  const workChat = findChat('仕事の相談');
+  workChat.parentElement.querySelector('.km-ai-chat-delete').click();
+  assert.equal(findChat('仕事の相談'), undefined);
+  assert.equal([...store.values()].some(value => value.includes('仕事の相談')), false);
+  const stale = findChat('散歩の相談');
+  const staleDelete = stale.parentElement.querySelector('.km-ai-chat-delete');
+  f.signIn('different-member');
+  f.window.dispatchEvent(new f.window.Event('km-lite-result'));
+  stale.click();
+  staleDelete.click();
+  openHistory();
+  assert.equal(f.doc.querySelectorAll('.km-ai-chat-open').length, 0);
+  assert.equal(transcript.textContent, '');
+  const reopened = chatFixture({ store });
+  assert.match(reopened.doc.querySelector('.km-ai-transcript').textContent, /散歩の相談/);
+  assert.doesNotMatch(reopened.doc.querySelector('.km-ai-transcript').textContent, /仕事の相談/);
+});
+
+test('lightweight mode clears all conversation records and creates a new session without saving', async () => {
+  const f = chatFixture();
+  await f.send('一つ目の会話');
+  f.doc.querySelector('[data-chat-history]').click();
+  f.doc.querySelector('[data-new-chat]').click();
+  await f.send('二つ目の会話');
+  assert.equal([...f.store.keys()].filter(key => key.includes(':chat:')).length, 1);
+  f.window.kmLite.on = true;
+  f.window.dispatchEvent(new f.window.Event('km-lite-result'));
+  assert.equal(f.store.size, 0);
+  assert.equal(f.doc.querySelector('.km-ai-transcript').textContent, '');
+  await f.send('軽量設定での会話');
+  f.doc.querySelector('[data-chat-history]').click();
+  assert.equal(f.doc.querySelector('[data-chat-history-saved]').hidden, true);
+  f.doc.querySelector('[data-new-chat]').click();
+  assert.equal(f.doc.querySelector('.km-ai-transcript').textContent, '');
+  await f.send('新しい相談');
+  assert.equal(f.calls.at(-1).body.history.length, 0);
+  assert.equal(f.store.size, 0);
+});
+
+test('restores the last selected conversation after reopening the app', async () => {
+  const f = chatFixture();
+  await f.send('最初の相談');
+  f.doc.querySelector('[data-chat-history]').click();
+  f.doc.querySelector('[data-new-chat]').click();
+  await f.send('後から始めた相談');
+  const reopened = chatFixture({ store: f.store });
+  assert.match(reopened.doc.querySelector('.km-ai-transcript').textContent, /後から始めた相談/);
+  assert.doesNotMatch(reopened.doc.querySelector('.km-ai-transcript').textContent, /最初の相談/);
+});
+
+test('stopping a reply keeps the question available and ignores a late response', async () => {
+  let complete;
+  let signal;
+  const f = chatFixture({ respond(_url, init, calls) {
+    if (calls.length > 1) return Response.json({ status: 'chatted', answer: '新しい返答' });
+    signal = init.signal;
+    return new Promise(resolve => { complete = resolve; });
+  } });
+  await f.send('長い相談を聞いてほしい');
+  const stop = f.doc.querySelector('[data-chat-stop]');
+  assert.equal(stop.hidden, false);
+  stop.click();
+  assert.equal(signal.aborted, true);
+  assert.equal(stop.hidden, true);
+  assert.equal(f.input.value, '長い相談を聞いてほしい');
+  complete(Response.json({ status: 'chatted', answer: '遅れて届いた返事' }));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.doesNotMatch(f.doc.querySelector('.km-ai-transcript').textContent, /遅れて届いた/);
+  assert.equal(f.store.size, 0);
+  await f.send('書き直しました');
+  assert.match(f.doc.querySelector('.km-ai-transcript').textContent, /新しい返答/);
+  assert.equal(f.calls[1].body.history.length, 0);
+});
+
+test('does not recreate a conversation deleted in another tab while waiting for a reply', async () => {
+  let complete;
+  const f = chatFixture({ respond(_url, _init, calls) {
+    if (calls.length === 1) return Response.json({ status: 'chatted', answer: '返答' });
+    return new Promise(resolve => { complete = resolve; });
+  } });
+  await f.send('削除する会話');
+  await f.send('返信待ちの質問');
+  const key = 'km-personal-ai-v1:member';
+  f.store.delete(key);
+  const event = new f.window.Event('storage');
+  event.key = key;
+  f.window.dispatchEvent(event);
+  complete(Response.json({ status: 'chatted', answer: '遅れた返答' }));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.input.value, '返信待ちの質問');
+  assert.equal(f.store.has(key), false);
+  assert.equal(f.doc.querySelector('.km-ai-transcript').textContent, '');
+});
+
+test('copies and applies only the selected draft and keeps the choices in saved history', async () => {
+  const f = chatFixture({ answer: '短めと丁寧な案です。\n【文案1】また話そう！\n【文案２】\nぜひまたお話ししましょう。\n【文案終了】\nこれより後の文章はコピーしない。' });
+  const composer = f.doc.createElement('textarea');
+  composer.value = '';
+  composer.maxLength = 1000;
+  f.window.kmStartAiDraft({ kind: 'dm', input: composer, valid: () => true, open() {}, close() {} });
+  await f.send('返信を2案考えて');
+  const cards = [...f.doc.querySelectorAll('.km-ai-draft-option')];
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0].querySelector('p').textContent, 'また話そう！');
+  assert.equal(cards[1].querySelector('p').textContent, 'ぜひまたお話ししましょう。');
+  cards[0].querySelector('button').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(f.copied, ['また話そう！']);
+  cards[1].querySelectorAll('button')[1].click();
+  assert.equal(composer.value, 'ぜひまたお話ししましょう。');
+  const reopened = chatFixture({ store: f.store });
+  assert.equal(reopened.doc.querySelectorAll('.km-ai-draft-option').length, 2);
+  assert.equal(reopened.doc.querySelectorAll('.km-ai-draft-option button').length, 2);
+});
+
+test('does not offer to apply a multi-draft answer with an ambiguous ending', async () => {
+  const f = chatFixture({ answer: '【文案1】\nありがとう！\n\n【文案2】\nありがとうございます。\n\n出来事についてもっと話す？' });
+  await f.send('2案考えて');
+  assert.equal(f.doc.querySelectorAll('.km-ai-draft-option').length, 0);
+  assert.equal(f.doc.querySelectorAll('.km-ai-transcript button').length, 0);
+  assert.match(f.doc.querySelector('.km-ai-transcript').textContent, /ありがとうございます/);
+});
+
+test('a full post can be brought to chat and the relevant older message stays in the open conversation', async () => {
+  const f = chatFixture();
+  const composer = f.doc.createElement('textarea');
+  composer.value = '長い原稿'.repeat(250);
+  f.window.kmStartAiDraft({ kind: 'post', input: composer, valid: () => true, open() {}, close() {} });
+  assert.ok(f.input.value.endsWith(composer.value));
+  assert.equal(f.input.getAttribute('maxlength'), '1200');
+  await f.submit(f.form);
+  assert.ok(f.calls[0].body.message.endsWith(composer.value));
+  f.window.kmEndAiDraft();
+  for (const text of ['釣り道具を買いました', '家の話', '料理の話', '映画の話', '本の話', '犬の話', '散歩の話']) await f.send(text);
+  await f.send('釣り道具について続けたい');
+  assert.ok(f.calls.at(-1).body.conversationDetails.includes('釣り道具を買いました'));
 });

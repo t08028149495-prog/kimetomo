@@ -1,6 +1,7 @@
 (function () {
   const home = document.getElementById('km-ai-faq-home');
   const KIMETOMO_AI_CHAT_URL = 'https://kimetomo-ai-chat.t08028149495.workers.dev';
+  const maxMessageLength = 1200;
   const session = () => window.kmFaqSession?.() ?? {
     client: window.client ?? window.kmDb,
     user: window.current ?? window.kmMe,
@@ -40,6 +41,7 @@
       <header class="km-ai-heading">
         <img class="km-ai-avatar" src="./ai-tab-avatar.png" width="36" height="36" alt="">
         <h2 id="km-ai-title">キメ友AI</h2>
+        <button class="ghost km-ai-conversations-button" type="button" data-chat-history aria-label="会話の履歴を開く" aria-haspopup="dialog">会話</button>
         <button class="ghost km-ai-close" type="button" data-km-ai-close aria-label="AIチャットを閉じる">×</button>
       </header>
       <div class="km-ai-layout">
@@ -53,11 +55,12 @@
           <ol class="km-ai-transcript" role="list" aria-label="キメ友AIとの会話履歴" tabindex="0"></ol>
           <form class="km-ai-composer">
             <label for="km-personal-message" class="km-sr-only">メッセージ</label>
-            <textarea id="km-personal-message" rows="2" maxlength="300" required placeholder="メッセージを入力" aria-describedby="km-ai-chat-note"></textarea>
+            <textarea id="km-personal-message" rows="2" maxlength="${maxMessageLength}" required placeholder="メッセージを入力" aria-describedby="km-ai-chat-note"></textarea>
             <div class="km-ai-input-tools">
               <button class="ghost km-ai-image-button" type="button" data-ai-image aria-label="操作を聞きたい画面のスクショを選ぶ" title="スクショで操作を聞く">スクショ</button>
             </div>
             <button type="submit">送信</button>
+            <button type="button" class="ghost" data-chat-stop hidden>停止</button>
             <input type="file" accept="image/png,image/jpeg,image/webp" data-ai-image-file hidden>
           </form>
           <div class="km-ai-image-preview" data-ai-image-preview hidden>
@@ -76,6 +79,20 @@
             <div class="km-ai-crop-actions"><button type="button" class="ghost" data-ai-crop-close>やめる</button><button type="button" data-ai-crop-apply>この範囲を添付</button></div>
           </dialog>
           <p role="status"></p>
+          <dialog class="km-ai-faq-dialog km-ai-conversations" aria-labelledby="km-ai-conversations-title">
+            <div class="km-ai-conversations-heading">
+              <h3 id="km-ai-conversations-title">会話の履歴</h3>
+              <button class="ghost" type="button" data-chat-history-close>閉じる</button>
+            </div>
+            <p class="small" data-chat-history-policy></p>
+            <button type="button" class="km-ai-new-chat" data-new-chat>＋ 新しい会話</button>
+            <div data-chat-history-saved hidden>
+              <label for="km-ai-history-search" class="km-sr-only">会話を探す</label>
+              <input id="km-ai-history-search" type="search" placeholder="会話の内容から探す" autocomplete="off">
+              <ul class="km-ai-chat-list" data-chat-list></ul>
+            </div>
+            <p class="small" role="status" data-chat-history-status></p>
+          </dialog>
           <button type="button" class="ghost" data-practice-end hidden>練習を終える</button>
           <div data-saved-post-results hidden></div>
           <details class="small km-ai-feedback" data-chat-feedback hidden>
@@ -95,7 +112,7 @@
             <p role="status" data-chat-suggestion-status></p>
           </details>
           <div data-chat-recovery hidden><a class="km-ai-faq-action" href="./guide.html">使い方ガイドを開く</a></div>
-          <p class="small km-ai-chat-note" id="km-ai-chat-note">個人情報や秘密は書かないでね。</p>
+          <p class="small km-ai-chat-note" id="km-ai-chat-note">1回に1,200文字まで。個人情報や秘密は書かないでね。</p>
           <p class="small km-ai-chat-note" data-continuation-hint hidden></p>
           <details class="small km-ai-chat-privacy">
             <summary>会話の送信と保存について</summary>
@@ -112,7 +129,7 @@
       </div>
     `;
     home.replaceChildren(panel);
-    syncPersonalChat = setupPersonalChat(panel.querySelector('[data-personal-chat]'));
+    syncPersonalChat = setupPersonalChat(panel.querySelector('[data-personal-chat]'), panel.querySelector('[data-chat-history]'));
   }
 
   const profileBio = document.getElementById('my-profile-bio');
@@ -235,6 +252,34 @@
       length: preferences.length || undefined, tone: preferences.tone || undefined,
       approach: preferences.approach || undefined, interests,
     };
+  }
+
+  function olderConversationDetails(message, turns) {
+    const older = turns.slice(0, -3);
+    if (older.length <= 3) return older.map(turn => turn.user.slice(0, 180));
+    const grams = text => {
+      const chars = [...text.normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '')];
+      return new Set(chars.slice(1).map((char, i) => chars[i] + char));
+    };
+    const terms = grams(message);
+    return older.map((turn, index) => ({
+      index, text: turn.user.slice(0, 180),
+      score: [...grams(turn.user)].filter(term => terms.has(term)).length,
+    })).sort((a, b) => b.score - a.score || b.index - a.index).slice(0, 3)
+      .sort((a, b) => a.index - b.index).map(turn => turn.text);
+  }
+
+  function draftOptions(answer) {
+    const end = /(?:^|\r?\n)[ \t]*【文案終了】[ \t]*(?=\r?\n|$)/u.exec(answer);
+    const content = end ? answer.slice(0, end.index) : answer;
+    const markers = [...content.matchAll(/(?:^|\r?\n)[ \t]*【文案([1-3１-３])?】[ \t]*(?:\r?\n)?/gu)];
+    if (!markers.length || markers.length > 3) return;
+    if (markers.length > 1 && markers.some((marker, i) => marker[1]?.normalize('NFKC') !== String(i + 1))) return;
+    const options = markers.map((marker, i) => content.slice(marker.index + marker[0].length, markers[i + 1]?.index).trim());
+    if (options.some(option => !option)) return;
+    // A missing closing marker can leave an unrelated paragraph in the last choice.
+    if (!end && markers.length > 1 && /\r?\n\s*\r?\n/u.test(options.at(-1))) return;
+    return { intro: content.slice(0, markers[0].index).trim(), options };
   }
 
   async function readChatStream(response, onEvent) {
@@ -418,10 +463,11 @@
     return 'このブラウザーの通知登録を確認できませんでした。通知設定から状態を確認してください。';
   }
 
-  function setupPersonalChat(panel) {
+  function setupPersonalChat(panel, historyButton) {
     const form = panel.querySelector('form');
     const input = panel.querySelector('textarea');
     const send = form.querySelector('button[type="submit"]');
+    const stop = form.querySelector('[data-chat-stop]');
     const savedResults = panel.querySelector('[data-saved-post-results]');
     let savedRequest;
     if (window.kmSavedPosts) {
@@ -481,6 +527,13 @@
     const examples = ['好きな人にどう話しかけたらいい？', '今日はちょっと疲れた。話を聞いて', '自分らしい自己紹介を考えて', '友達への返信を一緒に考えて', '今の気持ちを整理したい', '今日あったことを短い投稿にしたい', '今週の振り返りをしたい'];
     const transcript = panel.querySelector('ol');
     const status = panel.querySelector('[role="status"]');
+    const historyDialog = panel.querySelector('.km-ai-conversations');
+    const historyPolicy = historyDialog.querySelector('[data-chat-history-policy]');
+    const historyStatus = historyDialog.querySelector('[data-chat-history-status]');
+    const historySaved = historyDialog.querySelector('[data-chat-history-saved]');
+    const historySearch = historyDialog.querySelector('input[type="search"]');
+    const historyList = historyDialog.querySelector('[data-chat-list]');
+    const newChat = historyDialog.querySelector('[data-new-chat]');
     const recovery = panel.querySelector('[data-chat-recovery]');
     const practiceEnd = panel.querySelector('[data-practice-end]');
     let practice;
@@ -504,10 +557,14 @@
     const ratingButtons = [...rating.querySelectorAll('button')];
     const limit = 20;
     const noteLimit = 5;
+    const conversationLimit = 10;
     const prefix = 'km-personal-ai-v1:';
     let mode;
     let account;
     let key;
+    let chatKey;
+    let storedRaw = null;
+    let unsaved = false;
     let history = [];
     let temporaryPreferences = {};
     let pending;
@@ -517,17 +574,204 @@
     let settingSave;
     const attachment = setupScreenshot(panel, status, () => !!key && !pending && available());
 
+    function validChatKey(candidate) {
+      return !!key && (candidate === key || (typeof candidate === 'string' && candidate.startsWith(key + ':chat:')));
+    }
+
+    function readChat(id) {
+      const raw = localStorage.getItem(id);
+      let saved;
+      try {
+        saved = JSON.parse(raw);
+      } catch {}
+      const turns = Array.isArray(saved?.turns)
+        ? saved.turns.filter(turn => !turn?.local && typeof turn?.user === 'string' && typeof turn?.assistant === 'string').slice(-limit)
+        : [];
+      const title = typeof saved?.title === 'string' && saved.title ? saved.title : chatTitle(turns);
+      return { id, raw, turns, title, updatedAt: Number(saved?.updatedAt) || 0 };
+    }
+
+    function chatTitle(turns) {
+      const title = turns[0]?.user.replace(/\s+/g, ' ').trim();
+      return title ? title.slice(0, 42) : '新しい会話';
+    }
+
     function read() {
       try {
-        const saved = JSON.parse(localStorage.getItem(key));
-        if (!Array.isArray(saved?.turns)) return [];
-        return saved.turns.filter(turn =>
-          typeof turn?.user === 'string' && typeof turn?.assistant === 'string'
-        ).slice(-limit);
+        const stored = readChat(chatKey);
+        storedRaw = stored.raw;
+        unsaved = false;
+        return stored.turns;
       } catch {
+        storedRaw = null;
         return [];
       }
     }
+
+    function lastChat() {
+      try {
+        const active = localStorage.getItem(key + ':active');
+        if (validChatKey(active) && localStorage.getItem(active) !== null) return active;
+      } catch {}
+      return key;
+    }
+
+    function savedChats() {
+      const ids = [key];
+      for (let i = 0; i < localStorage.length; i++) {
+        const id = localStorage.key(i);
+        if (id !== key && validChatKey(id)) ids.push(id);
+      }
+      return ids.map(readChat).filter(chat => chat.raw !== null)
+        .sort((a, b) => b.updatedAt - a.updatedAt);
+    }
+
+    function rememberActiveChat() {
+      if (chatKey === key) localStorage.removeItem(key + ':active');
+      else localStorage.setItem(key + ':active', chatKey);
+    }
+
+    function showChat(id) {
+      if (!validChatKey(id)) return;
+      resetConversation();
+      chatKey = id;
+      history = mode === 'save' ? read() : [];
+      if (mode === 'save') {
+        try {
+          rememberActiveChat();
+        } catch {
+          status.textContent = '次に開く会話をこの端末に保存できませんでした。';
+        }
+      }
+      render();
+      transcript.scrollTop = transcript.scrollHeight;
+    }
+
+    function canSwitchChat() {
+      if (!key || pending || settingSave) return false;
+      if (mode === 'save' && unsaved && !confirm('今の会話を端末に保存できていません。切り替えると保存できなかった内容が消えます。切り替えますか？')) return false;
+      if (input.value.trim() || attachment.image() || practice || voice?.busy()) {
+        return confirm('書きかけのメッセージやスクショ、練習中の内容は切り替えると消えます。会話を切り替えますか？');
+      }
+      return true;
+    }
+
+    function renderChatList() {
+      historySaved.hidden = mode !== 'save' || !available() || session().user?.id !== account;
+      historyList.replaceChildren();
+      historyPolicy.textContent = mode === 'save'
+        ? 'このブラウザーに最大10件の会話を残せます。会話ごとに最近20往復を保存します。'
+        : 'この設定では会話の履歴はページを閉じると消えます。';
+      newChat.disabled = false;
+      if (historySaved.hidden || !key) return;
+      let chats;
+      try {
+        chats = savedChats();
+      } catch {
+        historyStatus.textContent = 'この端末の会話履歴を読み込めませんでした。';
+        newChat.disabled = true;
+        return;
+      }
+      const query = historySearch.value.trim().normalize('NFKC').toLowerCase();
+      for (const chat of chats) {
+        if (query && ![chat.title, ...chat.turns.flatMap(turn => [turn.user, turn.assistant])]
+          .some(text => text.normalize('NFKC').toLowerCase().includes(query))) continue;
+        const row = document.createElement('li');
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'ghost km-ai-chat-open';
+        open.textContent = chat.title;
+        if (chat.id === chatKey) open.setAttribute('aria-current', 'true');
+        const meta = document.createElement('span');
+        meta.className = 'small';
+        const date = chat.updatedAt ? new Date(chat.updatedAt).toLocaleDateString('ja-JP') : '';
+        meta.textContent = [chat.id === chatKey ? '今の会話' : '', date, chat.turns.length + '往復'].filter(Boolean).join(' · ');
+        open.append(meta);
+        open.addEventListener('click', () => {
+          if (!available() || session().user?.id !== account || !validChatKey(chat.id) || pending || settingSave) return;
+          if (chat.id === chatKey) { historyDialog.close(); return; }
+          if (!canSwitchChat()) return;
+          try {
+            if (readChat(chat.id).raw === null) {
+              renderChatList();
+              historyStatus.textContent = 'この会話は削除されています。';
+              return;
+            }
+            showChat(chat.id);
+          } catch {
+            historyStatus.textContent = 'この会話を開けませんでした。';
+          }
+        });
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'ghost km-ai-chat-delete';
+        remove.textContent = '削除';
+        remove.setAttribute('aria-label', chat.title + ' の会話を削除');
+        remove.addEventListener('click', () => {
+          if (!available() || session().user?.id !== account || !validChatKey(chat.id) || mode !== 'save' || pending || settingSave) return;
+          if (chat.id === chatKey && !canSwitchChat()) return;
+          if (!confirm('この会話の履歴をこの端末から削除しますか？')) return;
+          try {
+            localStorage.removeItem(chat.id);
+            if (chat.id === chatKey) {
+              showChat(savedChats()[0]?.id || key);
+            } else {
+              renderChatList();
+              historyStatus.textContent = '会話を削除しました。';
+            }
+          } catch {
+            historyStatus.textContent = '会話を削除できませんでした。';
+          }
+        });
+        row.append(open, remove);
+        historyList.append(row);
+      }
+      if (!historyList.children.length) {
+        const empty = document.createElement('li');
+        empty.className = 'small km-ai-chat-empty';
+        empty.textContent = query ? '一致する会話がありません。' : 'まだ会話の履歴がありません。';
+        historyList.append(empty);
+      }
+    }
+
+    historyButton.addEventListener('click', () => {
+      syncAccount();
+      if (!key || pending || settingSave) return;
+      historySearch.value = '';
+      historyStatus.textContent = '';
+      renderChatList();
+      historyDialog.showModal();
+    });
+    historyDialog.querySelector('[data-chat-history-close]').addEventListener('click', () => historyDialog.close());
+    historySearch.addEventListener('input', renderChatList);
+    newChat.addEventListener('click', () => {
+      if (!available() || session().user?.id !== account || !canSwitchChat()) return;
+      if (mode !== 'save') {
+        if (history.length && !confirm('今の会話を消して、新しい会話を始めますか？')) return;
+        showChat(key);
+        return;
+      }
+      try {
+        if (!history.some(turn => !turn.local)) {
+          showChat(chatKey);
+          return;
+        }
+        if (savedChats().length >= conversationLimit) {
+          historyStatus.textContent = '会話が10件あります。不要な会話を削除してから始めてください。';
+          return;
+        }
+        const id = key + ':chat:' + crypto.randomUUID();
+        localStorage.setItem(id, JSON.stringify({ turns: [], updatedAt: Date.now() }));
+        if (savedChats().length > conversationLimit) {
+          localStorage.removeItem(id);
+          historyStatus.textContent = '会話が10件あります。不要な会話を削除してから始めてください。';
+          return;
+        }
+        showChat(id);
+      } catch {
+        historyStatus.textContent = '新しい会話を保存できませんでした。';
+      }
+    });
 
     function readPreferences() {
       try {
@@ -593,12 +837,33 @@
       }
     }
 
-    function save() {
+    function save(additions = []) {
       try {
-        localStorage.setItem(key, JSON.stringify({ turns: history.filter(turn => !turn.local) }));
+        const latest = readChat(chatKey);
+        if (latest.raw !== storedRaw) {
+          if (latest.raw === null && storedRaw !== null) {
+            const draft = input.value;
+            showChat(key);
+            input.value = draft;
+            status.textContent = 'この会話は別の画面で削除されました。必要なら新しい会話で送り直してください。';
+            return false;
+          }
+          // Another tab may have replied to this same conversation while this request was running.
+          history = [...latest.turns, ...additions].slice(-limit);
+          liveTurns = additions.slice(-9);
+          topicBoundary = false;
+        }
+        const turns = history.filter(turn => !turn.local).slice(-limit);
+        const title = latest.turns.length ? latest.title : chatTitle(turns);
+        const raw = JSON.stringify({ turns, title, updatedAt: Date.now() });
+        localStorage.setItem(chatKey, raw);
+        storedRaw = raw;
+        unsaved = false;
       } catch {
+        unsaved = true;
         status.textContent = 'この端末に履歴を保存できませんでした。';
       }
+      return true;
     }
 
     function syncPolicy() {
@@ -609,7 +874,9 @@
       mode = next;
       if (previous === 'save' && mode !== 'save') {
         history = [];
-        temporaryPreferences = {};
+        chatKey = key;
+        storedRaw = null;
+        resetConversation();
         render();
       }
       if (mode === 'lite') {
@@ -624,9 +891,10 @@
       }
       if (mode === 'save' && key) {
         const recent = previous === 'pending' ? history : [];
+        chatKey = lastChat();
         history = [...read(), ...recent].slice(-limit);
         if (recent.length) {
-          save();
+          save(recent.filter(turn => !turn.local));
           updatePreferences(recent.filter(turn => !turn.local).flatMap(turn => preferenceChanges(turn.user)).filter(change => !change.once), true);
         }
         render();
@@ -634,7 +902,7 @@
       policy.textContent = {
         pending: 'このブラウザーに履歴を残せるか確認しています。',
         lite: '軽量設定がオンの間は、ページを閉じると会話の履歴と好みが消えます。続きのメモは保存できません。',
-        save: 'このブラウザーには、最近の会話20往復までと、あなたが話した趣味や返し方の好みがアカウントごとに残ります。',
+        save: 'このブラウザーには、会話ごとに最近20往復まで（最大10件）と、あなたが話した趣味や返し方の好みがアカウントごとに残ります。上の「会話」から切り替えたり削除したりできます。',
       }[mode];
     }
 
@@ -643,25 +911,88 @@
       const prompt = target.kind === 'dm' ? 'DMの文案を作って。'
         : target.kind === 'profile' ? '自己紹介の文案を200文字以内で作って。' : '投稿の文案を作って。';
       const original = target.original.trim();
-      input.value = original && prompt.length + original.length + 1 <= 300 ? prompt + '\n' + original : prompt;
+      input.value = original && prompt.length + original.length + 1 <= maxMessageLength ? prompt + '\n' + original : prompt;
+      if (original && input.value === prompt) status.textContent = '相談したい文章の部分を入力欄に貼り付けてください。';
       render();
       input.focus();
     };
+    function requestControls() {
+      send.disabled = !!pending || !!settingSave;
+      send.hidden = !!pending;
+      stop.hidden = !pending;
+      historyButton.disabled = !key || !!pending || !!settingSave;
+      practiceEnd.disabled = !!pending;
+    }
+
+    function cancelPending() {
+      if (!pending) return;
+      pending.controller.abort();
+      pending = undefined;
+      attachment.busy(false);
+      render();
+    }
+
+    stop.addEventListener('click', () => {
+      if (!pending || !available() || session().user?.id !== account) return;
+      cancelPending();
+      status.textContent = '返信を停止しました。必要なら入力内容を変えて、もう一度送れます。';
+      input.focus();
+    });
+
     clearDraft = () => {
       voice?.cancel();
       if (!pending?.draftTarget) return;
-      pending.controller.abort();
-      pending = undefined;
-      send.disabled = false;
-      attachment.busy(false);
+      cancelPending();
       input.value = '';
       status.textContent = '';
-      render();
     };
+
+    function draftActions(turn, draft) {
+      const owner = account;
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.className = 'ghost';
+      copy.textContent = '文案をコピー';
+      copy.addEventListener('click', async () => {
+        if (session().user?.id !== owner || !history.includes(turn)) return;
+        try {
+          await navigator.clipboard.writeText(draft);
+          if (session().user?.id === owner) status.textContent = '文案をコピーしました。';
+        } catch {
+          if (session().user?.id === owner) status.textContent = '文案を選択してコピーしてください。';
+        }
+      });
+      const actions = [copy];
+      if (turn.draftTarget && turn.draftTarget === draftTarget) {
+        const apply = document.createElement('button');
+        apply.type = 'button';
+        apply.className = 'ghost';
+        apply.textContent = '入力欄に戻す';
+        apply.addEventListener('click', () => {
+          const target = turn.draftTarget;
+          if (target !== draftTarget || session().user?.id !== target.owner || !target.valid() || !history.includes(turn)) {
+            status.textContent = '元の入力欄を確認できません。必要なら文案をコピーしてください。';
+            return;
+          }
+          if (target.input.value !== target.original || (target.input.maxLength >= 0 && draft.length > target.input.maxLength)) {
+            status.textContent = '元の入力欄の内容や文字数を確認してください。文案はコピーできます。';
+            return;
+          }
+          if (target.original.trim() && !confirm('入力欄の書きかけを、この文案に置き換えますか？')) return;
+          target.input.value = draft;
+          target.input.dispatchEvent(new Event('input', { bubbles: true }));
+          target.close();
+          window.kmEndAiDraft();
+          target.input.focus();
+        });
+        actions.push(apply);
+      }
+      return actions;
+    }
 
     function render() {
       practiceEnd.hidden = !practice;
-      practiceEnd.disabled = !!pending;
+      requestControls();
       welcome.hidden = history.length > 0 || !!pending?.message;
       example.textContent = '例えば「' + examples[new Date().getDay()] + '」';
       const hasNotes = mode === 'save' && !!key && readNotes().length > 0;
@@ -685,49 +1016,30 @@
         message.append(sender, turn.user);
         reply.className = 'km-ai-reply';
         assistant.textContent = 'キメ友AI';
-        const marker = /(?:^|\n)【文案】[ \t]*\r?\n/u;
-        const match = !turn.local && marker.exec(turn.assistant);
-        const draft = match && turn.assistant.slice(match.index + match[0].length).trim();
-        reply.append(assistant, draft ? turn.assistant.replace(marker, '\n\n').trim() : turn.assistant);
+        const drafts = !turn.local && draftOptions(turn.assistant);
+        const multiple = drafts && drafts.options.length > 1;
+        if (multiple && !drafts.intro) reply.classList.add('km-ai-reply-label');
+        reply.append(assistant, drafts ? (multiple ? drafts.intro : [drafts.intro, drafts.options[0]].filter(Boolean).join('\n\n')) : turn.assistant);
         row.append(message, reply);
-        if (draft) {
-          const copy = document.createElement('button');
-          copy.type = 'button';
-          copy.className = 'ghost';
-          copy.textContent = '文案をコピー';
-          copy.addEventListener('click', async () => {
-            try {
-              await navigator.clipboard.writeText(draft);
-              status.textContent = '文案をコピーしました。';
-            } catch {
-              status.textContent = '文案を選択してコピーしてください。';
-            }
+        if (multiple) {
+          const options = document.createElement('div');
+          options.className = 'km-ai-draft-options';
+          drafts.options.forEach((draft, index) => {
+            const card = document.createElement('section');
+            card.className = 'km-ai-draft-option';
+            const heading = document.createElement('h3');
+            heading.textContent = '文案 ' + (index + 1);
+            const body = document.createElement('p');
+            body.textContent = draft;
+            const actions = document.createElement('div');
+            actions.className = 'km-ai-draft-actions';
+            actions.append(...draftActions(turn, draft));
+            card.append(heading, body, actions);
+            options.append(card);
           });
-          row.append(copy);
-          if (turn.draftTarget && turn.draftTarget === draftTarget) {
-            const apply = document.createElement('button');
-            apply.type = 'button';
-            apply.className = 'ghost';
-            apply.textContent = '入力欄に戻す';
-            apply.addEventListener('click', () => {
-              const target = turn.draftTarget;
-              if (target !== draftTarget || session().user?.id !== target.owner || !target.valid()) {
-                status.textContent = '元の入力欄を確認できません。必要なら文案をコピーしてください。';
-                return;
-              }
-              if (target.input.value !== target.original || (target.input.maxLength >= 0 && draft.length > target.input.maxLength)) {
-                status.textContent = '元の入力欄の内容や文字数を確認してください。文案はコピーできます。';
-                return;
-              }
-              if (target.original.trim() && !confirm('入力欄の書きかけを、この文案に置き換えますか？')) return;
-              target.input.value = draft;
-              target.input.dispatchEvent(new Event('input', { bubbles: true }));
-              target.close();
-              window.kmEndAiDraft();
-              target.input.focus();
-            });
-            row.append(apply);
-          }
+          row.append(options);
+        } else if (drafts) {
+          row.append(...draftActions(turn, drafts.options[0]));
         }
         if (turn.report && typeof window.kmReportPostFromChat === 'function') {
           const reportOwner = account;
@@ -830,21 +1142,16 @@
       }
     }
 
-    function syncAccount() {
-      syncPolicy();
-      const id = available() ? session().user?.id : undefined;
-      if (id === account) return;
-      account = id;
+    function resetConversation() {
       practice = undefined;
       liveTurns = [];
       topicBoundary = false;
-      if (draftTarget?.owner !== id) draftTarget = undefined;
-      key = id ? prefix + id : undefined;
+      draftTarget = undefined;
+      unsaved = false;
       temporaryPreferences = {};
       savedRequest = undefined;
       savedResults.hidden = true;
       savedResults.replaceChildren();
-      history = key && mode === 'save' ? read() : [];
       voice?.cancel();
       pending?.controller.abort();
       pending = undefined;
@@ -858,19 +1165,55 @@
       feedbackSend.disabled = false;
       feedbackInput.readOnly = false;
       feedback.open = false;
-      send.disabled = false;
+      if (historyDialog.open) historyDialog.close();
+      historyList.replaceChildren();
+      historySearch.value = '';
+      historyStatus.textContent = '';
       send.textContent = '送信';
       recovery.hidden = true;
       input.value = '';
       status.textContent = '';
+    }
+
+    function syncAccount() {
+      syncPolicy();
+      const id = available() ? session().user?.id : undefined;
+      if (id === account) return;
+      account = id;
+      key = id ? prefix + id : undefined;
+      chatKey = key && mode === 'save' ? lastChat() : key;
+      storedRaw = null;
+      resetConversation();
+      history = key && mode === 'save' ? read() : [];
       render();
     }
 
     window.addEventListener('km-lite-result', syncAccount);
     window.addEventListener('storage', event => {
-      if (mode !== 'save' || !key || (event.key !== key && event.key !== key + ':continuations' && event.key !== null)) return;
-      history = read();
-      render();
+      if (!available() || session().user?.id !== account) {
+        syncAccount();
+        return;
+      }
+      if (mode !== 'save' || !key) return;
+      if (event.key === chatKey || event.key === null) {
+        try {
+          const updated = readChat(chatKey);
+          if (updated.raw !== storedRaw && updated.raw === null) {
+            const draft = input.value;
+            showChat(key);
+            input.value = draft;
+            status.textContent = 'この会話は別の画面で削除されました。';
+          } else if (updated.raw !== storedRaw && !pending && !settingSave) {
+            history = read();
+            liveTurns = [];
+            topicBoundary = false;
+            ratingVote = undefined;
+            render();
+          }
+        } catch {}
+      }
+      if (event.key === key + ':continuations') render();
+      if (historyDialog.open && (validChatKey(event.key) || event.key === null)) renderChatList();
     });
 
     for (const button of ratingButtons) button.addEventListener('click', async () => {
@@ -955,6 +1298,7 @@
     function finishTurn(message, answer, { sources, setting, proposal, report, actions, feedbackTicket, local = false } = {}) {
       if (pending) pending.message = '';
       const turn = { user: message, assistant: answer, ...(setting ? { setting } : {}), ...(Array.isArray(sources) ? { sources: sources.slice(0, 3) } : {}), ...(local ? { local } : {}) };
+      if (!local && topicBoundary && !liveTurns.length) turn.contextStart = true;
       const sameKind = history.filter(item => !!item.local === local);
       const oldest = sameKind.length >= (local ? noteLimit : limit) ? sameKind[0] : undefined;
       if (!local && pending?.draftTarget === draftTarget && draftTarget) {
@@ -967,7 +1311,7 @@
       ratingVote = !local && typeof feedbackTicket === 'string' ? { turn, ticket: feedbackTicket } : undefined;
       if (proposal) draftSetting = { proposal, turn, account, expires: Date.now() + 120000 };
       status.textContent = '';
-      if (mode === 'save' && !local) save();
+      if (mode === 'save' && !local && !save([turn])) return;
       if (input.value.trim() === message) input.value = '';
       render();
       transcript.scrollTop = transcript.scrollHeight;
@@ -1018,6 +1362,10 @@
       const image = attachment.image();
       const message = input.value.trim() || (image ? 'この画面で次に何をすればいい？' : '');
       if (!key || !client || pending || settingSave || !message || voice?.busy()) return;
+      if (message.length > maxMessageLength) {
+        status.textContent = 'メッセージは1,200文字以内で入力してください。';
+        return;
+      }
       const explicitTopicChange = /^(?:話(?:題)?を変|別の話)/u.test(message);
       if (!image && newTopic.test(message) && (!practice || explicitTopicChange)) {
         liveTurns = [];
@@ -1069,10 +1417,11 @@
       const command = image || practiceRequest ? {} : chatMemoryCommand(message);
       const notes = mode === 'save' && (command.action === 'recall' || command.action === 'list') ? readNotes() : [];
       const continuation = command.action === 'recall' ? findNote(notes, command.topic) : undefined;
-      const context = practiceRequest ? (practice?.turns ?? []) : topicBoundary ? liveTurns : history.filter(turn => !turn.local);
+      const ordinary = history.filter(turn => !turn.local);
+      const lastBoundary = ordinary.findLastIndex(turn => turn.contextStart === true);
+      const context = practiceRequest ? (practice?.turns ?? []) : topicBoundary ? liveTurns : ordinary.slice(Math.max(0, lastBoundary));
       const recent = context.slice(-3).map(({ user, assistant }) => ({ user, assistant }));
-      const details = !practiceRequest && !image
-        ? liveTurns.slice(0, -3).slice(-3).map(turn => turn.user.slice(0, 180)) : [];
+      const details = !practiceRequest && !image ? olderConversationDetails(message, liveTurns) : [];
       let localAnswer;
       if (command.action === 'forgetNotes' || command.action === 'forgetPreferences') {
         localAnswer = removeChatData(command);
@@ -1143,6 +1492,7 @@
             message, history: recent, preferences: practiceRequest ? undefined : preferences, continuation: continuation || undefined,
             conversationDetails: details.length ? details : undefined,
             practice: practiceRequest,
+            draftOptions: true,
             saveContinuation: command.action === 'save' || undefined, stream: command.action !== 'save', rateable: true,
           }),
         });
@@ -1153,7 +1503,8 @@
             if (event.type !== 'delta' || typeof event.text !== 'string') return;
             const nearEnd = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 64;
             request.partial = (request.partial + event.text).slice(0, 1200);
-            request.reply.data = request.partial.replace(/(?:^|\n)【文案】[ \t]*\r?\n/u, '\n\n');
+            request.reply.data = request.partial.replace(/(?:^|\n)[ \t]*【文案([1-3１-３])?】[ \t]*(?:\r?\n)?/gu,
+              (_, index) => index ? '\n\n文案 ' + index + '\n' : '\n\n').replace(/(?:^|\n)[ \t]*【文案終了】.*$/su, '');
             status.textContent = '';
             if (nearEnd) transcript.scrollTop = transcript.scrollHeight;
           })
@@ -1164,6 +1515,7 @@
           return;
         }
         syncPolicy();
+        if (!active()) return;
         if (response.ok && command.action === 'save' && data?.status === 'continuation') {
           finishTurn(message, savedNote(data.note), { local: true });
           return;
@@ -1182,15 +1534,15 @@
           return;
         }
         finishTurn(message, data.answer, { sources: data.sources, feedbackTicket: data.feedbackTicket, local: !!image });
-        updatePreferences(changes.filter(change => !change.once), true);
+        if (active()) updatePreferences(changes.filter(change => !change.once), true);
       } catch {
         if (active()) showSendFailure();
       } finally {
         if (active()) {
           pending = undefined;
-          send.disabled = false;
           attachment.busy(false);
           if (request.message) render();
+          else requestControls();
           if (status.textContent === '返信を待っています…' || status.textContent === 'ガイドを確認しています…') status.textContent = '';
         }
       }
