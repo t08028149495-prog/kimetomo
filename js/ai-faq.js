@@ -27,7 +27,7 @@
     clearDraft?.();
   };
   document.addEventListener('click', event => {
-    if (!draftTarget || draftTarget.kind !== 'timeline') return;
+    if (!draftTarget || draftTarget.kind === 'dm') return;
     const nav = event.target.closest?.('.km-bottom-nav [data-km-go]');
     if (event.target.closest?.('[data-km-ai-close]') || (nav && nav.dataset.kmGo !== 'ai')) window.kmEndAiDraft();
   });
@@ -45,8 +45,9 @@
       <div class="km-ai-layout">
         <div data-personal-chat>
           <div class="km-ai-chat-welcome" data-chat-welcome>
-            <h3>今日は何を話そう？</h3>
-            <p>キメ友の使い方や利用規約、今日あったことや相談。気軽に話しかけてね。</p>
+            <h3>今日はどんな一日だった？</h3>
+            <p>恋愛や人間関係の相談、気持ちの整理、投稿や自己紹介の文案、キメ友の使い方。気軽に話しかけてね。</p>
+            <p class="small" data-chat-example></p>
           </div>
           <ol class="km-ai-transcript" role="list" aria-label="キメ友AIとの会話履歴" tabindex="0"></ol>
           <form class="km-ai-composer">
@@ -94,10 +95,11 @@
           </details>
           <div data-chat-recovery hidden><a class="km-ai-faq-action" href="./guide.html">使い方ガイドを開く</a></div>
           <p class="small km-ai-chat-note" id="km-ai-chat-note">個人情報や秘密は書かないでね。</p>
+          <p class="small km-ai-chat-note" data-continuation-hint hidden></p>
           <details class="small km-ai-chat-privacy">
             <summary>会話の送信と保存について</summary>
             <p>返信を作るため、メッセージ、直近3往復と同じ会話中の前の発言の一部、返し方の好みや話題に合う趣味をCloudflareに送ります。会話の練習は、この画面を開いている間だけです。</p>
-            <p>通常の会話はキメ友のサーバーには保存しません。評価を送ると、質問の種類、案内の出し方、評価を今後の案内に使います。同じ人の評価を重ねて数えないよう、アカウントから作った照合用の値も記録します。これらの記録は28日が過ぎたら順次削除します。書き直して運営に送った質問は、運営が確認してFAQの改善に使います。</p>
+            <p>通常の会話はキメ友のサーバーには保存しません。利用状況の改善のため、日付ごとのアカウント別受付回数を30日間記録し、管理者向けに集計します。評価を送ると、質問の種類、案内の出し方、評価を今後の案内に使います。同じ人の評価を重ねて数えないよう、アカウントから作った照合用の値も記録します。これらの記録は28日が過ぎたら順次削除します。書き直して運営に送った質問は、運営が確認してFAQの改善に使います。</p>
             <p data-history-policy></p>
             <p>「今日は聞いてほしい」は開いている間の希望として扱います。「これからもまず聞いてほしい」のように伝えると、普段の好みとしてこのブラウザーに残せます。「好みを忘れて」と送ると消せます。</p>
             <p>「この話、次も続けたい」と送ると、直近の会話から短いメモを作ってこのブラウザーに残せます。メモは新しい順に5件までです。「前の話の続き」や「釣りの話の続き」で呼び出せます。呼び出したメモは返答を作るためにCloudflareに送ります。「続きのメモを見せて」「続きのメモを全部消して」も使えます。</p>
@@ -110,6 +112,22 @@
     `;
     home.replaceChildren(panel);
     syncPersonalChat = setupPersonalChat(panel.querySelector('[data-personal-chat]'));
+  }
+
+  const profileBio = document.getElementById('my-profile-bio');
+  const profileEdit = document.getElementById('km-profile-edit');
+  if (profileBio && profileEdit) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ghost';
+    button.textContent = 'AIに自己紹介文を相談';
+    profileBio.after(button);
+    button.addEventListener('click', () => window.kmStartAiDraft({
+      kind: 'profile', input: profileBio,
+      valid: () => available() && window.kmActiveTab === 'ai' && !profileEdit.classList.contains('hide'),
+      open: () => window.kmOpenAiFromTimeline?.(),
+      close: () => document.querySelector('.km-bottom-nav [data-km-go="profile"]')?.click(),
+    }));
   }
 
   const hobbyNames = [
@@ -201,6 +219,7 @@
     if (/^続きのメモ(?:を|の一覧を)(?:見せて|教えて)$/.test(text)) return { action: 'list' };
     if (/^(?:この話(?:の続きを|を|は|[、, ]*)?)?(?:次回?も(?:続けたい|話したい)|(?:次回?のために)?(?:メモして|覚えておいて|残して(?:おいて)?))$/.test(text) &&
         /^(?:この話|次)/.test(text)) return { action: 'save' };
+    if (/^(?:前|前回|この前)の(?:話|相談)(?:の続き(?:を話したい)?|を続けたい)$/.test(text)) return { action: 'recall', topic: '前', explicit: true };
     const recall = text.match(/^(.{1,45})の続き(?:を(?:話したい|しよう|お願い)|から(?:話したい|続けたい))?$/);
     if (recall) return { action: 'recall', topic: recall[1].replace(/の話$/, ''), explicit: /の話$|^(?:この前|前|前回|\d+番)$/.test(recall[1]) };
     return {};
@@ -456,6 +475,9 @@
     }
     const policy = panel.querySelector('[data-history-policy]');
     const welcome = panel.querySelector('[data-chat-welcome]');
+    const example = welcome.querySelector('[data-chat-example]');
+    const continuationHint = panel.querySelector('[data-continuation-hint]');
+    const examples = ['好きな人にどう話しかけたらいい？', '今日はちょっと疲れた。話を聞いて', '自分らしい自己紹介を考えて', '友達への返信を一緒に考えて', '今の気持ちを整理したい', '今日あったことを短い投稿にしたい', '今週の振り返りをしたい'];
     const transcript = panel.querySelector('ol');
     const status = panel.querySelector('[role="status"]');
     const recovery = panel.querySelector('[data-chat-recovery]');
@@ -617,7 +639,8 @@
 
     refreshDraft = target => {
       syncAccount();
-      const prompt = target.kind === 'dm' ? 'DMの文案を作って。' : '投稿の文案を作って。';
+      const prompt = target.kind === 'dm' ? 'DMの文案を作って。'
+        : target.kind === 'profile' ? '自己紹介の文案を200文字以内で作って。' : '投稿の文案を作って。';
       const original = target.original.trim();
       input.value = original && prompt.length + original.length + 1 <= 300 ? prompt + '\n' + original : prompt;
       render();
@@ -639,6 +662,12 @@
       practiceEnd.hidden = !practice;
       practiceEnd.disabled = !!pending;
       welcome.hidden = history.length > 0 || !!pending?.message;
+      example.textContent = '例えば「' + examples[new Date().getDay()] + '」';
+      const hasNotes = mode === 'save' && !!key && readNotes().length > 0;
+      continuationHint.hidden = mode !== 'save' || !key || (!hasNotes && !history.some(turn => !turn.local));
+      continuationHint.textContent = hasNotes
+        ? '前の相談を続けるときは「前の相談の続き」、一覧を見るなら「続きのメモを見せて」と送ってね。'
+        : '次も話したいことは「この話、次も続けたい」と送ると、続きのメモを残せるよ。';
       feedback.hidden = history.length === 0;
       rating.hidden = !ratingVote || history.at(-1) !== ratingVote.turn || !!pending?.message;
       ratingStatus.textContent = ratingVote?.status || '';
@@ -838,7 +867,7 @@
 
     window.addEventListener('km-lite-result', syncAccount);
     window.addEventListener('storage', event => {
-      if (mode !== 'save' || !key || (event.key !== key && event.key !== null)) return;
+      if (mode !== 'save' || !key || (event.key !== key && event.key !== key + ':continuations' && event.key !== null)) return;
       history = read();
       render();
     });

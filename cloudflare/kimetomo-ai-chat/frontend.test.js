@@ -222,13 +222,14 @@ test('uses an explicitly saved note only when asked to resume it, and can delete
   assert.match(f.doc.querySelector('.km-ai-transcript').textContent, /メモを残したよ/);
 
   const reopened = chatFixture({ store: f.store });
+  assert.match(reopened.doc.querySelector('[data-continuation-hint]').textContent, /前の相談の続き/);
   await reopened.send('こんにちは');
   assert.equal(reopened.calls.at(-1).body.continuation, undefined);
   assert.equal(reopened.calls.at(-1).body.history.some(turn => turn.assistant.includes('メモを残したよ')), false);
   await reopened.send('続きのメモを見せて');
   assert.equal(reopened.calls.length, 1);
   assert.match(reopened.doc.querySelector('.km-ai-transcript').textContent, /1番 週末の釣り/);
-  await reopened.send('釣りの話の続き');
+  await reopened.send('前の相談の続き');
   assert.match(reopened.calls.at(-1).body.continuation, /週末の釣り/);
   await reopened.send('続きのメモを全部消して');
   await reopened.send('前の話の続き');
@@ -336,6 +337,23 @@ test('moves a draft only to the composer that opened chat and never submits', as
   stale.click();
   assert.equal(composer.value, '');
   assert.equal(closed, 1);
+});
+
+test('uses the profile draft prompt and returns a reviewed self-introduction to its field', async () => {
+  const f = chatFixture({ answer: 'こちらをどうぞ。\n【文案】\n散歩が好きです。よろしくお願いします。' });
+  const composer = f.doc.createElement('textarea');
+  composer.value = '';
+  composer.maxLength = 200;
+  let closed = false;
+  f.window.kmStartAiDraft({ kind: 'profile', input: composer, open() {}, close() { closed = true; }, valid: () => true });
+  assert.match(f.input.value, /自己紹介.*200文字/);
+  assert.equal(f.calls.length, 0);
+  await f.submit(f.form);
+  const apply = [...f.doc.querySelectorAll('.km-ai-transcript button')].find(button => button.textContent === '入力欄に戻す');
+  assert.equal(composer.value, '');
+  apply.click();
+  assert.equal(composer.value, '散歩が好きです。よろしくお願いします。');
+  assert.equal(closed, true);
 });
 
 test('saved-post lookup matches a natural phrase and does not return hidden authors', async () => {
