@@ -23,62 +23,82 @@
  // 🕯 アングラのお題（2026-11-26〜。true のあいだは、AI・季節・ふだんのお題を出さず、これだけを出す。元に戻すときは false にする）
  const UNDERGROUND=true;
  const undergroundTopics=['信じてる都市伝説ある？','実際にあったちょっと怖い体験','説明できない不思議なこと、起きたことある？','行ってみたい廃墟・心霊スポット（見るだけ）','好きな怪談・怖い話は？','昔ハマってた、今は消えたサイトやアプリ','2ch・個人サイト・前略プロフ時代の思い出','人には言いにくい、ニッチな趣味を教えて','誰も知らないけど推してるバンド・作家は？','深夜にしか聴かない曲','眠れない夜、何してる？','深夜ラジオ・深夜番組の思い出','夜中に見るとハマる変な映画・B級映画','誰にも言ってない小さな秘密（言える範囲で）','世間では人気だけど、正直よさが分からないもの','好きなオカルト・UFO・UMAの話','見た中でいちばん意味が分からない夢','ゾッとしたネットの話・ネットロア','夜の街で見かけた不思議な光景','好きなマイナー映画・カルト映画','昔集めてた変なもの','行ってみたい路地裏・古い商店街','ハマったことがある陰謀論っぽい話（ネタとして）','誰にも共感されない「これが好き」','深夜のコンビニで起きたこと','自分だけのこだわり・儀式','いちばん怖かったゲーム・映画','名前を出せないけど好きなアングラ文化','もし裏の顔があるとしたら？','地元に伝わる怖い言い伝え・七不思議','学校の怪談、覚えてるのある？','金縛りにあったことある？','デジャヴ・正夢を見たことある？','ネットで見つけた不気味な画像・動画の思い出','好きな未解決ミステリー・謎の事件（ネタとして）','夜中に聞こえた正体不明の音','昔のチェーンメール・不幸の手紙の思い出','行ってみたい珍スポット・B級スポット','好きなホラー漫画・ホラー小説','古いゲームの裏技・都市伝説','夜の散歩で好きな場所','深夜に検索してしまったこと','捨てられない、ちょっと変なもの','おすすめの不気味でかわいいもの','好きな妖怪・UMAは？','心霊写真っぽいもの、撮れたことある？','ひとりカラオケで歌う、マイナーな曲','オカルト番組・心霊特番の思い出','もしタイムスリップできるなら、いつのネットに行きたい？','今日のひとこと（深夜テンションで）'];
- const today=new Date(Date.now()+9*3600*1000);const start=Date.UTC(today.getUTCFullYear(),0,0);
- const mmdd=String(today.getUTCMonth()+1).padStart(2,'0')+'-'+String(today.getUTCDate()).padStart(2,'0');
- const season=UNDERGROUND?null:seasons.find(x=>mmdd>=x.from&&mmdd<=x.to);
- // 季節の期間中は、季節のお題と普段のお題を合わせて出す（季節のお題が先）
- const base=UNDERGROUND?undergroundTopics:season?[...season.list,...topics]:topics;
- const dayNo=Math.floor((today.getTime()-start)/86400000);
- // その日の始まりの位置から並べ直す（日によって出だしが変わる）
- const s0=dayNo%(season?season.list.length:base.length);
- const daily=[...base.slice(s0),...base.slice(0,s0)];
- let pool=daily,ai=null;
- const day=today.toISOString().slice(0,10);
- // ページを開き直す（更新する）たびに次の話題へ。その日の1回目はいちばん最初（AIの話題）から
- const PK='km-topic-pos';let n=0;
- try{const p=JSON.parse(localStorage.getItem(PK)||'null');if(p&&p.d===day)n=(p.n|0)+1}catch{}
- const savePos=()=>{try{localStorage.setItem(PK,JSON.stringify({d:day,n}))}catch{}};savePos();
- let idx=n%pool.length;
  const text=document.getElementById('km-topic-text');if(!text)return;
  const label=document.querySelector('#km-topic-use .small');
- // AIのお題があるときは、それを先に出す（そのあと季節・普段のお題）
- const render=()=>{
-  text.textContent=pool[idx];
-  if(ai&&idx<ai.length){text.dataset.icon=ai[idx].e||'✨';if(label)label.textContent='✨ 今日の話題（タップで使う）';return}
-  if(UNDERGROUND){text.dataset.icon='🕯';if(label)label.textContent='🕯 アングラのお題（タップで使う）';return}
-  const s=season&&season.list.includes(pool[idx]);
-  text.dataset.icon=s?season.name.split(' ')[0]:'💡';if(label)label.textContent=(s?season.name:'💡 今日のお題')+'（タップで使う）';
- };render();
- // 引っぱって更新（pull-refresh.js）でも次の話題へ
- window.kmTopicNext=()=>{n++;savePos();idx=n%pool.length;render()};
- // ✨ AIの今日のお題（supabase/functions/kimetomo-ai-topic）。1日分を端末に覚えて、1日1回だけ読む
+ let day='',season=null,daily=[],pool=[],ai=[],member=null,idx=0;
+ const japanDay=()=>new Date(Date.now()+9*3600*1000);
+ function updateDay(){
+  const today=japanDay(),nextDay=today.toISOString().slice(0,10);
+  if(day===nextDay)return false;
+  day=nextDay;ai=[];member=null;idx=0;
+  const mmdd=day.slice(5),start=Date.UTC(today.getUTCFullYear(),0,0);
+  season=UNDERGROUND?null:seasons.find(x=>mmdd>=x.from&&mmdd<=x.to);
+  const base=UNDERGROUND?undergroundTopics:season?[...season.list,...topics]:topics;
+  const dayNo=Math.floor((today.getTime()-start)/86400000);
+  const offset=dayNo%(season?season.list.length:base.length);
+  daily=[...base.slice(offset),...base.slice(0,offset)];
+  return true;
+ }
+ function render(){
+  const question=pool[idx];
+  text.textContent=question;
+  if(member===question){text.dataset.icon='💬';if(label)label.textContent='メンバーのお題（タップで答える）'}
+  else if(ai.some(x=>x.t===question)){text.dataset.icon=ai.find(x=>x.t===question).e||'✨';if(label)label.textContent='今日のお題（タップで答える）'}
+  else{
+   const s=season&&season.list.includes(question);
+   text.dataset.icon=UNDERGROUND?'🕯':s?s.name.split(' ')[0]:'💡';
+   if(label)label.textContent=(UNDERGROUND?'🕯 今日のアングラのお題':s?s.name:'💡 今日のお題')+'（タップで答える）';
+  }
+  window.dispatchEvent(new CustomEvent('km-topic-change',{detail:question}));
+ }
+ function rebuild(){
+  const selected=idx>0?pool[idx]:null;
+  pool=[...new Set([member,...ai.map(x=>x.t),...daily].filter(Boolean))];
+  idx=selected&&pool.includes(selected)?pool.indexOf(selected):0;
+  render();
+ }
+ window.kmTopicQuestion=()=>pool[idx];
+ window.kmTopicDay=()=>{if(updateDay())rebuild();return day};
+ window.kmTopicSetMember=(date,question)=>{
+  if(date!==day)return;
+  member=typeof question==='string'&&question?question:null;
+  rebuild();
+ };
+ window.kmTopicNext=()=>{
+  updateDay();idx=0;rebuild();window.kmRefreshMemberTopic?.();
+ };
+ updateDay();rebuild();
+
+ // AIのお題を出す設定の場合も、日本時間の日付ごとに参加者共通のお題を使う。
  const ck='ai-topic2';
- const useAI=list=>{const l=(Array.isArray(list)?list:[]).filter(x=>x&&typeof x.t==='string'&&x.t).slice(0,3);if(!l.length)return;ai=l;pool=[...l.map(x=>x.t),...daily];idx=n%pool.length;render()};
- const stored=UNDERGROUND?null:window.kmDC?.get(ck,86400e3);
- const cached=UNDERGROUND?null:stored?.day===day?stored.list:window.kmDC?.get(ck+'-'+day,86400e3);
- if(!UNDERGROUND&&cached&&stored?.day!==day)window.kmDC?.set(ck,{day,list:cached});
- try{
-  for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(/^km-c-ai-topic2-\d{4}-\d{2}-\d{2}$/.test(key||''))localStorage.removeItem(key)}
- }catch{}
- if(UNDERGROUND){}
- else if(cached)useAI(cached);
- else{
-  let waited=0,retried=false;
-  const load=async()=>{
-   // ログインが終わるまで待つ（3分まで）
-   if(typeof client==='undefined'||!client||typeof current==='undefined'||!current){if(++waited<90)setTimeout(load,2000);return}
-   let list=null;
-   try{const r=await client.functions.invoke('kimetomo-ai-topic',{body:{}});if(r?.data?.day===day)list=r.data.topics}catch{}
-   if(Array.isArray(list)&&list.length){window.kmDC?.set(ck,{day,list});useAI(list)}
-   // ほかの人のときに作っている途中なら、30秒後にもう1回だけ聞く
-   else if(!retried){retried=true;setTimeout(load,30000)}
-  };
-  setTimeout(load,1500);
+ const useAI=list=>{
+  ai=(Array.isArray(list)?list:[]).filter(x=>x&&typeof x.t==='string'&&x.t).slice(0,3);
+  rebuild();
+ };
+ if(!UNDERGROUND){
+  const stored=window.kmDC?.get(ck,86400e3);
+  if(stored?.day===day)useAI(stored.list);
+  else{
+   let waited=0,retried=false;
+   const load=async()=>{
+    if(!client||!current){if(++waited<90)setTimeout(load,2000);return}
+    const requestedDay=day;
+    let list=null;
+    try{const r=await client.functions.invoke('kimetomo-ai-topic',{body:{}});if(r?.data?.day===requestedDay)list=r.data.topics}catch{}
+    if(requestedDay!==day)return;
+    if(Array.isArray(list)&&list.length){window.kmDC?.set(ck,{day,list});useAI(list)}
+    else if(!retried){retried=true;setTimeout(load,30000)}
+   };
+   setTimeout(load,1500);
+  }
  }
  document.getElementById('km-topic-next').onclick=()=>{idx=(idx+1)%pool.length;render()};
  document.getElementById('km-topic-use').onclick=()=>{
-  const ta=document.getElementById('timeline-body');const head='【お題】'+pool[idx]+'\n';
-  if(!ta.value.startsWith('【お題】'))ta.value=head+ta.value;else ta.value=head+ta.value.replace(/^【お題】[^\n]*\n?/,'');
+  const ta=document.getElementById('timeline-body'),head='【お題】'+pool[idx]+'\n';
+  const draft=ta.value.replace(/^【お題】[^\n]*\n?/,'');
+  if(head.length+draft.length>ta.maxLength){window.timelineStatus?.('入力中の文章が長いため、お題を追加できません');return}
+  ta.value=head+draft;
+  ta.dispatchEvent(new Event('input',{bubbles:true}));
   ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length);
  };
 })();
