@@ -255,4 +255,3 @@
     window.kmRefreshMemberTopic();
   }
 })();
-

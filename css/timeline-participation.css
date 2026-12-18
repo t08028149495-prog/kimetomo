@@ -18,4 +18,3 @@
 .km-intent-field{display:block;margin:6px 0}
 .km-intent-select{max-width:100%;width:auto;min-height:36px;margin:0;padding:5px 10px;background:var(--km-paper);color:var(--km-ink);border:1px solid var(--km-line);border-radius:12px;font-size:16px}
 .km-response-intent{align-self:flex-start;display:inline-flex;width:fit-content;max-width:100%;margin:3px 0;padding:3px 9px;border-radius:12px;background:var(--km-lavender);color:var(--km-ink);font-size:12px;line-height:1.45}
-

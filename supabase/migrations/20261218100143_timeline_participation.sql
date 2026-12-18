@@ -147,4 +147,3 @@ end;
 $$;
 revoke all on function public.kimetomo_review_topic(uuid, boolean) from public, anon;
 grant execute on function public.kimetomo_review_topic(uuid, boolean) to authenticated;
-
