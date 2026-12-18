@@ -131,16 +131,49 @@ body.km-nav-ready[data-km-tab="ai"] main { max-width: 860px; }
   line-height: 1.85;
   overflow-wrap: anywhere;
 }
-.km-ai-chat-welcome [data-chat-example]:not(:empty) {
+.km-ai-chat-welcome .km-ai-example {
   width: fit-content;
   max-width: 100%;
-  margin-top: 18px;
+  min-height: 44px;
+  margin: 18px auto 0;
   padding: 8px 14px;
   border: 1px solid #e2d4e5;
   border-radius: 16px;
   background: #ffffffa6;
   color: var(--km-ai-accent);
   font-size: .8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.km-ai-chat-welcome .km-ai-example::after {
+  content: ' →';
+  margin-left: 2px;
+}
+.km-ai-chat-welcome .km-ai-example:hover:not(:disabled) {
+  background: var(--km-paper);
+  border-color: var(--km-lavender-ink);
+}
+.km-ai-chat-welcome .km-ai-example:disabled { opacity: .65; cursor: default; }
+.km-ai-chat-welcome .km-ai-example[hidden] { display: none; }
+
+.km-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 8px;
+}
+.km-quick-actions button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  width: auto;
+  margin: 0;
+  padding: 7px 12px;
+  font-size: .82rem;
+}
+.km-ai-draft-link:not(:disabled) {
+  color: var(--km-lavender-ink);
+  font-weight: 700;
 }
 
 .km-ai-panel .km-ai-transcript {
@@ -499,22 +532,5 @@ body:has(.km-ai-faq-dialog[open]) { overflow: hidden; }
 .km-ai-faq-part h3 { margin: 0 0 5px; font-size: .95rem; }
 .km-ai-faq-message .km-ai-faq-suggestions { margin: 8px 0; }
 .km-ai-faq-action { display: inline-flex; align-items: center; min-height: 44px; margin: 4px 0 8px; padding: 5px 12px; border: 1px solid var(--km-control-line); border-radius: 8px; color: var(--km-rose); text-decoration: none; }
-.km-ai-faq-intro {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 8px;
-  margin: 10px 0 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--km-line);
-  border-radius: 12px;
-  background: var(--km-lavender);
-  color: var(--km-ink);
-}
-.km-ai-faq-intro[hidden] { display: none; }
-.km-ai-faq-intro .km-ai-faq-suggestions { gap: 4px 8px; margin-top: 4px; }
-.km-ai-faq-intro .km-ai-faq-suggestions button { color: var(--km-lavender-ink); }
-.km-ai-faq-intro-dismiss { margin: 0; width: 44px; min-height: 44px; padding: 0; }
-
 .km-faq-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
 .km-faq-draft { display: block; width: 100%; box-sizing: border-box; font: inherit; }

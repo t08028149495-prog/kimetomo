@@ -48,6 +48,40 @@ function chatFixture({ lite = false, store = new Map(), sources, notification, m
   return { window, doc, submit, form, input, calls, reports, send, store, copied, signIn(id) { account = id; } };
 }
 
+test('fills the daily example without sending or replacing an existing message', async () => {
+  const f = chatFixture();
+  const example = f.doc.querySelector('[data-chat-example]');
+  assert.equal(example.tagName, 'BUTTON');
+  assert.equal(example.disabled, false);
+  example.click();
+  assert.equal(f.input.value, example.dataset.prompt);
+  assert.equal(f.calls.length, 0);
+  f.input.value = '自分の文章';
+  f.input.dispatchEvent(new f.window.Event('input'));
+  example.click();
+  assert.equal(f.input.value, '自分の文章');
+  assert.equal(f.calls.length, 0);
+  f.input.value = '';
+  f.input.dispatchEvent(new f.window.Event('input'));
+  assert.equal(example.disabled, false);
+});
+
+test('records a valid submission even when the reply is handled without the model', async t => {
+  const f = chatFixture();
+  let sends = 0;
+  f.window.kmAiEngagement = { recordMessage: () => { sends++; } };
+  t.after(() => { delete f.window.kmAiEngagement; });
+  await f.send('');
+  await f.send('a'.repeat(1201));
+  assert.equal(sends, 0);
+  await f.send('通報したい');
+  assert.equal(f.calls.length, 0);
+  assert.equal(sends, 1);
+  await f.send('こんにちは');
+  assert.equal(f.calls.length, 1);
+  assert.equal(sends, 2);
+});
+
 test('only shares the rating and ticket when a user chooses to rate the latest answer', async () => {
   const f = chatFixture({ feedbackTicket: 'signed-ticket' });
   const rating = f.doc.querySelector('[data-chat-rating]');

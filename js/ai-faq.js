@@ -18,6 +18,7 @@
   window.kmStartAiDraft = target => {
     const owner = session().user?.id;
     if (!owner || !home || typeof target.input?.value !== 'string') return;
+    if (target.kind === 'dm') window.kmAiEngagement?.dismissIntro?.();
     clearDraft?.();
     target.open();
     draftTarget = { ...target, owner, original: target.input.value };
@@ -49,8 +50,8 @@
           <div class="km-ai-chat-welcome" data-chat-welcome>
             <div class="km-ai-welcome-portrait" aria-hidden="true"><img src="./ai-tab-avatar.png" width="116" height="116" alt=""></div>
             <h3>今日はどんな一日だった？</h3>
-            <p>恋愛や人間関係の相談、気持ちの整理、投稿や自己紹介の文案、キメ友の使い方。気軽に話しかけてね。</p>
-            <p class="small" data-chat-example></p>
+            <p>暇なときの雑談、恋愛や人間関係の相談、DMの返信や投稿文、キメ友の使い方。気軽に話しかけてね。</p>
+            <button type="button" class="ghost km-ai-example" data-chat-example></button>
           </div>
           <ol class="km-ai-transcript" role="list" aria-label="キメ友AIとの会話履歴" tabindex="0"></ol>
           <form class="km-ai-composer">
@@ -117,7 +118,7 @@
           <details class="small km-ai-chat-privacy">
             <summary>会話の送信と保存について</summary>
             <p>返信を作るため、メッセージ、直近3往復と同じ会話中の前の発言の一部、返し方の好みや話題に合う趣味をCloudflareに送ります。会話の練習は、この画面を開いている間だけです。</p>
-            <p>通常の会話はキメ友のサーバーには保存しません。利用状況の改善のため、日付ごとのアカウント別受付回数を30日間記録し、管理者向けに集計します。評価を送ると、質問の種類、案内の出し方、評価を今後の案内に使います。同じ人の評価を重ねて数えないよう、アカウントから作った照合用の値も記録します。これらの記録は28日が過ぎたら順次削除します。書き直して運営に送った質問は、運営が確認してFAQの改善に使います。</p>
+            <p>通常の会話はキメ友のサーバーには保存しません。利用状況の改善のため、アカウントごとにAIタブを開いた日、メッセージを送信した日、受付回数を30日間記録し、管理者向けに集計します。初回の案内を出し直さないため、案内を閉じたことや利用したことをアカウントに記録します。評価を送ると、質問の種類、案内の出し方、評価を今後の案内に使います。同じ人の評価を重ねて数えないよう、アカウントから作った照合用の値も記録します。これらの評価の記録は28日が過ぎたら順次削除します。書き直して運営に送った質問は、運営が確認してFAQの改善に使います。</p>
             <p data-history-policy></p>
             <p>「今日は聞いてほしい」は開いている間の希望として扱います。「これからもまず聞いてほしい」のように伝えると、普段の好みとしてこのブラウザーに残せます。「好みを忘れて」と送ると消せます。</p>
             <p>「この話、次も続けたい」と送ると、直近の会話から短いメモを作ってこのブラウザーに残せます。メモは新しい順に5件までです。「前の話の続き」や「釣りの話の続き」で呼び出せます。呼び出したメモは返答を作るためにCloudflareに送ります。「続きのメモを見せて」「続きのメモを全部消して」も使えます。</p>
@@ -138,7 +139,8 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'ghost';
-    button.textContent = 'AIに自己紹介文を相談';
+    button.textContent = 'AIで自己紹介文を考える';
+    button.classList.add('km-ai-draft-link');
     profileBio.after(button);
     button.addEventListener('click', () => window.kmStartAiDraft({
       kind: 'profile', input: profileBio,
@@ -309,7 +311,7 @@
     }
   }
 
-  function setupScreenshot(panel, status, canChoose) {
+  function setupScreenshot(panel, status, canChoose, onChange) {
     const select = panel.querySelector('[data-ai-image]');
     const picker = panel.querySelector('[data-ai-image-file]');
     const preview = panel.querySelector('[data-ai-image-preview]');
@@ -348,6 +350,7 @@
       preview.hidden = true;
       input.required = true;
       input.placeholder = 'メッセージを入力';
+      onChange();
     }
 
     select.addEventListener('click', () => { if (canChoose()) picker.click(); });
@@ -417,6 +420,7 @@
       preview.hidden = false;
       input.required = false;
       input.placeholder = '画面について聞きたいこと（任意）';
+      onChange();
       status.textContent = '';
       dialog.close();
     });
@@ -524,7 +528,7 @@
     const welcome = panel.querySelector('[data-chat-welcome]');
     const example = welcome.querySelector('[data-chat-example]');
     const continuationHint = panel.querySelector('[data-continuation-hint]');
-    const examples = ['好きな人にどう話しかけたらいい？', '今日はちょっと疲れた。話を聞いて', '自分らしい自己紹介を考えて', '友達への返信を一緒に考えて', '今の気持ちを整理したい', '今日あったことを短い投稿にしたい', '今週の振り返りをしたい'];
+    const examples = ['好きな人にどう話しかけたらいい？', '今日はちょっと疲れた。話を聞いて', '自分らしい自己紹介を考えて', '友達への返信を一緒に考えて', '今の気持ちを整理したい', '今日あったことを短い投稿にしたい', 'ちょっと寂しいから話したい'];
     const transcript = panel.querySelector('ol');
     const status = panel.querySelector('[role="status"]');
     const historyDialog = panel.querySelector('.km-ai-conversations');
@@ -572,7 +576,19 @@
     let ratingVote;
     let draftSetting;
     let settingSave;
-    const attachment = setupScreenshot(panel, status, () => !!key && !pending && available());
+    const attachment = setupScreenshot(panel, status, () => !!key && !pending && available(), updateExample);
+    function updateExample() {
+      example.hidden = !!draftTarget;
+      example.disabled = !available() || !!input.value.trim() || !!attachment.image() || !!pending || !!settingSave;
+    }
+    example.addEventListener('click', () => {
+      updateExample();
+      if (example.disabled || example.hidden) return;
+      input.value = example.dataset.prompt;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.focus();
+    });
+    input.addEventListener('input', updateExample);
 
     function validChatKey(candidate) {
       return !!key && (candidate === key || (typeof candidate === 'string' && candidate.startsWith(key + ':chat:')));
@@ -922,6 +938,7 @@
       stop.hidden = !pending;
       historyButton.disabled = !key || !!pending || !!settingSave;
       practiceEnd.disabled = !!pending;
+      updateExample();
     }
 
     function cancelPending() {
@@ -941,10 +958,12 @@
 
     clearDraft = () => {
       voice?.cancel();
-      if (!pending?.draftTarget) return;
-      cancelPending();
-      input.value = '';
-      status.textContent = '';
+      if (pending?.draftTarget) {
+        cancelPending();
+        input.value = '';
+        status.textContent = '';
+      }
+      updateExample();
     };
 
     function draftActions(turn, draft) {
@@ -994,7 +1013,9 @@
       practiceEnd.hidden = !practice;
       requestControls();
       welcome.hidden = history.length > 0 || !!pending?.message;
-      example.textContent = '例えば「' + examples[new Date().getDay()] + '」';
+      example.dataset.prompt = examples[new Date().getDay()];
+      example.textContent = '例「' + example.dataset.prompt + '」';
+      example.setAttribute('aria-label', '例文を入力：' + example.dataset.prompt);
       const hasNotes = mode === 'save' && !!key && readNotes().length > 0;
       continuationHint.hidden = mode !== 'save' || !key || (!hasNotes && !history.some(turn => !turn.local));
       continuationHint.textContent = hasNotes
@@ -1185,6 +1206,11 @@
       storedRaw = null;
       resetConversation();
       history = key && mode === 'save' ? read() : [];
+      if (key && mode === 'save' && window.kmAiEngagement) {
+        try {
+          if (savedChats().some(chat => chat.turns.length > 0)) window.kmAiEngagement.dismissIntro?.();
+        } catch {}
+      }
       render();
     }
 
@@ -1366,6 +1392,7 @@
         status.textContent = 'メッセージは1,200文字以内で入力してください。';
         return;
       }
+      window.kmAiEngagement?.recordMessage?.();
       const explicitTopicChange = /^(?:話(?:題)?を変|別の話)/u.test(message);
       if (!image && newTopic.test(message) && (!practice || explicitTopicChange)) {
         liveTurns = [];
@@ -1386,6 +1413,7 @@
       const savedQuery = !image && !practiceRequest && window.kmSavedPosts?.query(message);
       if (typeof savedQuery === 'string') {
         input.value = '';
+        updateExample();
         void showSavedPosts(savedQuery);
         return;
       }
