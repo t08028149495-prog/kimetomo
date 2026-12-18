@@ -221,13 +221,32 @@ test('asks for individually usable draft options in a single generation and expa
   assert.match((await response.json()).answer, /【文案2】/);
   assert.equal(runs.length, 1);
   assert.equal(runs[0].input.max_tokens, 900);
+  assert.equal(runs[0].input.reasoning_effort, 'low');
+  assert.equal(runs[0].input.temperature, 0.3);
   assert.match(runs[0].input.messages[0].content, /【文案1】[\s\S]+【文案2】[\s\S]+【文案終了】/);
+  assert.match(runs[0].input.messages[0].content, /指定した長さ、口調、案の順番/);
+  assert.match(runs[0].input.messages[0].content, /先約がある、仕事がある、用事があるなどの理由を勝手に作ってはいけません/);
+  assert.doesNotMatch(runs[0].input.messages[0].content, /会話の終わり際/);
   assert.equal(f.calls.some(url => url.includes('/kimetomo_help_faq?')), false);
   await worker.fetch(f.request({ message: 'DMの文案を作って' }), f.env);
   assert.match(runs[1].input.messages[0].content, /単独行の【文案】/);
   assert.doesNotMatch(runs[1].input.messages[0].content, /【文案終了】/);
   await worker.fetch(f.request({ message: 'こんにちは' }), f.env);
   assert.equal(runs[2].input.max_tokens, 260);
+});
+
+test('keeps an interpersonal concern in ordinary conversation and handles named draft revisions', async t => {
+  const f = fixture(t);
+  const advice = await worker.fetch(f.request({ message: '友達から返信がなくて理由を一緒に考えて' }), f.env);
+  assert.equal((await advice.json()).status, 'chatted');
+  assert.match(f.prompt()[0].content, /相手の気持ちを決めつけず/);
+  const revision = await worker.fetch(f.request({
+    message: '2案目をもっと短く', draftOptions: true,
+    history: [{ user: '返信を考えて', assistant: '【文案1】\nまたね。\n【文案2】\nまたお話ししましょう。\n【文案終了】' }],
+  }), f.env);
+  assert.equal((await revision.json()).status, 'chatted');
+  assert.match(f.prompt()[0].content, /指定した長さ、口調、案の順番/);
+  assert.doesNotMatch(f.prompt()[0].content, /会話の終わり際/);
 });
 
 test('routes a requested summary of the ongoing conversation to the reasoning model', async t => {
