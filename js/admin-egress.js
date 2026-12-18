@@ -16,7 +16,7 @@
     </div>
     <p class="small" role="status" aria-live="polite"></p>
     <a href="https://supabase.com/dashboard/org/eqjlhhrahvbayxqifzgo/usage" target="_blank" rel="noopener">Supabaseで正式な使用量を確認する</a>`;
-  admin.append(panel);
+  admin.insertBefore(panel, document.getElementById('km-admin-links'));
 
   const mode = panel.querySelector('[data-mode]');
   const usage = panel.querySelector('[data-usage]');

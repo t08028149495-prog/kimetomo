@@ -63,8 +63,7 @@
      if(window.kmActiveTab!=='profile')return;
      if(action==='profile'&&document.getElementById('km-profile-edit')?.classList.contains('hide'))section.click();
      section.scrollIntoView({block:'start'});
-     const focus=action==='push'?section.querySelector('h2'):action==='email'?section.querySelector('summary'):section;
-     if(focus&&action==='push')focus.tabIndex=-1;
+     const focus=action==='push'||action==='email'?section.querySelector('summary'):section;
      focus?.focus({preventScroll:true});
    });
  });

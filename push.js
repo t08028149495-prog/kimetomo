@@ -2,6 +2,7 @@
 (function () {
   const button = document.getElementById('kimetomo-push-button');
   const status = document.getElementById('kimetomo-push-status');
+  const badge = document.getElementById('km-push-badge');
   if (!button || !status) return;
 
   const TABLE = 'kimetomo_push_subscriptions';
@@ -74,6 +75,7 @@
   async function refresh() {
     if (!supported()) {
       button.disabled = true;
+      if (badge) badge.textContent = isIos() && !isStandalone() ? '設定が必要' : '未対応';
       show(isIos() && !isStandalone()
         ? 'iPhoneでは、Safariの共有ボタン →「ホーム画面に追加」から開くと通知を使えます。'
         : 'この環境では通知を使えません。');
@@ -83,6 +85,7 @@
     const on = !!sub && Notification.permission === 'granted';
     button.textContent = on ? '🔕 通知をオフにする' : '🔔 通知をオンにする';
     button.dataset.on = on ? '1' : '';
+    if (badge) badge.textContent = on ? 'オン' : Notification.permission === 'denied' ? 'ブロック中' : 'オフ';
     show(on ? '通知はオンです。' : Notification.permission === 'denied'
       ? '通知がブロックされています。' + permissionHelp() : '通知はオフです。');
   }
@@ -298,7 +301,7 @@
   }
 
   refresh()
-    .then(() => { if (help && !button.dataset.on) help.open = true; })
+    .then(() => { if (help && (!supported() || Notification.permission === 'denied')) help.open = true; })
     .then(() => resync())
     .then(() => nudge())
     .catch(error => console.error('Push status failed', error));

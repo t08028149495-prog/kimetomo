@@ -4,9 +4,9 @@
 
   const panel = document.createElement('details');
   panel.id = 'km-faq-review';
-  panel.className = 'km-email-box';
+  panel.className = 'km-fold';
   panel.innerHTML = `
-    <summary>FAQ改善候補</summary>
+    <summary><span class="km-fold-title">FAQ改善候補<span class="small">回答案の確認・承認</span></span></summary>
     <label>表示する候補
       <select>
         <option value="pending">未確認</option>
@@ -159,9 +159,9 @@
   function setupChatSuggestions(admin) {
     const queue = document.createElement('details');
     queue.id = 'km-faq-chat-questions';
-    queue.className = 'km-email-box';
+    queue.className = 'km-fold';
     queue.innerHTML = `
-      <summary>チャットから届いた質問</summary>
+      <summary><span class="km-fold-title">チャットからの質問<span class="small">質問を確認してFAQを作成</span></span></summary>
       <button type="button" class="ghost" data-refresh>更新</button>
       <p class="small" role="status"></p>
       <div data-questions></div>

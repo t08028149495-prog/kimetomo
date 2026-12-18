@@ -92,7 +92,7 @@
   }
   #admin > * { min-width: 0; }
   #admin > h2 { margin: 0; }
-  #admin .km-fold, #admin #room-admin-tools > .km-fold { margin-top: 0; }
+  #admin .km-fold { margin-top: 0; }
   #admin .km-fold > summary { border-radius: 10px; margin: -4px -6px; padding: 4px 6px; }
   #admin .km-fold > summary:hover { background: var(--km-surface); }
   #admin .km-fold[open] > summary { margin-bottom: 10px; }
@@ -101,16 +101,16 @@
     position: sticky; top: 0; z-index: 5; margin: 0;
     padding: 10px 0; background: var(--ig-bg, var(--km-bg)); border-bottom: 1px solid var(--ig-line, var(--km-line));
   }
-  .km-admin-tab { flex: 0 1 auto; padding: 9px 18px; font-size: 14px; }
+  .km-admin-tab { padding: 9px 6px; font-size: 14px; }
   .km-admin-tab:hover:not(.active) { background: var(--km-surface-strong); }
   #admin .km-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; }
   /* 一覧（メンバー・通報など）は2列のカードにして、一度にたくさん見られるように */
   #km-ban-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
   #km-ban-list > .person { margin: 0 !important; padding: 10px 12px !important; border-radius: 10px !important; background: var(--ig-bg2, var(--km-surface)) !important; }
   #km-ban-list > button.full { grid-column: 1 / -1; }
-  .km-admin-key { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 5px; border: 1px solid currentColor; font-size: 11px; opacity: .6; }
+  .km-admin-key { display: inline-block; margin-left: 3px; padding: 0 5px; border-radius: 5px; border: 1px solid currentColor; font-size: 11px; opacity: .6; }
 }
 @media (max-width: 899px) { .km-admin-key { display: none; } }
 /* タブの横の赤い数字（スマホ・パソコン共通） */
-.km-admin-tab-count { display: inline-block; margin-left: 6px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--km-danger); color: var(--km-on-accent); font-size: 12px; line-height: 18px; text-align: center; }
+.km-admin-tab-count { display: inline-block; min-width: 17px; padding: 0 4px; border-radius: 999px; background: var(--km-danger); color: var(--km-on-accent); font-size: 11px; line-height: 17px; text-align: center; }
 .km-admin-tab-count.hide { display: none; }

@@ -50,7 +50,7 @@
     btns.remove();
     if(await pushOn()){text.textContent='✅ 通知をオンにしました。反応がついたらお知らせします';setTimeout(()=>box.remove(),4000);document.getElementById('km-push-nudge')?.remove()}
     else if(Notification.permission==='denied'){later(30);text.textContent='通知が許可されませんでした。代わりにメールで知らせることもできます（プロフィールの「📧 メール通知」）';setTimeout(()=>box.remove(),8000)}
-    else{text.textContent='通知をオンにできませんでした。プロフィールの「通知」からもう一度お試しください';setTimeout(()=>box.remove(),8000)}
+    else{text.textContent='通知をオンにできませんでした。プロフィールの「通知設定」からもう一度お試しください';setTimeout(()=>box.remove(),8000)}
    };
    btns.append(yes,no);box.append(text,btns);
    feed.before(box);

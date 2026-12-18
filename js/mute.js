@@ -1,6 +1,6 @@
 /* 🔇 ミュート：その人の投稿を自分のタイムラインに出さない（表は supabase/mute_quote.sql）
    ブロックより軽い：コメント・チャット・通知はそのまま。相手には分からない。
-   解除は、その人のプロフィール か マイプロフィールの「ミュート中の人」から。 */
+   解除は、その人のプロフィール か マイプロフィールの「安心の設定」から。 */
 (function(){
  window.kmMuted=new Set();
  window.kmIsMuted=id=>window.kmMuted.has(id);
@@ -27,7 +27,7 @@
   b.onclick=async()=>{b.disabled=true;try{await toggle(userId,whoName()||'このメンバー')}finally{b.disabled=false;paint()}};
   return b;
  };
- // マイプロフィールの「ミュート中の人」（開いたときに読み込む）
+ // 「安心の設定」の「ミュート中の人」（開いたときに読み込む）
  let list=null;
  async function paintList(){
   if(!list||!list.open||!current)return;
@@ -45,7 +45,7 @@
    row.append(n,x);ul.append(row);
   }
  }
- const panel=document.getElementById('my-profile');
+ const panel=document.getElementById('km-safety-box');
  if(panel){
   list=document.createElement('details');list.className='km-mute-manage';
   const s=document.createElement('summary');s.textContent='🔇 ミュート中の人';
