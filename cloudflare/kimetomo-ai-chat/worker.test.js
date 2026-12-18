@@ -188,7 +188,61 @@ test('retrieves notification and account guidance for follow-up questions', () =
 });
 test('health reports deployment revision without a model call', async () => {
   const response = await worker.fetch(new Request('https://ai.example/health'), {});
-  assert.equal((await response.json()).provider, 'cloudflare');
+  const health = await response.json();
+  assert.equal(health.provider, 'cloudflare');
+  assert.equal(health.maxMessageLength, 1200);
+  assert.equal(health.draftOptions, true);
+});
+
+test('accepts a 1200-character message and three long turns while rejecting an overlong message', async t => {
+  const f = fixture(t);
+  const message = '長'.repeat(1200);
+  const history = Array.from({ length: 3 }, (_, i) => ({
+    user: String(i) + '前'.repeat(1199), assistant: '答'.repeat(1200),
+  }));
+  const response = await worker.fetch(f.request({ message, history }), f.env);
+  assert.equal((await response.json()).status, 'chatted');
+  assert.equal(f.prompt().at(-1).content, message);
+  assert.equal(f.prompt()[1].content, history[0].user);
+  assert.equal(f.prompt()[2].content, history[0].assistant);
+  const denied = await worker.fetch(f.request({ message: message + '超' }), f.env);
+  assert.equal(denied.status, 400);
+  assert.equal(f.calls.filter(url => url.includes('/rpc/kimetomo_ai_chat_claim')).length, 1);
+});
+
+test('asks for individually usable draft options in a single generation and expands the reply budget on request', async t => {
+  const f = fixture(t);
+  const runs = [];
+  f.env.AI.run = async (model, input) => {
+    runs.push({ model, input });
+    return { response: '【文案1】\nまたね。\n【文案2】\nまたお話ししましょう。' };
+  };
+  const response = await worker.fetch(f.request({ message: 'DMの返信を2案考えて', draftOptions: true }), f.env);
+  assert.match((await response.json()).answer, /【文案2】/);
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].input.max_tokens, 900);
+  assert.match(runs[0].input.messages[0].content, /【文案1】[\s\S]+【文案2】[\s\S]+【文案終了】/);
+  assert.equal(f.calls.some(url => url.includes('/kimetomo_help_faq?')), false);
+  await worker.fetch(f.request({ message: 'DMの文案を作って' }), f.env);
+  assert.match(runs[1].input.messages[0].content, /単独行の【文案】/);
+  assert.doesNotMatch(runs[1].input.messages[0].content, /【文案終了】/);
+  await worker.fetch(f.request({ message: 'こんにちは' }), f.env);
+  assert.equal(runs[2].input.max_tokens, 260);
+});
+
+test('routes a requested summary of the ongoing conversation to the reasoning model', async t => {
+  const f = fixture(t);
+  let selected;
+  f.env.AI.run = async model => {
+    selected = model;
+    return { response: 'ここまでの話をまとめます。' };
+  };
+  const response = await worker.fetch(f.request({
+    message: 'これまでの話をまとめて',
+    history: [{ user: '散歩したい', assistant: '公園に行くのもいいね。' }],
+  }), f.env);
+  assert.equal((await response.json()).status, 'chatted');
+  assert.equal(selected, '@cf/openai/gpt-oss-120b');
 });
 
 test('applies the listening preference and treats a recalled note as conversation data', async t => {

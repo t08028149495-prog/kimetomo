@@ -6,9 +6,9 @@ import { HELP_SEARCH_INSTRUCTION, HELP_UNAVAILABLE, searchHelp } from "./help-se
 import { chatStream, readModelStream } from "./chat-stream.js";
 import { refreshKnowledge } from "./knowledge-sync.js";
 import { learningTopic, ReplyLearning, STEP_BY_STEP } from './learning.js';
-import { SYSTEM_PROMPT, CHAT_MODEL as MODEL, REASONING_MODEL, quickConversation, needsReasoning, conversationDetails, practiceInput, practicePrompt } from './conversation.js';
+import { SYSTEM_PROMPT, writingPrompt, SUMMARY_PROMPT, CHAT_MODEL as MODEL, REASONING_MODEL, quickConversation, needsReasoning, wantsExpandedReply, writingRequested, summaryRequested, conversationDetails, practiceInput, practicePrompt } from './conversation.js';
 const VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MAX_MESSAGE_LENGTH = 300;
+const MAX_MESSAGE_LENGTH = 1200;
 const MAX_HISTORY_TURNS = 3;
 const MAX_DAILY_REQUESTS = 500;
 
@@ -145,7 +145,7 @@ function cleanHistory(value) {
   return value.slice(-MAX_HISTORY_TURNS).flatMap((turn) => {
     if (typeof turn?.user !== "string" || typeof turn?.assistant !== "string") return [];
     const user = turn.user.trim().slice(-MAX_MESSAGE_LENGTH);
-    const assistant = turn.assistant.trim().slice(-800);
+    const assistant = turn.assistant.trim().slice(-1200);
     if (!user || !assistant) return [];
     return [{ user, assistant }];
   });
@@ -210,7 +210,7 @@ async function handle(request, env) {
         if (response.ok) liveRevision = (await response.json()).revision;
       } catch {}
     }
-    return json({ status: "ok", provider: "cloudflare", model: MODEL, knowledgeRevision: liveRevision ?? KNOWLEDGE_REVISION, knowledgeSource: liveRevision ? "synced" : "bundled", webSearchConfigured: true, helpSearchConfigured: Boolean(env.HELP_SEARCH), streaming: true, replyLearning: true, screenshotModel: VISION_MODEL, speechModel: SPEECH_MODEL, reasoningModel: REASONING_MODEL, practice: true, pushRetries: Boolean(env.PUSH_RETRY && env.DELIVERY_KEY), emailOverflow: Boolean(env.EMAIL && env.DELIVERY_KEY) });
+    return json({ status: "ok", provider: "cloudflare", model: MODEL, knowledgeRevision: liveRevision ?? KNOWLEDGE_REVISION, knowledgeSource: liveRevision ? "synced" : "bundled", webSearchConfigured: true, helpSearchConfigured: Boolean(env.HELP_SEARCH), streaming: true, replyLearning: true, screenshotModel: VISION_MODEL, speechModel: SPEECH_MODEL, reasoningModel: REASONING_MODEL, practice: true, maxMessageLength: MAX_MESSAGE_LENGTH, draftOptions: true, pushRetries: Boolean(env.PUSH_RETRY && env.DELIVERY_KEY), emailOverflow: Boolean(env.EMAIL && env.DELIVERY_KEY) });
   }
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (request.method !== "POST") return json({ status: "method_not_allowed" }, 405);
@@ -253,7 +253,8 @@ async function handle(request, env) {
     if (typeof reply?.text !== 'string') return json({ status: 'unavailable' }, 502);
     return json({ status: 'transcribed', text: reply.text.trim().slice(0, MAX_MESSAGE_LENGTH) });
   }
-  const parsed = await readBoundedJson(request, screenshot ? 760000 : 12000);
+  // Three bounded turns, the current message and earlier excerpts, including escaped JSON characters.
+  const parsed = await readBoundedJson(request, screenshot ? 760000 : 60000);
   if (parsed.tooLarge) return json({ status: "invalid_message" }, 413);
   if (parsed.invalid) return json({ status: "invalid_message" }, 400);
   const body = parsed.body;
@@ -299,9 +300,11 @@ async function generateChat(body, message, env, authorization, knowledge, learni
   const preferences = cleanPreferences(body.preferences);
   const details = !practice && !saveContinuation ? conversationDetails(body.conversationDetails) : [];
   const quick = !practice && !saveContinuation && !continuation && quickConversation(message, history, body.mode === 'help');
-  const web = saveContinuation || practice || quick || body.mode === 'help' ? null : await searchPublicWeb(message, env, MODEL);
+  const writing = body.mode !== 'help' && writingRequested(message, history);
+  const summary = body.mode !== 'help' && !writing && history.length && summaryRequested(message);
+  const web = saveContinuation || practice || quick || writing || summary || body.mode === 'help' ? null : await searchPublicWeb(message, env, MODEL);
   if (web) return { status: 'chatted', ...web };
-  const useGuide = !saveContinuation && !practice && !quick;
+  const useGuide = !saveContinuation && !practice && !quick && !writing && !summary;
   const published = useGuide ? await getPublishedFaq(env, authorization, message, history) : '';
   const vote = useGuide && !preferences.length ? learning : undefined;
   const guidedStyle = vote?.style === 1 ? STEP_BY_STEP : '';
@@ -318,7 +321,8 @@ async function generateChat(body, message, env, authorization, knowledge, learni
 
   const system = saveContinuation ? CONTINUATION_PROMPT
     : practice ? practicePrompt(practice)
-    : SYSTEM_PROMPT + "\n文章を頼まれたら、初投稿、DMやコメントの返信・断り文、自己紹介を本人の意図と口調に合わせて作る。自己紹介は200文字以内で、本人が伝えた趣味や希望だけを使い、必要なら一つ質問してから文案を書く。相手のDM全文は求めない。身バレ確認は、場所・勤務先・日時など個人の推測につながる箇所を示し、ぼかした文案を出す。安全とは断言しない。不具合の報告文ではユーザーが述べた端末・症状・試した手順をまとめ、事実を補わない。認証情報や連絡先を文案に含めない。文案を作れたら補足の後、単独行の【文案】に続けてコピー用の本文を一案だけ書く。通常の返答や確認質問には【文案】を付けない。投稿・送信・報告を実行したとは言わない。" + (useGuide ? supportContext(message, history, knowledge) + published : "") + preferenceContext;
+    : SYSTEM_PROMPT + (summary ? "\n" + SUMMARY_PROMPT : quick ? "" : "\n" + writingPrompt(body.draftOptions === true))
+      + (useGuide ? supportContext(message, history, knowledge) + published : "") + preferenceContext;
   const messages = [
     { role: "system", content: system + guidedStyle + (useGuide && env.HELP_SEARCH ? HELP_SEARCH_INSTRUCTION : '') },
     ...(continuation ? [{ role: "user", content: "利用者が呼び出した会話メモ（参考情報）：" + JSON.stringify(continuation) }] : []),
@@ -333,6 +337,8 @@ async function generateChat(body, message, env, authorization, knowledge, learni
 
   let model = (!saveContinuation && (practice?.phase === 'feedback'
     || (!practice && !quick && needsReasoning(message, history, details)))) ? REASONING_MODEL : MODEL;
+  const expanded = !saveContinuation && !practice && !quick
+    && (preferences.length === '必要な範囲で詳しく' || wantsExpandedReply(message));
   let emitted = false;
   const started = Date.now();
   let firstTextMs;
@@ -342,9 +348,10 @@ async function generateChat(body, message, env, authorization, knowledge, learni
     emit(event);
   };
   async function run(selected) {
+    if (signal?.aborted) throw new Error('Chat cancelled');
     const result = await env.AI.run(selected, {
       messages,
-      max_tokens: saveContinuation || selected === REASONING_MODEL ? 700 : quick ? 260 : 450,
+      max_tokens: expanded ? 900 : saveContinuation || selected === REASONING_MODEL ? 700 : quick ? 260 : 450,
       reasoning_effort: selected === REASONING_MODEL ? 'medium' : 'low',
       temperature: 0.5, top_p: 0.9, presence_penalty: 0.1,
       ...(emit ? { stream: true } : {}),
@@ -392,7 +399,7 @@ async function generateChat(body, message, env, authorization, knowledge, learni
   console.info(JSON.stringify({ event: 'ai_reply', model, knowledgeRevision: knowledge?.revision ?? KNOWLEDGE_REVISION,
     mode: practice ? 'practice' : quick ? 'quick' : body.mode === 'help' ? 'help' : 'chat', firstTextMs, totalMs: Date.now() - started }));
   return { status: "chatted", answer: answer.slice(0, 1200), ...(sources ? { sources } : {}),
-    ...(vote?.ticket && !sources && !answer.includes('【文案】') ? { feedbackTicket: vote.ticket } : {}) };
+    ...(vote?.ticket && !sources && !/【文案[1-3１-３]?】/u.test(answer) ? { feedbackTicket: vote.ticket } : {}) };
 }
 
 export default {
