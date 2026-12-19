@@ -8,6 +8,7 @@
 // 管理者も写真を見られない。データベースに残すのは「合格／不合格・日時」と、5つの確認の○×、
 // 作り直し対策の「端末・ネットワークの印」（元に戻せないハッシュ）だけ。
 // Supabase の Secrets に ANTHROPIC_API_KEY を登録しておくこと。
+import { measureAiCall } from "../_shared/ai-metrics.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
 
@@ -163,7 +164,7 @@ Deno.serve(async (req) => {
 
   let verdict: Verdict | null = null;
   try {
-    verdict = await askAI(image, pose);
+    verdict = await measureAiCall("room_verification", MODEL, () => askAI(image, pose));
   } catch (e) {
     console.error("wroom-ai: AI error", (e as { status?: number })?.status ?? "unknown");
   }

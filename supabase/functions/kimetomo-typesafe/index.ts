@@ -10,6 +10,7 @@
 //     ④ 使い方の質問 → 公開資料とメンバー向けの案内から回答を選ぶ
 //   名前は送らない。ログにも中身は出さない。
 // Supabase の Secrets に TYPESAFE_API_KEY を登録しておくこと。鍵がないあいだは何もしない。
+import { measureAiCall } from "../_shared/ai-metrics.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -583,7 +584,7 @@ async function checkPost(table: string, id: string) {
     }
   }
 
-  const a = await ask(state, POST_Q);
+  const a = await measureAiCall("post", MODEL, () => ask(state, POST_Q));
   const hit = POST_LABEL.find(([k]) => p(a, k) > YES);
   if (!hit) return "ok";
   const link = table === "kimetomo_timeline_posts" ? `./?post=${row.id}`
@@ -601,7 +602,7 @@ async function checkBug(id: string) {
   const { data: row } = await db.from("kimetomo_bug_reports").select("id,body,created_at").eq("id", id).maybeSingle();
   if (!row?.body || !fresh(row.created_at)) return "skip";
   if (!(await claim("kimetomo_bug_reports", id))) return "skip";
-  const a = await ask({ 報告: row.body.slice(0, 1000) }, BUG_Q);
+  const a = await measureAiCall("bug_report", MODEL, () => ask({ 報告: row.body.slice(0, 1000) }, BUG_Q));
   const kind = a.kind?.choice;
   const { error } = await db.from("kimetomo_bug_reports").update({
     ai_kind: ["bug", "request", "question", "other"].includes(kind ?? "") ? kind : null,
@@ -646,7 +647,7 @@ async function checkDm(req: Request, convId: string) {
   const state = {
     やりとり: list.map((m) => ({ 送った人: m.sender_id === me ? "あなた" : "相手", 本文: (m.body ?? "").slice(0, 400) })),
   };
-  const a = await ask(state, DM_Q);
+  const a = await measureAiCall("dm", MODEL, () => ask(state, DM_Q));
   return json({ warn: dmWarn(a, myReplies), last: last.id });
 }
 
@@ -840,7 +841,7 @@ async function answerFaq(req: Request, message: unknown, context: {
     案内: { ...guide, ...terms, ...memberAnswers, notification_settings_status: source.notification_settings_status },
   };
   if (parts.length < 2) {
-    const answers = await ask({ ...state, 質問: question }, FAQ_Q);
+    const answers = await measureAiCall("faq", MODEL, () => ask({ ...state, 質問: question }, FAQ_Q));
     return json(faqModelReply(source, answers, previous, previousDevice));
   }
   const partState: Record<string, string> = {};
@@ -854,7 +855,7 @@ async function answerFaq(req: Request, message: unknown, context: {
       };
     }
   }
-  const results = await ask({ ...state, ...partState }, questions);
+  const results = await measureAiCall("faq", MODEL, () => ask({ ...state, ...partState }, questions));
   return json({ status: "multipart", parts: parts.map((_, index) => {
     const answers = Object.fromEntries(Object.keys(FAQ_Q).map((id) => [id, results[`part${index}_${id}`]]));
     return faqModelReply(source, answers, previous, previousDevice);
