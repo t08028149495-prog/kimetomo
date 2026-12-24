@@ -6,19 +6,37 @@
   if (!button || !status) return;
 
   const TABLE = 'kimetomo_push_subscriptions';
-  let client = null;
+  const SYNC_KEY = 'km-push-sync';
+  let savedRegistration = null;
+  let signingOut = false;
 
   function show(text) { status.textContent = text; }
 
-  function getClient() {
-    if (client) return client;
-    let cfg = null;
-    try { cfg = JSON.parse(localStorage.getItem('kimetomo_supabase') || 'null'); } catch { cfg = null; }
-    if (!cfg || !window.supabase) return null;
-    client = window.supabase.createClient(cfg.url, cfg.key, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+  function readSavedRegistration() {
+    try { return JSON.parse(localStorage.getItem(SYNC_KEY) || 'null'); } catch { return null; }
+  }
+
+  function rememberRegistration(uid, sub) {
+    savedRegistration = sub ? { u: uid, e: sub.endpoint, at: Date.now() } : null;
+    try {
+      if (savedRegistration) localStorage.setItem(SYNC_KEY, JSON.stringify(savedRegistration));
+      else localStorage.removeItem(SYNC_KEY);
+    } catch {}
+  }
+
+  function isSaved(uid, sub) {
+    return !!uid && !!sub && savedRegistration?.u === uid && savedRegistration.e === sub.endpoint;
+  }
+
+  function activeUser(uid) {
+    return !!uid && !signingOut && window.current?.id === uid;
+  }
+
+  function subscribe(reg) {
+    return reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: keyToBytes(window.KIMETOMO_VAPID_PUBLIC_KEY)
     });
-    return client;
   }
 
   function keyToBytes(base64) {
@@ -56,22 +74,6 @@
     return a.length === b.length && a.every((v, i) => v === b[i]);
   }
 
-  // 鍵を作り直したときは、古い鍵の登録を消して、新しい鍵でそっと登録し直す（許可は済んでいるので確認は出ない）
-  async function currentSubscription() {
-    const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.getSubscription();
-    if (!sub || sameKey(sub)) return sub;
-    const sb = getClient();
-    if (sb) await sb.from(TABLE).delete().eq('endpoint', sub.endpoint).then(() => {}, () => {});
-    await sub.unsubscribe().catch(() => {});
-    try { localStorage.removeItem('km-push-sync'); } catch {}
-    if (Notification.permission !== 'granted') return null;
-    return reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: keyToBytes(window.KIMETOMO_VAPID_PUBLIC_KEY)
-    }).catch(() => null);
-  }
-
   async function refresh() {
     if (!supported()) {
       button.disabled = true;
@@ -81,41 +83,59 @@
         : 'この環境では通知を使えません。');
       return;
     }
-    const sub = await currentSubscription();
-    const on = !!sub && Notification.permission === 'granted';
-    button.textContent = on ? '🔕 通知をオフにする' : '🔔 通知をオンにする';
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    const permitted = Notification.permission === 'granted';
+    const on = permitted && isSaved(window.current?.id, sub);
+    const needsSync = permitted && !!sub && !on;
+    button.textContent = on ? '🔕 通知をオフにする'
+      : needsSync ? '🔔 通知を登録し直す' : '🔔 通知をオンにする';
     button.dataset.on = on ? '1' : '';
-    if (badge) badge.textContent = on ? 'オン' : Notification.permission === 'denied' ? 'ブロック中' : 'オフ';
+    if (badge) badge.textContent = on ? 'オン'
+      : Notification.permission === 'denied' ? 'ブロック中' : needsSync ? '未登録' : 'オフ';
     show(on ? '通知はオンです。' : Notification.permission === 'denied'
-      ? '通知がブロックされています。' + permissionHelp() : '通知はオフです。');
+      ? '通知がブロックされています。' + permissionHelp()
+      : needsSync ? '通知の登録を完了できていません。もう一度お試しください。' : '通知はオフです。');
   }
 
-  async function turnOn(expectedUser, permissionRequest) {
-    const sb = getClient();
-    if (!sb) { show('先にログインしてください。'); return; }
-    const { data: { user } } = await sb.auth.getUser();
-    if (!user || (expectedUser && user.id !== expectedUser)) { show('先にログインしてください。'); return; }
-
-    const permission = await (permissionRequest || Notification.requestPermission());
-    if (permission !== 'granted') return permission;
-
-    const reg = await navigator.serviceWorker.ready;
-    const sub = (await currentSubscription()) ||
-      (await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: keyToBytes(window.KIMETOMO_VAPID_PUBLIC_KEY)
-      }));
-
-    if (expectedUser && (await sb.auth.getSession()).data.session?.user?.id !== expectedUser) return;
-
-    const { error } = await saveSub(sb, user.id, sub);
+  async function registerDevice(uid, reg, sub) {
+    const sb = window.client;
+    if (!sb || !activeUser(uid)) return false;
+    if (sub && !sameKey(sub)) {
+      await sub.unsubscribe();
+      rememberRegistration(null, null);
+      await sb.from(TABLE).delete().eq('endpoint', sub.endpoint);
+      sub = null;
+    }
+    if (!activeUser(uid)) return false;
+    if (!sub) sub = await subscribe(reg);
+    if (!activeUser(uid)) return false;
+    const { sub: saved, error } = await saveSub(sb, uid, sub, reg);
     if (error) throw error;
-    return 'granted';
+    if (!activeUser(uid)) return false;
+    rememberRegistration(uid, saved);
+    return true;
+  }
+
+  async function turnOn(uid) {
+    if (!activeUser(uid) || !window.client) return;
+    // iPhoneでは、ボタン操作の直後に許可を求める必要がある。
+    const permission = Notification.permission === 'default'
+      ? await Notification.requestPermission() : Notification.permission;
+    if (permission !== 'granted' || !activeUser(uid)) return permission;
+    const reg = await notificationWorker();
+    const sub = await reg.pushManager.getSubscription();
+    return await registerDevice(uid, reg, sub) ? 'granted' : undefined;
+  }
+
+  async function notificationWorker() {
+    await window.kmPushWorkerRegistration;
+    return navigator.serviceWorker.ready;
   }
 
   // 登録をサーバーに保存する。この端末の登録が前のアカウントのまま残っていると保存できないので、
   // そのときは1回だけ登録を作り直す（2段階認証の入力前の失敗では作り直さない）
-  async function saveSub(sb, uid, sub) {
+  async function saveSub(sb, uid, sub, reg) {
     const save = s => {
       const json = s.toJSON();
       return sb.from(TABLE).upsert({
@@ -128,14 +148,13 @@
     const { error } = await save(sub);
     const msg = error?.message || '';
     if (!error || error.code !== '42501' || !/USING expression/i.test(msg) || /mfa/i.test(msg)) return { sub, error };
-    await sub.unsubscribe().catch(() => {});
-    try { localStorage.removeItem('km-push-sync'); } catch {}
     try {
-      const reg = await navigator.serviceWorker.ready;
-      const fresh = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: keyToBytes(window.KIMETOMO_VAPID_PUBLIC_KEY)
-      });
+      if (!activeUser(uid)) return { sub, error };
+      await sub.unsubscribe();
+      rememberRegistration(null, null);
+      if (!activeUser(uid)) return { sub, error };
+      const fresh = await subscribe(reg);
+      if (!activeUser(uid)) return { sub: fresh, error };
       return { sub: fresh, error: (await save(fresh)).error };
     } catch (e) {
       return { sub: null, error: e };
@@ -144,64 +163,55 @@
 
   // ログアウトするとき（js/app.js）：この端末の通知を止める
   window.kmPushOff = async function () {
+    signingOut = true;
     if (!supported()) return;
-    // ready は Service Worker が無いと終わらないので使わない
+    rememberRegistration(null, null);
     const reg = await navigator.serviceWorker.getRegistration();
     const sub = await reg?.pushManager.getSubscription();
     if (!sub) return;
-    const sb = getClient();
-    try { localStorage.removeItem('km-push-sync'); } catch {}
-    const revoke = sb?.from(TABLE).delete().eq('endpoint', sub.endpoint).then(() => {}, () => {});
+    const revoke = window.client?.from(TABLE).delete().eq('endpoint', sub.endpoint).then(() => {}, () => {});
     await Promise.all([revoke, sub.unsubscribe().catch(() => {})]);
-    refresh().catch(() => {}); // 画面の表示も「オフ」にする（待たない）
+    refresh().catch(() => {});
   };
 
   async function turnOff(uid) {
     const reg = await navigator.serviceWorker.getRegistration();
     const sub = await reg?.pushManager.getSubscription();
-    if (!sub) return true;
-    const sb = getClient();
-    if (uid && (!sb || (await sb.auth.getSession()).data.session?.user?.id !== uid)) return false;
-    if (sb) {
-      let deletion = sb.from(TABLE).delete().eq('endpoint', sub.endpoint);
-      if (uid) deletion = deletion.eq('user_id', uid);
-      const {error}=await deletion;
+    const sb = window.client;
+    if (!sb || !activeUser(uid)) return false;
+    if (sub) {
+      const { error } = await sb.from(TABLE).delete().eq('endpoint', sub.endpoint).eq('user_id', uid);
       if (error) throw error;
+      rememberRegistration(null, null);
+      await sub.unsubscribe();
+    } else {
+      rememberRegistration(null, null);
     }
-    await sub.unsubscribe();
-    try { localStorage.removeItem('km-push-sync'); } catch {}
     return true;
   }
 
-  window.kmAiDevicePushChange = async (uid, on) => {
-    if (!uid || typeof on !== 'boolean' || !supported() || button.disabled) return false;
+  async function change(uid, on) {
+    if (typeof on !== 'boolean' || !supported() || button.disabled || !activeUser(uid)) return false;
     button.disabled = true;
     try {
-      if (!on) return await turnOff(uid);
-      // ブラウザーの許可ダイアログは確認ボタンを押した直後に開く。
-      const permission = Notification.permission === 'default' ? Notification.requestPermission() : undefined;
-      if (permission) void Promise.resolve(permission).catch(() => {});
-      return (await turnOn(uid, permission || Promise.resolve(Notification.permission))) === 'granted';
-    } finally {
-      button.disabled = false;
-      void refresh().catch(() => {});
-    }
-  };
-
-  button.addEventListener('click', async () => {
-    button.disabled = true;
-    let permission;
-    try {
-      if (button.dataset.on) await turnOff(); else permission = await turnOn();
+      const result = on ? await turnOn(uid) : await turnOff(uid);
+      await refresh();
+      if (result === 'default') show('通知はオフのままです。オンにする時はもう一度お試しください。');
+      return on ? result === 'granted' : result;
     } catch (error) {
       console.error('Push setup failed', error);
+      await refresh().catch(() => {});
       show('通知の設定に失敗しました。時間をおいてもう一度お試しください。');
+      return false;
+    } finally {
       button.disabled = false;
-      return;
     }
-    button.disabled = false;
-    await refresh();
-    if (permission === 'default') show('通知はオフのままです。オンにする時はもう一度お試しください。');
+  }
+
+  window.kmAiDevicePushChange = change;
+
+  button.addEventListener('click', async () => {
+    await change(window.current?.id, button.dataset.on !== '1');
     nudge().catch(() => {});
   });
 
@@ -221,27 +231,35 @@
     helpDevice.addEventListener('change', showDeviceGuide);
   }
 
-  // 通知がオンの端末は、開いたときに登録をそっと送り直す（サーバー側で消えていても自動で戻る）
-  // 同じ人・同じ端末なら 6 時間に 1 回だけ（通信を増やしすぎないため）
-  async function resync() {
-    if (!supported() || Notification.permission !== 'granted') return;
-    const sub = await currentSubscription();
-    if (!sub) return;
-    const sb = getClient();
-    if (!sb) return;
-    const { data: { session } } = await sb.auth.getSession();
-    const uid = session?.user?.id;
-    if (!uid) return;
-    const json = sub.toJSON();
-    const KEY = 'km-push-sync';
+  // ログインと2段階認証が終わってから、通知がオンの端末の登録を確認する。
+  // 同じ人・同じ端末の保存は6時間に1回までにする。
+  window.kmPushStart = async function (uid) {
+    signingOut = false;
+    if (!supported() || button.disabled || !activeUser(uid)) return;
+    button.disabled = true;
+    const last = readSavedRegistration();
+    savedRegistration = null;
     try {
-      const last = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (last && last.u === uid && last.e === json.endpoint && Date.now() - last.at < 6 * 3600e3) return;
-    } catch {}
-    const { sub: saved, error } = await saveSub(sb, uid, sub);
-    if (!error) { try { localStorage.setItem(KEY, JSON.stringify({ u: uid, e: saved.endpoint, at: Date.now() })); } catch {} }
-    else await refresh().catch(() => {});
-  }
+      if (Notification.permission === 'granted') {
+        const reg = await notificationWorker();
+        const sub = await reg.pushManager.getSubscription();
+        if (!activeUser(uid)) return;
+        if (sub && sameKey(sub) && last?.u === uid && last.e === sub.endpoint && Date.now() - last.at < 6 * 3600e3) {
+          savedRegistration = last;
+        } else if (sub || last?.u === uid) {
+          await registerDevice(uid, reg, sub);
+        }
+      }
+      await refresh();
+    } catch (error) {
+      console.error('Push registration check failed', error);
+      await refresh().catch(() => {});
+      show('通知の登録を確認できませんでした。もう一度お試しください。');
+    } finally {
+      button.disabled = false;
+    }
+    if (activeUser(uid)) nudge().catch(() => {});
+  };
 
   // まだ通知をオンにしていない人に、タイムラインの上で「オンにする」をすすめる
   // - 通知が使える端末だけ（iPhone の Safari のままの人は「📲 アプリとして入れる」の案内が出る）
@@ -251,8 +269,8 @@
   async function nudge() {
     const old = document.getElementById('km-push-nudge');
     if (!supported() || Notification.permission === 'denied') { old?.remove(); return; }
-    const sub = await currentSubscription();
-    if (sub && Notification.permission === 'granted') { old?.remove(); return; }
+    const uid = window.current?.id;
+    if (!activeUser(uid) || button.dataset.on === '1') { old?.remove(); return; }
     try { if (Date.now() < Number(localStorage.getItem(NUDGE_KEY) || 0)) return; } catch {}
     if (old) return;
     const place = document.getElementById('km-pin') || document.getElementById('timeline-feed');
@@ -277,13 +295,7 @@
     };
     on.onclick = async () => {
       on.disabled = later.disabled = true;
-      try {
-        await turnOn();
-      } catch (error) {
-        console.error('Push setup failed', error);
-      }
-      await refresh().catch(() => {});
-      if (button.dataset.on) {
+      if (await change(uid, true)) {
         text.textContent = '✅ 通知をオンにしました';
         btns.remove();
         setTimeout(() => box.remove(), 3000);
@@ -302,7 +314,5 @@
 
   refresh()
     .then(() => { if (help && (!supported() || Notification.permission === 'denied')) help.open = true; })
-    .then(() => resync())
-    .then(() => nudge())
     .catch(error => console.error('Push status failed', error));
 })();

@@ -7,10 +7,7 @@
  const KEY='km-notify-nudge-until';
  const later=days=>{try{localStorage.setItem(KEY,String(Date.now()+days*864e5))}catch{}};
  const pushSupported=()=>'Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window;
- async function pushOn(){
-  if(!pushSupported()||Notification.permission!=='granted')return false;
-  try{const reg=await navigator.serviceWorker.ready;return !!(await reg.pushManager.getSubscription())}catch{return false}
- }
+ const pushOn=()=>document.getElementById('kimetomo-push-button')?.dataset.on==='1';
  async function emailOn(){
   try{
    const f=()=>client.rpc('kimetomo_my_email');
@@ -28,7 +25,7 @@
    if(typeof client==='undefined'||!client||!current)return;
    try{if(Date.now()<Number(localStorage.getItem(KEY)||0))return}catch{}
    if(document.getElementById('km-notify-nudge'))return;
-   if(await pushOn())return;
+   if(pushOn())return;
    const canPush=pushSupported()&&Notification.permission!=='denied'&&!!document.getElementById('kimetomo-push-button');
    if(!canPush&&await emailOn())return;
    const feed=document.getElementById('timeline-feed');if(!feed)return;
@@ -43,12 +40,9 @@
    yes.onclick=async()=>{
     if(!canPush){box.remove();openEmail();return}
     yes.disabled=no.disabled=true;
-    const pb=document.getElementById('kimetomo-push-button');
-    if(pb&&!pb.dataset.on)pb.click(); // push.js がオンにする（許可の確認が出る）
-    // オンになったか少し待って確かめる
-    for(let i=0;i<20;i++){await new Promise(r=>setTimeout(r,500));if(await pushOn())break;if(Notification.permission==='denied')break}
+    const enabled=pushOn()||await window.kmAiDevicePushChange?.(window.current?.id,true);
     btns.remove();
-    if(await pushOn()){text.textContent='✅ 通知をオンにしました。反応がついたらお知らせします';setTimeout(()=>box.remove(),4000);document.getElementById('km-push-nudge')?.remove()}
+    if(enabled){text.textContent='✅ 通知をオンにしました。反応がついたらお知らせします';setTimeout(()=>box.remove(),4000);document.getElementById('km-push-nudge')?.remove()}
     else if(Notification.permission==='denied'){later(30);text.textContent='通知が許可されませんでした。代わりにメールで知らせることもできます（プロフィールの「📧 メール通知」）';setTimeout(()=>box.remove(),8000)}
     else{text.textContent='通知をオンにできませんでした。プロフィールの「通知設定」からもう一度お試しください';setTimeout(()=>box.remove(),8000)}
    };
