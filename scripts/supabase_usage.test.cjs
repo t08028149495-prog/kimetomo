@@ -16,6 +16,7 @@ test('visible avatars share one private request and an older avatar falls back t
   let releaseDownload;
   const downloads = [];
   const revoked = [];
+  const timers = [];
   const window = {};
   const context = {
     window,
@@ -32,7 +33,7 @@ test('visible avatars share one private request and an older avatar falls back t
       createObjectURL: () => 'blob:avatar',
       revokeObjectURL: url => revoked.push(url),
     },
-    setTimeout: () => 1,
+    setTimeout: (_, delay) => timers.push(delay),
     clearTimeout() {},
   };
   vm.runInNewContext(source('device-cache.js'), context);
@@ -47,6 +48,8 @@ test('visible avatars share one private request and an older avatar falls back t
     return { async download(object, _, options) {
       downloads.push(object);
       assert.equal(options.cache, 'no-store');
+      if (object === 'bob/auto.jpg.small.webp') return { data: { size: 10 } };
+      if (object === 'bob/legacy.jpg.small.webp') return { error: { status: 400, statusCode: 'NoSuchKey' } };
       if (object.endsWith('.webp')) return { error: { statusCode: '404' } };
       if (object.includes('pending')) return new Promise(resolve => { releaseDownload = resolve; });
       return { data: { size: 10 } };
@@ -99,12 +102,16 @@ test('visible avatars share one private request and an older avatar falls back t
   forced = false;
   savings = true;
   now += 6 * 60000;
-  let autoInitial = false;
-  const auto = image('bob/auto.jpg', () => { autoInitial = true; });
-  onIntersection([{ target: auto, isIntersecting: true }]);
+  const auto = image('bob/auto.jpg');
+  const legacy = image('bob/legacy.jpg');
+  onIntersection([{ target: auto, isIntersecting: true }, { target: legacy, isIntersecting: true }]);
   await settle();
-  assert.equal(autoInitial, true);
-  assert.equal(downloads.some(object => object.includes('/auto.jpg')), false);
+  assert.equal(auto.src, 'blob:avatar');
+  assert.equal(timers.at(-1), 30 * 60000);
+  assert.equal(legacy.src, 'blob:avatar');
+  assert.deepEqual(downloads.slice(-3), [
+    'bob/auto.jpg.small.webp', 'bob/legacy.jpg.small.webp', 'bob/legacy.jpg',
+  ]);
 });
 
 test('bell events merge with an in-flight unread snapshot and update it by id', async () => {

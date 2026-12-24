@@ -9,7 +9,7 @@
     <p class="small">無料枠はキャッシュあり・なしで各5GBです。以下は通信ログから集計した直近30日間の概算です。</p>
     <div data-usage></div>
     <p class="small" data-note></p>
-    <p class="small">節約中は一覧のプロフィール写真を名前の頭文字にします。プロフィールを開くと写真を見られます。</p>
+    <p class="small">自動節約中は写真を画面内で再利用します。常時節約をオンにすると、一覧は名前の頭文字になり、プロフィールを開くと写真を見られます。</p>
     <div class="row" style="flex-wrap:wrap;gap:8px">
       <button type="button" class="ghost" data-refresh>更新</button>
       <button type="button" data-force disabled>節約モードを常時オンにする</button>

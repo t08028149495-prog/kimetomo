@@ -20,7 +20,7 @@
   avatarOwner=null;
  }
  // 非公開の写真はページのメモリだけに置き、表示し直すときに再利用する。
- async function avatarUrl(api,uid,path,original=false){
+ async function avatarUrl(api,uid,path,{original=false,auto=false}={}){
   if(!uid||!path)return null;
   if(avatarOwner!==uid){clearAvatars();avatarOwner=uid}
   const key=original?path:avatarThumbPath(path);
@@ -35,13 +35,15 @@
     const bucket=api.storage.from(AVATARS);
     const options={cache:'no-store'};
     let {data,error}=await bucket.download(key,{},options);
-    if(!original&&error&&String(error.statusCode||error.status)==='404'){
+    if(!original&&error&&['404','NoSuchKey'].includes(String(error.statusCode||error.status))){
      ({data,error}=await bucket.download(path,{},options));
     }
     if(avatarCache.get(key)!==entry)return null;
     if(error||!data?.size){removeAvatar(key,entry);return null}
     entry.url=URL.createObjectURL(data);
-    entry.timer=setTimeout(()=>removeAvatar(key,entry),(original?5:15)*60000);
+    let minutes=auto?30:15;
+    if(original)minutes=5;
+    entry.timer=setTimeout(()=>removeAvatar(key,entry),minutes*60000);
     return entry.url;
    }catch{
     if(avatarCache.get(key)===entry)removeAvatar(key,entry);
@@ -56,29 +58,32 @@
   return entry.promise;
  }
  const avatarSelector='img[data-km-avatar]';
- const avatarModeKey='avatar-savings-v2';
- let avatarMode={enabled:false,until:0,pending:null};
- async function useAvatarInitials(api){
+ const avatarModeKey='avatar-savings-v3';
+ let avatarMode={mode:'normal',until:0,pending:null};
+ async function getAvatarMode(api){
   if(avatarMode.pending)return avatarMode.pending;
-  if(Date.now()<avatarMode.until)return avatarMode.enabled;
+  if(Date.now()<avatarMode.until)return avatarMode.mode;
   // 節約設定だけは端末に5分覚え、DMへの画面移動でも再利用する。
   const saved=get(avatarModeKey,5*60000);
   if(saved&&saved.until>Date.now()){
-   avatarMode.enabled=saved.enabled;avatarMode.until=saved.until;
-   return saved.enabled;
+   avatarMode.mode=saved.mode;avatarMode.until=saved.until;
+   return saved.mode;
   }
   avatarMode.pending=(async()=>{
    try{
     const keys=['avatar_egress_savings','avatar_egress_force'];
     const {data,error}=await api.from('kimetomo_app_settings').select('key,value').in('key',keys);
     if(error)throw error;
-    avatarMode.enabled=(data||[]).some(row=>keys.includes(row.key)&&row.value==='true');
+    const enabled=new Set((data||[]).filter(row=>row.value==='true').map(row=>row.key));
+    if(enabled.has('avatar_egress_force'))avatarMode.mode='forced';
+    else if(enabled.has('avatar_egress_savings'))avatarMode.mode='auto';
+    else avatarMode.mode='normal';
     avatarMode.until=Date.now()+5*60000;
-    set(avatarModeKey,{enabled:avatarMode.enabled,until:avatarMode.until});
+    set(avatarModeKey,{mode:avatarMode.mode,until:avatarMode.until});
    }catch{
     avatarMode.until=Date.now()+60000;
    }
-   return avatarMode.enabled;
+   return avatarMode.mode;
   })();
   try{return await avatarMode.pending}
   finally{avatarMode.pending=null}
@@ -91,10 +96,11 @@
   avatarTargets.delete(img);
   delete img.dataset.kmAvatar;
   avatarObserver?.unobserve(img);
-  const initials=!profile&&await useAvatarInitials(api);
+  const mode=profile?'normal':await getAvatarMode(api);
   if(!img.isConnected||owner()!==uid)return;
-  if(initials){fallback();return}
-  const url=await avatarUrl(api,uid,path);
+  if(mode==='forced'){fallback();return}
+  // 自動節約中も縮小画像を表示し、同じ画面内での再取得を減らす。
+  const url=await avatarUrl(api,uid,path,{auto:mode==='auto'});
   if(!img.isConnected||owner()!==uid)return;
   if(!url){fallback();return}
   img.onerror=fallback;
@@ -205,5 +211,5 @@
  // 管理者が保存したときは del('set-キー') で消して、すぐ読み直す（ほかの人には最大10分遅れて届く）
  const setting=async(key,fetch,ttl=600e3)=>{const k='set-'+key,c=get(k,ttl);if(c&&'d' in c)return {data:c.d,error:null};const r=await fetch();if(r&&!r.error)set(k,{d:r.data??null});return r};
  window.kmDC={get,set,del,clearAll,photoUrls,authors,mine,setting,paintAvatar,avatarThumbPath,clearAvatars,
-  originalAvatar:(api,uid,path)=>avatarUrl(api,uid,path,true),resetAvatarMode:()=>{avatarMode.until=0;del(avatarModeKey)}};
+  originalAvatar:(api,uid,path)=>avatarUrl(api,uid,path,{original:true}),resetAvatarMode:()=>{avatarMode.until=0;del(avatarModeKey)}};
 })();
