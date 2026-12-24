@@ -1007,6 +1007,7 @@ function kmStartNotifications(){
  if(!current)return;
  if(kmNotifyUserId===current.id)return;
  kmStopNotifications();kmNotifyUserId=current.id;
+ window.kmPushStart?.(current.id);
  // 接続が切れた間は定期確認する。接続中は期限切れで消えた通知を低頻度で反映する。
  kmNotifyTimer=setInterval(()=>{
   if(!document.hidden&&(!window.kmLiveOk||(kmUnreadRows?.size&&Date.now()-kmUnreadSince>15*60000)))kmCheckUnread();
