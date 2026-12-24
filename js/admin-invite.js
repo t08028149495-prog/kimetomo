@@ -63,7 +63,7 @@
   if(error){console.warn('順番待ち一覧の読み込み:',error);box.append(mk('p','small','読み込めませんでした。時間をおいてもう一度お試しください。'));return}
   const rows=data||[];state.textContent=rows.length?rows.length+' 人が待っています':'待っている人はいません';
   if(note)box.append(mk('p','small',note));
-  if(!rows.length){box.append(mk('p','small','いま順番待ちの人はいません。'));return}
+  if(!rows.length)return;
   const all=mk('button','full','📨 古い順に '+Math.min(rows.length,20)+' 人へ招待を送る');all.type='button';
   all.onclick=()=>{if(!processing&&confirm('古い順に '+Math.min(rows.length,20)+' 人へ、招待リンクをメールで送りますか？'))send(null,all)};
   box.append(all);

@@ -28,14 +28,13 @@
  };
  fold.addEventListener('toggle',()=>{if(fold.open)loadMine()});
  // 管理者：届いた報告
- const afold=document.getElementById('km-bugadm-fold'),alist=document.getElementById('km-bugadm-list'),astate=document.getElementById('km-bugadm-state');
+ const afold=document.getElementById('km-bugadm-fold'),alist=document.getElementById('km-bugadm-list');
  async function loadAdmin(){
   if(!afold||typeof client==='undefined'||!client)return;
   alist.textContent='読み込み中…';
   const {data,error}=await client.rpc('kimetomo_admin_bug_reports');
   if(error){console.warn('不具合報告一覧の読み込み:',error);alist.textContent='読み込めませんでした。時間をおいてもう一度お試しください。';return}
-  alist.replaceChildren();const open=(data||[]).filter(r=>r.status==='new'||r.status==='checking').length;
-  astate.textContent=open?'未対応 '+open+'件':'未対応なし';
+  alist.replaceChildren();
   if(!data?.length){alist.append(mk('p','small','まだ報告はありません。'));return}
   for(const r of data){
    const it=mk('div','km-bug-item');const head=mk('div');head.append(mk('span','km-bug-st '+r.status,LABEL[r.status]||r.status),mk('span','small',r.author_name+' さん・'+ago(r.created_at)));

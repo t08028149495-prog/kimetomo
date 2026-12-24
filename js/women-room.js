@@ -217,12 +217,12 @@
  const LBL={pending:'🆕 申請中',approved:'✅ 許可済み',rejected:'🙅 見送り',open:'🆕 未対応',done:'✔ 対応済み'};
  async function loadAdmin(){
   if(!afold||!ready())return;
-  const list=$('km-wroom-list'),state=$('km-wroom-state');list.textContent='読み込み中…';
+  const list=$('km-wroom-list');list.textContent='読み込み中…';
   const [rq,rp,mb]=await Promise.all([client.rpc('kimetomo_admin_room_requests'),client.rpc('kimetomo_admin_room_reports'),client.rpc('kimetomo_admin_women_room_members')]);
   if(rq.error){console.warn('参加申請一覧の読み込み:',rq.error);list.textContent='読み込めませんでした。時間をおいてもう一度お試しください。';return}
   list.replaceChildren();
   const pend=(rq.data||[]).filter(r=>r.status==='pending'),open=(rp.data||[]).filter(r=>r.status==='open');
-  state.textContent=(pend.length||open.length)?'申請 '+pend.length+'件・知らせ '+open.length+'件':'対応が必要なことはありません';
+  if(pend.length||open.length)list.append(mk('p','small','未対応の申請 '+pend.length+'件・知らせ '+open.length+'件'));
   const act=async(fn,args,b,ask)=>{if(ask&&!confirm(ask))return;b.disabled=true;const {error}=await client.rpc(fn,args);if(error){alert('できませんでした：'+err(error));b.disabled=false;return}await Promise.all([loadAdmin(),window.kmLoadAdminTodo?.()])};
   list.append(mk('h4','km-wroom-h','参加の申請'));
   if(!rq.data?.length)list.append(mk('p','small','申請はまだありません。'));

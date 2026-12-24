@@ -105,7 +105,7 @@
  };
 
  // ========== 管理者：届いた通報（管理者メニュー「🚩 通報」） ==========
- const afold=document.getElementById('km-report-fold'),alist=document.getElementById('km-report-list'),astate=document.getElementById('km-report-state');
+ const afold=document.getElementById('km-report-fold'),alist=document.getElementById('km-report-list');
  if(!afold)return;
  const KIND={post:'投稿',comment:'コメント',dm:'DM',chat:'グループチャット',user:'プロフィール'};
  const LABEL=Object.fromEntries(REASONS);
@@ -124,8 +124,7 @@
   const {data,error}=await c.rpc('kimetomo_admin_reports');
   if(error){console.warn('通報一覧の読み込み:',error);alist.textContent='読み込めませんでした。時間をおいてもう一度お試しください。';return}
   alist.replaceChildren();
-  const open=(data||[]).filter(r=>r.status==='new').length;
-  astate.textContent=open?'未対応 '+open+'件':'未対応なし';
+
   if(!data?.length){alist.append(mk('p','small','まだ通報はありません。'));return}
   for(const r of data){
    const it=mk('div','km-report-item'+(r.status==='new'?' new':''));
