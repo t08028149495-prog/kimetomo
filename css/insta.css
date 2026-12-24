@@ -88,7 +88,6 @@ body:not(.km-nav-ready) .brand h1 {
   color: var(--km-rose);
   box-shadow: 0 1px 4px #30243c16 !important;
 }
-#auth h2 { font-size: 21px; }
 #auth label { font-weight: 600; line-height: 1.55; }
 @media (hover: hover) {
   :is(#auth-submit,#km-pwr-send,#km-pwr-save,#km-mfa-submit):hover:not(:disabled) { background: var(--km-rose-hover); }
@@ -142,8 +141,6 @@ body.km-nav-ready .brand .muted{display:none}
   body.km-nav-ready .km-notify-label{display:none}
   /* ベルの赤い数字：高さを決めて、数字が上下につぶれないようにする（ベルのボタンは行の高さが 1 なので、決めないと平たい楕円になる）。2026-11-27 */
   body.km-nav-ready #km-notify-button .km-notify-count{position:absolute;top:-1px;right:-1px;box-sizing:border-box;min-width:18px;height:18px;padding:0 5px;font-size:11px;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
-  /* 赤い数字を出すので、赤い点はいらない（数字の上に重なって、数字が読めなくなっていた） */
-  body.km-nav-ready #km-notify-button.km-has-unread::after{display:none}
 
   /* 下のタブは画面下端まで伸ばし、ホームバーの安全領域を背景の内側に含める。 */
   .km-bottom-nav{

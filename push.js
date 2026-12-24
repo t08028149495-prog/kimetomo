@@ -273,6 +273,7 @@
     if (!activeUser(uid) || button.dataset.on === '1') { old?.remove(); return; }
     try { if (Date.now() < Number(localStorage.getItem(NUDGE_KEY) || 0)) return; } catch {}
     if (old) return;
+    document.getElementById('km-notify-nudge')?.remove();
     const place = document.getElementById('km-pin') || document.getElementById('timeline-feed');
     if (!place) return;
     const box = document.createElement('div');

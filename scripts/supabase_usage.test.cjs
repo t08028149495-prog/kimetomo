@@ -122,7 +122,7 @@ test('bell events merge with an in-flight unread snapshot and update it by id', 
       };
     },
   };
-  const element = { classList: { contains: () => true, toggle() {}, add() {}, remove() {} } };
+  const element = { setAttribute() {}, classList: { contains: () => true, toggle() {}, add() {}, remove() {} } };
   const window = {};
   let dm = 0;
   const context = {

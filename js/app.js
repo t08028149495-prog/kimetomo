@@ -422,7 +422,26 @@ for(const [field,button] of [['km-username','auth-submit'],['password','auth-sub
   }
  });
 }
-function authMode(m){mode=m;if(m==='signup'&&!window.kmSignupShownAt)window.kmSignupShownAt=Date.now();$('auth-title').textContent=m==='signup'?'新規登録':'ログイン';$('auth-submit').textContent=m==='signup'?'アカウントを作成':'ログインする';$('tab-login').className=m==='login'?'':'ghost';$('tab-signup').className=m==='signup'?'':'ghost';$('password').autocomplete=m==='signup'?'new-password':'current-password';$('km-pw2-wrap').style.display=m==='signup'?'block':'none';if($('km-forgot'))$('km-forgot').style.display=m==='login'?'':'none';if($('km-login-help'))$('km-login-help').style.display=m==='login'?'':'none';if($('km-username-label'))$('km-username-label').textContent=m==='signup'?'ユーザー名（ログインに使う名前・日本語や半角英数字3〜20文字）':'ユーザー名（今の名前か、登録したときの名前）';if(m!=='login'&&$('km-last-hint'))$('km-last-hint').style.display='none';$('km-legacy-auth').style.display=(m==='login' && new URLSearchParams(location.search).get('legacy')==='1')?'block':'none';$('km-signup-help').textContent=m==='signup'?'ユーザー名はログインに使う名前です（あとからプロフィールで変えられる「表示名」とは別で、変更できません）。英字の大文字・小文字は区別しません。パスワードは再発行できないので、「👁」で確認してから登録し、iPhoneの「パスワードを保存」もおすすめです。':'今の名前か、登録したときのユーザー名と、パスワードでログインできます。';kmResetAvailability();kmInviteCheck();}
+function authMode(m){
+ mode=m;
+ const signup=m==='signup';
+ if(signup&&!window.kmSignupShownAt)window.kmSignupShownAt=Date.now();
+ $('auth-submit').textContent=signup?'アカウントを作成':'ログインする';
+ $('tab-login').className=signup?'ghost':'';
+ $('tab-signup').className=signup?'':'ghost';
+ $('tab-login').setAttribute('aria-pressed',String(!signup));
+ $('tab-signup').setAttribute('aria-pressed',String(signup));
+ $('password').autocomplete=signup?'new-password':'current-password';
+ $('km-pw2-wrap').style.display=signup?'block':'none';
+ $('km-forgot').hidden=signup;
+ $('km-login-help').hidden=signup;
+ $('km-signup-help').hidden=!signup;
+ $('km-username-label').textContent=signup?'ユーザー名（ログインに使う名前・日本語や半角英数字3〜20文字）':'ユーザー名（今の名前か、登録したときの名前）';
+ if(signup)$('km-last-hint').style.display='none';
+ $('km-legacy-auth').style.display=!signup&&new URLSearchParams(location.search).get('legacy')==='1'?'block':'none';
+ kmResetAvailability();
+ kmInviteCheck();
+}
 let kmSubmitting=false; // 確認を待つ間に2回押しても、1回しか送らない
 function kmRememberName(n){try{localStorage.setItem('km-last-username',n)}catch{}}
 async function submit(){
@@ -999,7 +1018,7 @@ function kmStopNotifications(){
  kmUnreadRows=null;kmUnreadRead=null;kmUnreadSince=0;
  window.kmLiveStop?.();
  kmNotifyUserId=null;kmNotifyBusy=false;
- const badge=$('km-notify-count');if(badge){badge.classList.add('hide');badge.textContent='0'}$('km-notify-button')?.classList.remove('km-has-unread')
+ kmPaintNotifyCount(0);
  kmSetDmBadge(0);
  const panel=$('km-notify-panel');if(panel)panel.classList.add('hide');
 }
@@ -1050,7 +1069,13 @@ function kmPaintUnread(){
  // 同じ人から同じ行き先への通知は 1 件として数える（一覧と数をそろえる）
  const count=new Set(rows.map((n,i)=>kmNoticeGroupKey(n)||'one:'+i)).size;
  kmSetDmBadge(rows.filter(n=>n.kind==='dm').length);
- const badge=$('km-notify-count');badge.textContent=count>99?'99+':String(count||0);badge.classList.toggle('hide',!count);$('km-notify-button').classList.toggle('km-has-unread',!!count);
+ kmPaintNotifyCount(count);
+}
+function kmPaintNotifyCount(count){
+ const badge=$('km-notify-count');
+ badge.textContent=count>99?'99+':String(count);
+ badge.classList.toggle('hide',!count);
+ $('km-notify-button').setAttribute('aria-label',count?'通知を開く（未読 '+count+'件）':'通知を開く');
 }
 window.kmApplyLiveBell=row=>{
  const uid=current?.id;
@@ -1117,7 +1142,7 @@ async function kmMarkShownNoticesRead(){
  if(error)return;
  kmNoticeUnreadIds=kmNoticeUnreadIds.filter(id=>!ids.includes(id));
  const left=kmNoticeDmLeft; // まだ開いていない個人チャットをくれた人の数（ベルの数字に残す）
- const badge=$('km-notify-count');if(badge){badge.classList.toggle('hide',!left);badge.textContent=left>99?'99+':String(left)}$('km-notify-button')?.classList.toggle('km-has-unread',!!left);
+ kmPaintNotifyCount(left);
  const done=new Set(ids.map(String));
  setTimeout(()=>{document.querySelectorAll('#km-notify-list .km-notify-item.unread').forEach(b=>{if((b.dataset.ids||'').split(',').every(id=>done.has(id)))b.classList.remove('unread')})},3000);
 }
@@ -1150,7 +1175,7 @@ async function kmLoadNotifications(){
   kmNoticeUnreadIds=raw.filter(n=>!n.read_at&&n.kind!=='dm').map(n=>n.id);
   kmNoticeDmLeft=new Set(raw.filter(n=>!n.read_at&&n.kind==='dm').map(n=>n.actor_id)).size;
   kmSetDmBadge(raw.filter(n=>!n.read_at&&n.kind==='dm').length);
-  const badge=$('km-notify-count');badge.textContent=unread>99?'99+':String(unread);badge.classList.toggle('hide',unread===0);$('km-notify-button').classList.toggle('km-has-unread',unread>0);
+  kmPaintNotifyCount(unread);
   const actorIds=[...new Set(notices.map(n=>n.actor_id).filter(Boolean))];
   const names=await window.kmDisplayNames(actorIds);
   const list=$('km-notify-list');list.replaceChildren();
@@ -1236,7 +1261,7 @@ async function kmMfaRender(done_msg){
  const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e};
  if(done){
   state.textContent='✅ 設定済み';
-  box.append(mk('p','','✅ 2段階認証は設定済みです。ログインのたびに、パスワードのあと確認コードを入力します。'));
+  box.append(mk('p','','ログインのたびに、パスワードのあとに確認コードを入力します。'));
   const off=mk('button','ghost full','2段階認証をやめる');off.type='button';
   off.onclick=async()=>{if(!confirm('2段階認証をやめますか？\nやめると、パスワードだけでログインできるようになります。'))return;off.disabled=true;
    const {error}=await client.auth.mfa.unenroll({factorId:done.id});
@@ -1659,7 +1684,7 @@ async function setupRoomAdmin() {
       <input id="new-room-name" maxlength="60" placeholder="例：ゲーム部屋">
       <button id="create-room-btn" class="full">ルームを作成</button>
       <details class="km-subfold">
-        <summary>メンバーをルームに追加（ルームを増やしたとき用）</summary>
+        <summary>メンバーをルームに追加</summary>
         <label for="admin-room-select">追加先のルーム</label>
         <select id="admin-room-select" style="width:100%;padding:13px;border-radius:12px;background:var(--km-paper);color:var(--km-ink);border:1px solid var(--km-control-line)"></select>
         <label for="admin-user-select">追加するメンバー</label>

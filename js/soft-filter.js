@@ -75,7 +75,7 @@
   if(current?.id!==uid||!window.kmIsAdmin)return;
   if(error){list.textContent='読み込めませんでした。時間をおいてもう一度お試しください。';console.warn('気になる投稿の一覧:',error);return}
   list.replaceChildren();
-  // ここまで見た印を覚える（「対応が必要なこと」の件数から外す。js/admin-tabs.js）
+  // ここまで見た印を覚える（管理タブの件数から外す。js/admin-tabs.js）
   const top=Math.max(0,...(data||[]).map(x=>Number(x.id)||0));
   try{if(top>Number(localStorage.getItem('km-flag-seen')||0)){localStorage.setItem('km-flag-seen',String(top));window.kmSeenPush?.('flag',top)}}catch{}
   window.kmLoadAdminTodo?.();

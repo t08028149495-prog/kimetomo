@@ -18,9 +18,7 @@ body.km-nav-ready[data-km-tab="profile"] #admin{display:none!important}body.km-n
 
 
 
-/* 未読通知があるときベルに赤いプッシュドットを表示 */
 #km-notify-button{position:relative}
-#km-notify-button.km-has-unread::after{content:"";position:absolute;right:6px;top:5px;width:10px;height:10px;background:var(--km-danger);border:2px solid var(--km-line);border-radius:50%;box-shadow:0 0 0 1px #ff456a}
 /* コメント通知（未読バッジと一覧） */
 .km-notify-actions{display:flex;gap:6px;align-items:center;flex-shrink:0}.km-notify-actions button{font-size:13px;padding:10px}.km-notify-count{display:inline-block;min-width:19px;padding:2px 5px;border-radius:999px;background:var(--km-danger);color:var(--km-on-accent);font-size:11px;font-weight:800}.km-notify-item{width:100%;display:block;text-align:left;margin-top:8px;padding:12px;background:var(--km-surface);color:var(--km-ink);border-radius:12px;overflow-wrap:anywhere}.km-notify-item.unread{border:1px solid #ddad5f;background:var(--km-surface-strong)}.km-notify-item .small{display:block;margin-top:6px}.km-highlight{outline:3px solid #ffcc61;scroll-margin-top:100px}
 @media(max-width:370px){.km-notify-actions{gap:2px}.km-notify-actions button{padding:8px}}
