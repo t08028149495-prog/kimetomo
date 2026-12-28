@@ -10,7 +10,7 @@
  const err=e=>typeof safeError==='function'?safeError(e):(e?.message||String(e));
  const ready=()=>typeof client!=='undefined'&&client&&typeof current!=='undefined'&&current;
  const day=v=>v?new Date(v).toLocaleDateString('ja-JP'):'—';
- let st=null,stAt=0,busy=false,reloadAt=0;
+ let st=null,stAt=0,owner=null,pending=null,reloadAt=0;
  // 🌷 女性トークルーム専用の招待リンク（?wroom=）を覚えておく。ログインしたら「参加する」カードを出す
  const WKEY='km-wroom-code';
  try{const v=new URLSearchParams(location.search).get('wroom');if(v&&/^[0-9a-f]{12}$/i.test(v))localStorage.setItem(WKEY,v.toLowerCase())}catch{}
@@ -18,16 +18,35 @@
  const wclear=()=>{try{localStorage.removeItem(WKEY)}catch{}};
 
  // ---------- メンバー側（グループの画面） ----------
- async function refresh(force){
-  if(!box||!ready()||busy)return;
-  if(!force&&st&&Date.now()-stAt<60000){paint();return}
-  busy=true;
-  try{const {data,error}=await client.rpc('kimetomo_women_room_status');st=error?null:data;stAt=Date.now()
+ // グループ・安心の設定・ガイドが同時に開いても、同じ人の状態を一度だけ取得する。
+ async function refresh(force=false){
+  if(!box||!ready())return;
+  const uid=current.id;
+  if(!force&&pending?.uid===uid)return pending.promise;
+  if(!force&&owner===uid&&st&&Date.now()-stAt<60000){paint();return}
+  const request={uid};
+  pending=request;
+  request.promise=(async()=>{
+   const {data,error}=await client.rpc('kimetomo_women_room_status');
+   if(current?.id!==uid||pending!==request)return;
+   owner=uid;
+   st=error?null:data;
+   stAt=Date.now();
    // 部屋の固定メッセージ（部屋のメンバーだけが読める）
-   if(st?.member){const n=await client.from('circle_rooms').select('pinned_note').eq('id',st.room_id).maybeSingle();st.note=n.error?'':(n.data?.pinned_note||'');wclear()}
-   else if(st&&wcode()){const v=await client.rpc('kimetomo_wroom_invite_status',{p_code:wcode()});st.inv=v.error?null:v.data}}
-  finally{busy=false}
-  paint();
+   if(st?.member){
+    const n=await client.from('circle_rooms').select('pinned_note').eq('id',st.room_id).maybeSingle();
+    if(current?.id!==uid||pending!==request)return;
+    st.note=n.error?'':(n.data?.pinned_note||'');
+    wclear();
+   }else if(st&&wcode()){
+    const v=await client.rpc('kimetomo_wroom_invite_status',{p_code:wcode()});
+    if(current?.id!==uid||pending!==request)return;
+    st.inv=v.error?null:v.data;
+   }
+   paint();
+  })();
+  try{await request.promise}
+  finally{if(pending===request)pending=null}
  }
  let painted=null;
  function paint(){
@@ -202,15 +221,25 @@
   const chat=$('chat');if(chat)new MutationObserver(()=>{if(!chat.classList.contains('hide'))refresh(false)}).observe(chat,{attributes:true,attributeFilter:['class']});
   document.querySelector('.km-bottom-nav [data-km-go="chat"]')?.addEventListener('click',()=>refresh(false));
   // ほかの画面（安心の設定など）からも、覚えている状態を使えるようにする
-  window.kmWroomStatus=async()=>{if(st&&Date.now()-stAt<60000)return st;const {data,error}=await client.rpc('kimetomo_women_room_status');return error?null:data};
+  window.kmWroomStatus=async()=>{
+   const uid=current?.id;
+   if(!uid)return null;
+   if(owner!==uid||!st||Date.now()-stAt>=60000)await refresh();
+   return current?.id===uid&&owner===uid?st:null;
+  };
+  window.kmResetWroom=()=>{
+   pending=null;
+   owner=st=null;
+   paint();
+  };
   $('km-women-only')?.addEventListener('change',()=>{if(typeof kmPaintImagePicker==='function')kmPaintImagePicker()});
   // ログインしたら一度読み込む（投稿欄の「女性だけに見せる」を出すため）
-  (function wait(n){if(ready()){refresh(true).then(()=>{
+  (function wait(n){if(ready()){refresh(false).then(()=>{
    // 招待リンクから来たら、一度だけグループの画面を開いてカードを見せる
    try{if(wcode()&&st&&!st.member&&st.inv==='ok'&&sessionStorage.getItem('km-wroom-nudged')!==wcode()){sessionStorage.setItem('km-wroom-nudged',wcode());document.querySelector('.km-bottom-nav [data-km-go="chat"]')?.click()}}catch{}
   });return}if(n<60)setTimeout(()=>wait(n+1),1000)})(0);
   // 部屋が切り替わると、チャットの中身が入れ替わる（自動で新着の部屋を開いたときも）
-  const feed=$('chat-feed');if(feed)new MutationObserver(()=>{const room=String($('chat-room')?.value||'');if(st&&room!==painted)paint()}).observe(feed,{childList:true});
+  const feed=$('chat-feed');if(feed)new MutationObserver(()=>{const room=String($('chat-room')?.value||'');if(st&&owner===current?.id&&room!==painted)paint()}).observe(feed,{childList:true});
  }
 
  // ---------- 管理者側 ----------

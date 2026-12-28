@@ -96,12 +96,30 @@ function kmPlaceAccountActions(status){
  if(target){if(panel.parentElement!==target)target.append(panel)}
  else{const home=$('km-logout-home');if(home.nextElementSibling!==panel)home.after(panel)}
 }
-async function kmSyncNow(user){if(user&&await kmMfaGate(user))return;show('km-mfa',false);if(current?.id!==user?.id){window.kmDC?.clearAvatars();window.kmResetParticipation?.();window.kmResetInvites?.()}current=user;show('auth',!user);show('member',!!user);if(!user){kmPlaceAccountActions(null);show('pending',false);show('rejected',false);window.kmDC?.clearAll();kmBlocked.clear();window.kmMuted?.clear();kmCaptcha.load();kmStopNotifications();kmSetNavReady(false);window.kmIsAdmin=false;document.querySelectorAll('[data-km-presence="me"]').forEach(w=>w.classList.remove('km-admin-ring','km-manager-ring'));kmPaintImagePicker();if(new URLSearchParams(location.search).get('invite')){authMode('signup');requestAnimationFrame(()=>$('auth').scrollIntoView({block:'start'}));}show('timeline',false);show('my-profile',false);myProfileLoaded=false;kmProfileClean();kmCloseMemberProfile();$('my-avatar').textContent='友';$('my-avatar-preview').removeAttribute('src');$('timeline-feed').replaceChildren();kmTimelineCursor=null;kmEmailInput.value='';delete kmEmailInput.dataset.kmDirty;await leaveChat();return;}$('account').textContent=current.user_metadata?.display_name||'メンバー';try{const {data,error}=await client.from('circle_profiles').select('status,is_admin').eq('user_id',user.id).single();if(error)throw error;kmHideOffline();show('pending',data.status==='pending');show('rejected',data.status==='rejected');kmPlaceAccountActions(data.status);show('chat',data.status==='approved');show('timeline',data.status==='approved');if(data.status!=='approved'){window.kmDC?.clearAll();kmStopNotifications();await leaveChat();}$('km-session-loading')?.classList.add('hide');if(data.status==='approved'){kmStartNotifications();kmLoadBlocks().then(()=>{loadTimeline();loadRooms()});if(!myProfileLoaded)loadMyProfile();}kmSetNavReady(data.status==='approved');show('admin',data.status==='approved'&&data.is_admin);window.kmIsAdmin=data.status==='approved'&&!!data.is_admin;document.querySelectorAll('[data-km-presence="me"]').forEach(w=>{w.classList.toggle('km-admin-ring',window.kmIsAdmin);w.classList.toggle('km-manager-ring',!window.kmIsAdmin&&!!window.kmManagers?.has(user.id))});$('km-nav-admin')?.classList.toggle('hide',!window.kmIsAdmin);if(!window.kmIsAdmin&&window.kmActiveTab==='admin'){window.kmActiveTab='timeline';kmSetNavReady(true);const u=new URL(location.href);u.searchParams.delete('tab');history.replaceState(null,'',u.pathname+u.search+u.hash)}kmPaintImagePicker();if(data.status==='approved'&&data.is_admin)loadRequests();}catch(e){kmSetNavReady(false);if(kmOfflineError(e)){kmShowOffline();return}note('プロフィール取得エラー: '+safeError(e),'error');kmReloadBox('📶 読み込めませんでした。電波のよい場所で、もう一度読み込んでください。')}}
+async function kmSyncNow(user){if(user&&await kmMfaGate(user))return;show('km-mfa',false);if(current?.id!==user?.id){window.kmDC?.clearAvatars();window.kmResetParticipation?.();window.kmResetInvites?.();window.kmResetWroom?.()}current=user;show('auth',!user);show('member',!!user);if(!user){kmPlaceAccountActions(null);show('pending',false);show('rejected',false);window.kmDC?.clearAll();kmBlocked.clear();window.kmMuted?.clear();kmCaptcha.load();kmStopNotifications();kmSetNavReady(false);window.kmIsAdmin=false;document.querySelectorAll('[data-km-presence="me"]').forEach(w=>w.classList.remove('km-admin-ring','km-manager-ring'));kmPaintImagePicker();if(new URLSearchParams(location.search).get('invite')){authMode('signup');requestAnimationFrame(()=>$('auth').scrollIntoView({block:'start'}));}show('timeline',false);show('my-profile',false);myProfileLoaded=false;kmProfileClean();kmCloseMemberProfile();$('my-avatar').textContent='友';$('my-avatar-preview').removeAttribute('src');$('timeline-feed').replaceChildren();kmTimelineCursor=null;kmEmailInput.value='';delete kmEmailInput.dataset.kmDirty;await leaveChat();return;}$('account').textContent=current.user_metadata?.display_name||'メンバー';try{const {data,error}=await client.from('circle_profiles').select('status,is_admin').eq('user_id',user.id).single();if(error)throw error;kmHideOffline();show('pending',data.status==='pending');show('rejected',data.status==='rejected');kmPlaceAccountActions(data.status);show('chat',data.status==='approved');show('timeline',data.status==='approved');if(data.status!=='approved'){window.kmDC?.clearAll();kmStopNotifications();await leaveChat();}$('km-session-loading')?.classList.add('hide');if(data.status==='approved'){
+ kmStartNotifications();
+ const visibility=kmLoadBlocks();
+ loadTimeline({visibility});
+ visibility.then(()=>{if(current?.id===user.id)loadRooms()}).catch(e=>console.warn('ルームの読み込み:',e));
+ if(!myProfileLoaded)loadMyProfile();
+}
+kmSetNavReady(data.status==='approved');show('admin',data.status==='approved'&&data.is_admin);window.kmIsAdmin=data.status==='approved'&&!!data.is_admin;document.querySelectorAll('[data-km-presence="me"]').forEach(w=>{w.classList.toggle('km-admin-ring',window.kmIsAdmin);w.classList.toggle('km-manager-ring',!window.kmIsAdmin&&!!window.kmManagers?.has(user.id))});$('km-nav-admin')?.classList.toggle('hide',!window.kmIsAdmin);if(!window.kmIsAdmin&&window.kmActiveTab==='admin'){window.kmActiveTab='timeline';kmSetNavReady(true);const u=new URL(location.href);u.searchParams.delete('tab');history.replaceState(null,'',u.pathname+u.search+u.hash)}kmPaintImagePicker();if(data.status==='approved'&&data.is_admin)loadRequests();}catch(e){kmSetNavReady(false);if(kmOfflineError(e)){kmShowOffline();return}note('プロフィール取得エラー: '+safeError(e),'error');kmReloadBox('📶 読み込めませんでした。電波のよい場所で、もう一度読み込んでください。')}}
 // ブロックしたメンバー（自分の画面から投稿・コメント・チャットを隠す）
 let kmBlocked=new Set();
 window.kmIsBlocked=id=>kmBlocked.has(id);
 window.kmTimelineHiddenIds=()=>new Set([...kmBlocked,...(window.kmMuted||[])]);
-async function kmLoadBlocks(){const uid=current?.id;if(!uid)return;/* 自分のブロック一覧は端末に30分覚える（変えたら消す。js/device-cache.js） */const kmF=()=>client.from('user_blocks').select('blocked_id').eq('blocker_id',uid);const {data,error}=await (window.kmDC?window.kmDC.mine.get('blocks',uid,1800e3,kmF):kmF());if(current?.id!==uid)return;if(!error)kmBlocked=new Set((data||[]).map(r=>r.blocked_id));await window.kmLoadMutes?.();if(current?.id===uid)window.dispatchEvent(new Event('km-timeline-visibility'))}
+async function kmLoadBlocks(){
+ const uid=current?.id;
+ if(!uid)return;
+ const read=()=>client.from('user_blocks').select('blocked_id').eq('blocker_id',uid);
+ const [{data,error}]=await Promise.all([
+  window.kmDC?window.kmDC.mine.get('blocks',uid,1800e3,read):read(),
+  window.kmLoadMutes?.()
+ ]);
+ if(current?.id!==uid)return;
+ if(!error)kmBlocked=new Set((data||[]).map(r=>r.blocked_id));
+ window.dispatchEvent(new Event('km-timeline-visibility'));
+}
 let myProfileLoaded=false;
 function profileStatus(t){$('my-profile-status').textContent=t||''}
 // プロフィールの写真も、認証付きで取得し、同じページで何度開いても再取得しない。
@@ -620,12 +638,29 @@ function timelineMakeAvatar(profile){
 
 // 管理者（王冠）の一覧を読む
 async function kimetomoFetchAdmins(api){return kmFetchAdminsOnly(api)}
+let kmAdminPending=null;
 async function kmFetchAdminsOnly(api){
   if(window.kmAdminCache&&Date.now()-window.kmAdminCache.at<300000)return window.kmAdminCache.set;
   // 管理人はめったに変わらないので、端末に1時間覚えておく（js/device-cache.js）
   const saved=window.kmDC?.get('admins',3600e3);if(saved){const set=new Set(saved);window.kmAdminCache={at:Date.now(),set};return set}
-  try{const {data,error}=await api.rpc('kimetomo_admin_badges');if(error)throw error;const set=new Set((data||[]).map(x=>x.user_id));window.kmAdminCache={at:Date.now(),set};window.kmDC?.set('admins',[...set]);return set;}
-  catch(e){console.warn('王冠の表示情報を取得できません:',e.message);return new Set();}
+  const uid=current?.id;
+  if(kmAdminPending&&kmAdminPending.uid===uid)return kmAdminPending.promise;
+  const pending={uid};
+  kmAdminPending=pending;
+  pending.promise=(async()=>{
+    try{
+      const {data,error}=await api.rpc('kimetomo_admin_badges');
+      if(error)throw error;
+      const set=new Set((data||[]).map(x=>x.user_id));
+      if(current?.id===uid){
+        window.kmAdminCache={at:Date.now(),set};
+        window.kmDC?.set('admins',[...set]);
+      }
+      return set;
+    }catch(e){console.warn('王冠の表示情報を取得できません:',e.message);return new Set()}
+    finally{if(kmAdminPending===pending)kmAdminPending=null}
+  })();
+  return pending.promise;
 }
 // 👑 管理者のアイコンを金色の輪にするため。すでに読み込んだ管理人の一覧（メモリか端末の1時間分）だけを見る
 function kmIsAdminId(id){if(!id)return false;let s=window.kmAdminCache?.set;if(!s){const v=window.kmDC?.get('admins',3600e3);s=v?new Set(v):null}return !!s?.has(id)}
@@ -845,10 +880,11 @@ function kmConfirmTimelineRefresh(){
  return ![...drafts].some(input=>input.value.trim())||confirm('入力中の内容が消えますが、更新しますか？');
 }
 window.kmConfirmTimelineRefresh=kmConfirmTimelineRefresh;
-let kmTimelineP=null,kmTimelineAgain=false;
+let kmTimelineP=null,kmTimelineAgain=false,kmTimelineVisibility=null;
 // 古いページを足している間に通常の更新が来たら、そのページを読み終えてから最新分を読む。
-function loadTimeline({older=false}={}){
+function loadTimeline({older=false,visibility}={}){
   if(!client||!current)return Promise.resolve();
+  if(visibility)kmTimelineVisibility=visibility;
   if(kmTimelineP){if(!older)kmTimelineAgain=true;return kmTimelineP}
   kmTimelineP=(async()=>{
     try{
@@ -857,7 +893,7 @@ function loadTimeline({older=false}={}){
         kmTimelineAgain=false;
         await loadTimelineOnce(false);
       }
-    }finally{kmTimelineP=null;kmTimelineAgain=false}
+    }finally{kmTimelineP=null;kmTimelineAgain=false;kmTimelineVisibility=null}
   })();
   return kmTimelineP;
 }
@@ -881,7 +917,9 @@ async function loadTimelineOnce(older){
   if(more){more.disabled=true;more.textContent='読み込み中…'}
   else timelineStatus('投稿を読み込み中…');
   try{
-    const page=await kmTimelinePage(cursor);
+    // 投稿の取得中にブロック・ミュートを確認し、両方が完了してから描画へ進む。
+    const [page]=await Promise.all([kmTimelinePage(cursor),kmTimelineVisibility]);
+    if(current?.id!==uid)return;
     const posts=older?page.posts.filter(p=>!document.getElementById('km-post-'+p.id)):[...page.posts];
     const focus=older?null:kmPendingPostId;
     // 通知や引用から開く投稿は、通常のページより古くても1件だけ取得する。
@@ -890,20 +928,25 @@ async function loadTimelineOnce(older){
       if(one)posts.push(one);
     }
     if(current?.id!==uid)return;
-    const kmImgUrls=await kmPostImageUrls(posts);
     const ids=(posts||[]).map(p=>p.id);
     // 「♡いいね」は「❤️リアクション」にまとめたので読み込まない
-    // コメント・リアクション・アンケート・管理者を同時に読み込む（表示を速くするため）
+    // 投稿IDが分かったら、写真・引用・コメントなどをまとめて読み込む。
     const polls=new Map();
-    const [cr,rr,pr,vr,adminIds,,savedPosts]=await Promise.all([
+    const [cr,rr,pr,vr,adminIds,,savedPosts,kmImgUrls,quoted]=await Promise.all([
       kmReadTimelineComments(ids),
       kmReadTimelineRows('kimetomo_timeline_reactions','post_id,user_id,emoji',ids,['post_id','user_id','emoji']),
       kmReadTimelineRows('kimetomo_timeline_polls','post_id,options',ids,['post_id']),
       kmReadTimelineRows('kimetomo_timeline_poll_votes','post_id,user_id,option_index',ids,['post_id','user_id']),
       kimetomoFetchAdmins(client),
       window.kmCommentReactLoad?.(ids), // コメント・返信へのリアクション（js/comment-reactions.js）
-      window.kmSavedPosts?.ids(client, uid, ids).catch(() => undefined)
+      window.kmSavedPosts?.ids(client, uid, ids).catch(() => undefined),
+      kmPostImageUrls(posts).catch(error=>{
+        console.warn('投稿写真のリンクを取得:',error);
+        return new Map();
+      }),
+      window.kmQuoteFetch?.(posts).catch(()=>new Map()) ?? new Map()
     ]);
+    if(current?.id!==uid)return;
     if(cr.error)throw cr.error;if(rr.error)throw rr.error;
     const comments=cr.data,commentsByPost=kmGroupTimelineRows(comments);
     const reactions=kmGroupTimelineRows(rr.data),votes=kmGroupTimelineRows(vr.data);
@@ -919,8 +962,6 @@ async function loadTimelineOnce(older){
     }catch(e){console.warn('匿名の情報を読めません',e)}}
     // アンケート（SQL未実行でもタイムラインは表示できるよう、エラーは無視）
     if(!pr.error)(pr.data||[]).forEach(p=>polls.set(String(p.post_id),p.options));
-    // 🔁 引用された投稿（js/quote.js）
-    const quoted=window.kmQuoteFetch?await window.kmQuoteFetch(posts).catch(()=>new Map()):new Map();
     const authors=[...new Set([...(posts||[]).map(p=>p.author_id),...comments.map(c=>c.author_id),...[...quoted.values()].map(p=>p.author_id)])];
     const profiles=await timelineReadAuthors(authors);if(current?.id!==uid)return;
     window.kmAnon=anon;
