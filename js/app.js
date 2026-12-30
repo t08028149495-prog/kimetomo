@@ -1404,7 +1404,15 @@ const KM_POST_IMAGES='kimetomo-post-images',KM_IMAGE_ONLY='📷';
 const KM_POST_VIDEOS='kimetomo-post-videos',KM_VIDEO_ONLY='🎬';
 const kmMediaOnly=post=>(post.image_path&&post.body===KM_IMAGE_ONLY)||(post.video_path&&post.body===KM_VIDEO_ONLY);
 const KM_VIDEO_LIMIT=50*1024*1024,KM_VIDEO_CHUNK=6*1024*1024;
-const kmValidVideo=file=>file.type==='video/mp4'&&file.size>0&&file.size<=KM_VIDEO_LIMIT;
+function kmVideoType(file){
+ if(!file.size||file.size>KM_VIDEO_LIMIT)return null;
+ if(file.type==='video/quicktime'||file.type==='video/mp4')return file.type;
+ // iPhoneの「ファイル」から選ぶと MIME 型が空になる場合がある。
+ if(file.type&&file.type!=='application/octet-stream')return null;
+ if(/\.mov$/i.test(file.name))return 'video/quicktime';
+ if(/\.mp4$/i.test(file.name))return 'video/mp4';
+ return null;
+}
 function kmCanAttachVideo(){
  return window.kmIsAdmin&&!$('km-women-only').checked&&!$('km-anon-post').checked&&!$('km-expire-24h').checked;
 }
@@ -1412,6 +1420,7 @@ function kmClearVideoPick(){
  if(!$('km-video-file').files.length&&!$('km-video-player').hasAttribute('src'))return;
  const player=$('km-video-player');
  if(player.src?.startsWith('blob:'))URL.revokeObjectURL(player.src);
+ player.onerror=null;
  player.removeAttribute('src');
  player.load();
  $('km-video-file').value='';
@@ -1431,35 +1440,45 @@ $('km-video-remove').onclick=kmClearVideoPick;
 $('km-video-file').onchange=()=>{
  const file=$('km-video-file').files[0];
  if(!file||!kmCanAttachVideo()){kmClearVideoPick();return}
- if(!kmValidVideo(file)){
+ if(!kmVideoType(file)){
   kmClearVideoPick();
-  timelineStatus('50MB以下のMP4動画を選んでください');
+  timelineStatus('50MB以下のMP4またはMOV動画を選んでください');
   return;
  }
  kmClearImagePick();
  const player=$('km-video-player');
  if(player.src?.startsWith('blob:'))URL.revokeObjectURL(player.src);
+ player.onerror=()=>{
+  if($('km-video-file').files[0]===file){
+   timelineStatus('この端末ではプレビューを再生できません。動画は投稿できます');
+  }
+ };
  player.src=URL.createObjectURL(file);
  $('km-video-preview').classList.remove('hide');
  timelineStatus('');
 };
-// 大きな動画を送るときだけ、分割アップロード用のライブラリを読み込む。
-async function kmUploadVideo(file,path){
+function kmLoadMediaScript(src,integrity){
+ return new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src=src;
+  script.integrity=integrity;
+  script.crossOrigin='anonymous';
+  script.onload=resolve;
+  script.onerror=()=>reject(Error('ファイルの処理に必要な機能を読み込めませんでした。もう一度お試しください'));
+  document.head.append(script);
+ });
+}
+async function kmUploadVideo(file,path,contentType){
  if(file.size<=KM_VIDEO_CHUNK){
-  const {error}=await client.storage.from(KM_POST_VIDEOS).upload(path,file,{contentType:'video/mp4',upsert:false});
+  const {error}=await client.storage.from(KM_POST_VIDEOS).upload(path,file,{contentType,upsert:false});
   if(error)throw error;
   return;
  }
  if(!window.tus?.Upload){
-  await new Promise((resolve,reject)=>{
-   const script=document.createElement('script');
-   script.src='https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js';
-   script.integrity='sha384-UlHjK3F7TCQCEUpnoa1ohMbP2oaWB3Aypv4gMo511vaZ86uUZ0Zv7UzZ0J1zRUT1';
-   script.crossOrigin='anonymous';
-   script.onload=resolve;
-   script.onerror=()=>reject(Error('動画の送信準備に失敗しました。もう一度お試しください'));
-   document.head.append(script);
-  });
+  await kmLoadMediaScript(
+   'https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js',
+   'sha384-UlHjK3F7TCQCEUpnoa1ohMbP2oaWB3Aypv4gMo511vaZ86uUZ0Zv7UzZ0J1zRUT1'
+  );
  }
  const {data,error}=await client.auth.getSession();
  if(error||!data.session||data.session.user.id!==current?.id||!kmCanAttachVideo()){
@@ -1470,7 +1489,7 @@ async function kmUploadVideo(file,path){
   const upload=new window.tus.Upload(file,{
    endpoint:'https://'+host+'/storage/v1/upload/resumable',
    headers:{authorization:'Bearer '+data.session.access_token},
-   metadata:{bucketName:KM_POST_VIDEOS,objectName:path,contentType:'video/mp4'},
+   metadata:{bucketName:KM_POST_VIDEOS,objectName:path,contentType},
    chunkSize:KM_VIDEO_CHUNK,
    uploadDataDuringCreation:true,
    retryDelays:[0,3000,5000,10000,20000],
@@ -1488,7 +1507,12 @@ function kmPostVideoEl(path){
  button.type='button';
  button.className='ghost full';
  button.textContent='▶ 動画を再生';
+ let fallback;
  button.onclick=async()=>{
+  if(fallback){
+   fallback.replaceWith(button);
+   fallback=null;
+  }
   button.disabled=true;
   try{
    const {data,error}=await client.storage.from(KM_POST_VIDEOS).createSignedUrl(path,3600);
@@ -1499,9 +1523,17 @@ function kmPostVideoEl(path){
    player.playsInline=true;
    player.setAttribute('aria-label','投稿動画');
    player.onerror=()=>{
-    button.textContent='動画を読み込めませんでした。再試行';
+    button.textContent='動画を再読み込み';
     button.disabled=false;
-    player.replaceWith(button);
+    fallback=document.createElement('div');
+    const save=document.createElement('a');
+    const url=new URL(data.signedUrl);
+    url.searchParams.set('download',path.split('/').pop());
+    save.href=url.href;
+    save.textContent='動画を保存';
+    fallback.append('この端末で再生できない場合は、保存して動画アプリで開いてください。',document.createElement('br'),save);
+    player.replaceWith(fallback);
+    fallback.append(button);
    };
    player.src=data.signedUrl;
    button.replaceWith(player);
@@ -1521,17 +1553,95 @@ async function kmRemoveAttachment(path,bucket){
  }catch(error){console.warn('添付ファイルの削除:',error)}
 }
 function kmPaintImagePicker(){kmPaintVideoPicker();const box=$('km-img-compose');if(!box)return;const ok=window.kmIsAdmin||(window.kmWomenMember&&$('km-women-only')?.checked);box.classList.toggle('hide',!ok);if(!ok)kmClearImagePick()}
-function kmClearImagePick(){const f=$('km-img-file');if(f)f.value='';const pv=$('km-img-preview'),img=$('km-img-preview-img');if(img?.src?.startsWith('blob:'))URL.revokeObjectURL(img.src);if(img)img.removeAttribute('src');pv?.classList.add('hide')}
-$('km-img-file').addEventListener('change',()=>{const f=$('km-img-file').files?.[0];const pv=$('km-img-preview'),img=$('km-img-preview-img');if(img.src?.startsWith('blob:'))URL.revokeObjectURL(img.src);if(!f){pv.classList.add('hide');return}if(!f.type.startsWith('image/')){timelineStatus('画像ファイルを選んでください');kmClearImagePick();return}kmClearVideoPick();img.src=URL.createObjectURL(f);pv.classList.remove('hide')});
+const kmIsHeif=file=>/^image\/hei[cf](?:-sequence)?$/i.test(file.type)||/\.hei[cf]$/i.test(file.name);
+let kmPreparedImage=null;
+function kmClearImagePick(){
+ $('km-img-file').value='';
+ kmPreparedImage=null;
+ const img=$('km-img-preview-img');
+ if(img.src?.startsWith('blob:'))URL.revokeObjectURL(img.src);
+ img.removeAttribute('src');
+ $('km-img-preview').classList.add('hide');
+}
+$('km-img-file').addEventListener('change',async()=>{
+ const input=$('km-img-file'),file=input.files[0];
+ const img=$('km-img-preview-img');
+ if(img.src?.startsWith('blob:'))URL.revokeObjectURL(img.src);
+ img.removeAttribute('src');
+ $('km-img-preview').classList.add('hide');
+ kmPreparedImage=null;
+ if(!file)return;
+ if(!file.type.startsWith('image/')&&!kmIsHeif(file)){
+  timelineStatus('画像ファイルを選んでください');
+  kmClearImagePick();
+  return;
+ }
+ kmClearVideoPick();
+ let preview=file;
+ if(kmIsHeif(file)){
+  timelineStatus('画像を準備中…');
+  const jpeg=kmMakePostImage(file);
+  kmPreparedImage={file,jpeg};
+  try{preview=await jpeg}
+  catch(error){
+   if(input.files[0]===file){
+    kmClearImagePick();
+    timelineStatus('画像を開けませんでした。'+safeError(error));
+   }
+   return;
+  }
+  if(input.files[0]!==file)return;
+  timelineStatus('');
+ }
+ img.src=URL.createObjectURL(preview);
+ $('km-img-preview').classList.remove('hide');
+});
 $('km-img-remove').onclick=e=>{e.stopPropagation();kmClearImagePick()};
-async function kmMakePostImage(file){if(!file.type.startsWith('image/'))throw Error('画像ファイルを選んでください');if(!file.size||file.size>50*1024*1024)throw Error('写真は50MB以下にしてください');const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(img.width*img.height>100000000)throw Error('画像が大きすぎます');const scale=Math.min(1,1600/img.width,1600/img.height);const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);let blob=null;for(const q of [.82,.7,.55]){blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('画像変換に失敗しました')),'image/jpeg',q));if(blob.size<=3*1024*1024)break}if(blob.type!=='image/jpeg')throw Error('このブラウザではJPEG画像に変換できません');if(blob.size>3*1024*1024)throw Error('圧縮しても3MBを超えました');return blob}finally{URL.revokeObjectURL(url)}}
+async function kmDecodePostImage(file){
+ const img=new Image(),url=URL.createObjectURL(file);
+ try{
+  img.src=url;
+  await img.decode();
+  return img;
+ }catch(error){
+  if(!kmIsHeif(file))throw error;
+ }finally{URL.revokeObjectURL(url)}
+ // ブラウザで直接開けない場合だけ、端末内でHEIC・HEIFを読み込む。
+ if(!window.HeicTo){
+  await kmLoadMediaScript(
+   'https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/iife/heic-to.js',
+   'sha384-f0j56i/85T2+bZ9Y5sSaw7lvxHImEr3LuncAm2tNkfvJdhfcNBPj7ES//QWvXCYC'
+  );
+ }
+ return window.HeicTo({blob:file,type:'bitmap'});
+}
+async function kmMakePostImage(file){
+ if(!file.type.startsWith('image/')&&!kmIsHeif(file))throw Error('画像ファイルを選んでください');
+ if(!file.size||file.size>50*1024*1024)throw Error('写真は50MB以下にしてください');
+ const img=await kmDecodePostImage(file);
+ try{
+  if(img.width*img.height>100000000)throw Error('画像が大きすぎます');
+  const scale=Math.min(1,1600/Math.max(img.width,img.height));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(img.width*scale));
+  canvas.height=Math.max(1,Math.round(img.height*scale));
+  canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+  for(const quality of [.82,.7,.55]){
+   const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('画像変換に失敗しました')),'image/jpeg',quality));
+   if(blob.type!=='image/jpeg')throw Error('このブラウザではJPEG画像に変換できません');
+   if(blob.size<=3*1024*1024)return blob;
+  }
+  throw Error('圧縮しても3MBを超えました');
+ }finally{img.close?.()}
+}
 const kmPostImageUrls=posts=>window.kmDC.photoUrls(client,current?.id,KM_POST_IMAGES,posts?.map(p=>p.image_path));
 function kmPostImageEl(url){if(!url)return null;const a=document.createElement('a');a.className='km-post-img';a.href=url;a.target='_blank';a.rel='noopener';const img=document.createElement('img');img.src=url;img.alt='投稿画像';img.loading='lazy';img.decoding='async';a.append(img);return a}
 $('timeline-submit').onclick=async()=>{
   const imgFile=(window.kmIsAdmin||(window.kmWomenMember&&$('km-women-only')?.checked))?$('km-img-file').files?.[0]:null;
   const videoFile=$('km-video-file').files[0];
-  if(videoFile&&!kmValidVideo(videoFile)){
-   timelineStatus('50MB以下のMP4動画を選んでください');
+  const videoType=videoFile&&kmVideoType(videoFile);
+  if(videoFile&&!videoType){
+   timelineStatus('50MB以下のMP4またはMOV動画を選んでください');
    return;
   }
   if(videoFile&&(!kmCanAttachVideo()||imgFile)){
@@ -1561,11 +1671,12 @@ $('timeline-submit').onclick=async()=>{
   if(imgFile&&$('km-expire-24h')?.checked){timelineStatus('画像付きの投稿は、24時間で消える投稿にできません');busy('timeline-submit',false);return}
   let image_path=null,video_path=null;
   try{
-   if(imgFile){timelineStatus('画像を送信中…');const blob=await kmMakePostImage(imgFile);image_path=current.id+'/'+crypto.randomUUID()+'.jpg';const {error:ue}=await client.storage.from(KM_POST_IMAGES).upload(image_path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(ue){image_path=null;throw ue}}
+   if(imgFile){timelineStatus('画像を送信中…');const blob=await (kmPreparedImage?.file===imgFile?kmPreparedImage.jpeg:kmMakePostImage(imgFile));image_path=current.id+'/'+crypto.randomUUID()+'.jpg';const {error:ue}=await client.storage.from(KM_POST_IMAGES).upload(image_path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(ue){image_path=null;throw ue}}
    if(videoFile){
     timelineStatus('動画を送信中…');
-    const path=current.id+'/'+crypto.randomUUID()+'.mp4';
-    await kmUploadVideo(videoFile,path);
+    const extension=videoType==='video/quicktime'?'.mov':'.mp4';
+    const path=current.id+'/'+crypto.randomUUID()+extension;
+    await kmUploadVideo(videoFile,path,videoType);
     video_path=path;
     if(!kmCanAttachVideo()||$('km-video-file').files[0]!==videoFile||!path.startsWith(current?.id+'/')){
      await kmRemoveAttachment(video_path,KM_POST_VIDEOS);
