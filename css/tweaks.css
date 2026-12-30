@@ -83,6 +83,8 @@ html.km-ptr-active{overscroll-behavior-y:contain}
 /* 投稿に付けるもの（画像・アンケート・コメントなし など）を小さなボタン1列に */
 .km-opts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
 .km-opts #km-img-compose{display:contents}
+#km-video-player,.timeline-post .km-post-video{display:block;width:100%;max-height:60vh;background:#000;border-radius:10px;margin:10px 0 4px}
+#km-video-player{max-height:260px}
 .km-opts #km-img-compose.hide{display:none}
 .km-opt{position:relative;display:inline-flex;align-items:center;gap:4px;width:auto;margin:0;padding:7px 11px;border-radius:999px;background:var(--km-surface);border:1px solid var(--km-line);color:var(--km-ink);font-size:13px;font-weight:600;line-height:1.2;cursor:pointer;white-space:nowrap}
 .km-opt.hide{display:none!important}

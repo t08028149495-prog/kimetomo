@@ -6,7 +6,10 @@
  const short=(t,n)=>{t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n)+'…':t};
  // 画像だけの投稿の本文の目印（app.js の KM_IMAGE_ONLY と同じ。app.js の中の名前はここから見えないので、値をそのまま書く）
  const KM_IMAGE_ONLY='📷';
- const textOf=p=>p.image_path&&p.body===KM_IMAGE_ONLY?'📷 画像':p.body;
+ const textOf=p=>{
+  if(p.video_path&&p.body==='🎬')return '🎬 動画';
+  return p.image_path&&p.body===KM_IMAGE_ONLY?'📷 画像':p.body;
+ };
  const box=()=>{
   let b=document.getElementById('km-quote-compose');if(b)return b;
   b=document.createElement('div');b.id='km-quote-compose';b.className='km-quote-compose hide';
@@ -44,7 +47,7 @@
  window.kmQuoteFetch=async posts=>{
   const map=new Map();for(const p of posts||[])map.set(p.id,p);
   const need=[...new Set((posts||[]).map(p=>p.quote_post_id).filter(id=>id&&!map.has(id)))];
-  if(need.length){const {data,error}=await client.from('kimetomo_timeline_posts').select('id,author_id,body,image_path,created_at,women_only,anonymous').in('id',need);if(!error)for(const p of data||[])map.set(p.id,p)}
+  if(need.length){const {data,error}=await client.from('kimetomo_timeline_posts').select('id,author_id,body,image_path,video_path,created_at,women_only,anonymous').in('id',need);if(!error)for(const p of data||[])map.set(p.id,p)}
   return map;
  };
  window.kmQuoteEmbed=(post,map,profiles)=>{
