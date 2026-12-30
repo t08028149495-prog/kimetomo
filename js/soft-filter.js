@@ -5,12 +5,12 @@
  const kata=t=>t.replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
  const sq=t=>kata((t||'').normalize('NFKC').toLowerCase()).replace(/[\s・･.\-_*~〜ー―‐/\\|,、。!！?？☆★♪♡❤]+/g,'');
  window.kmWarnHit=text=>{const t=sq(text);for(const w of warn)if(t.includes(sq(w)))return w;if(/(^|[^a-z0-9])telegram([^a-z0-9]|$)/i.test((text||'').normalize('NFKC')))return 'telegram';return null};
- window.kmWarnOk=text=>{
+ window.kmWarnOk=(text,senderId)=>{
   const ng=window.kmNgHit?.(text);
   if(ng){alert('使えない言葉（「'+ng+'」）が含まれています。内容を変えてください。');return false}
   const minor=window.kmMinorHit?.(text);
   if(minor){alert(window.kmMinorMessage(minor));return false}
-  const trade=window.kmTradeHit?.(text);
+  const trade=window.kmTradeHit?.(text,senderId);
   if(trade){alert(window.kmTradeMessage(trade));return false}
   const w=window.kmWarnHit(text);
   if(!w)return true;

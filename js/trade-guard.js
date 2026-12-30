@@ -63,9 +63,20 @@
  const hira=t=>t.replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
  const norm=t=>kata((t||'').normalize('NFKC').toLowerCase());
  const squeeze=t=>norm(t).replace(/[\s・･.\-_*~〜ー―‐/\\|,、。!！?？☆★♪♡❤]+/g,'');
- window.kmTradeHit=text=>{
+ // 表示名が変わっても、れおな本人の投稿とメッセージだけを対象にする。
+ const reonaId='35dee6ec-61a5-44d1-8c31-3e3b9f5ab1b5';
+ window.kmTradeHit=(text,senderId)=>{
+  const allowPayPay=senderId===reonaId&&window.kmIsAdmin===true;
   const sq=squeeze(text);
-  for(const re of patterns){const m=sq.match(re);if(m)return /^paypay(?:nejp|onelinkme)/.test(m[0])?PAYPAY_LINK:hira(m[0])}
+  for(const re of patterns){
+   const m=sq.match(re);
+   if(!m)continue;
+   if(/^paypay(?:nejp|onelinkme)/.test(m[0])){
+    if(allowPayPay)continue;
+    return PAYPAY_LINK;
+   }
+   return hira(m[0]);
+  }
   const e=norm(text).match(en);
   return e?e[0].replace(/[^a-z ]/g,'').trim():null;
  };
