@@ -93,7 +93,7 @@ body.km-nav-ready[data-km-tab="profile"] #admin:not(.hide){display:block!importa
 <script id="km-maintenance" src="./js/maintenance.js?v=081fe847"></script>
 <script src="./js/support.js?v=da6ae3c7"></script>
 <script id="km-monitoring" src="./js/monitoring.js?v=36c4152e"></script>
-<script src="./js/soft-filter.js?v=d23eded4"></script><script src="./js/close-control.js?v=1de0cdd4"></script><script src="./js/device-cache.js?v=2f83f2c9"></script><script src="./js/manager.js?v=907daaf8"></script><script src="./js/dm-extras.js?v=c60f5248"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+<script src="./js/soft-filter.js?v=454687b5"></script><script src="./js/close-control.js?v=1de0cdd4"></script><script src="./js/device-cache.js?v=2f83f2c9"></script><script src="./js/manager.js?v=907daaf8"></script><script src="./js/dm-extras.js?v=c60f5248"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script>
 (()=>{'use strict';
 const kmDmParams=new URLSearchParams(location.search);
@@ -611,7 +611,7 @@ function startRealtime(id,recover=false){if(document.hidden)return;const version
 // 個人チャット：違法につながりそうな言葉なら送る前に確認（管理者には知らせない）
 function kmDmWarnOk(text){
   // 売り買いを思わせる言葉は送れない（js/trade-guard.js）
-  const trade=window.kmTradeHit?.(text);
+  const trade=window.kmTradeHit?.(text,me.id);
   if(trade){alert(window.kmTradeMessage(trade));return false}
   if(!window.kmWarnHit){
    kmSendError('送信の準備が整いませんでした。ページを開き直してお試しください。');
@@ -758,7 +758,7 @@ window.kmDmSend=text=>sendMessage(null,text);$('reload-messages').onclick=loadMe
  let t=null;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(decorate,250)}).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
-<script src="./js/trade-guard.js?v=90c37888"></script><script src="./js/report.js?v=94d1d66f"></script><script src="./js/dm-safety.js?v=3d5cb5e3"></script>
+<script src="./js/trade-guard.js?v=35b16db2"></script><script src="./js/report.js?v=94d1d66f"></script><script src="./js/dm-safety.js?v=3d5cb5e3"></script>
 <script src="./js/presence.js?v=7152cd6e"></script>
 <script src="./js/insta.js?v=f3f8161e"></script><script src="./js/emoji-picker.js?v=a4d27c3c"></script><script src="./js/tap.js?v=6cf60fea"></script>
 <script src="./js/push-test.js?v=0ec5ec7d"></script>
