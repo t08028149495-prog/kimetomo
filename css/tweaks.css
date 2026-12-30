@@ -69,6 +69,7 @@
 /* 🌷 女性だけに見せる投稿 */
 .timeline-post.km-women-post{border-color:var(--km-control-line)!important;box-shadow:inset 3px 0 0 #ff9fcf}
 .km-post-women{color:var(--km-rose);white-space:nowrap}
+.km-post-pinned{color:var(--km-rose);font-weight:700;white-space:nowrap}
 
 /* 画面には出さず、読み上げだけに使う文字 */
 .km-sr-only{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;border:0!important}

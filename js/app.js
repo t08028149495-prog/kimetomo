@@ -899,7 +899,9 @@ function loadTimeline({older=false,visibility}={}){
   return kmTimelineP;
 }
 async function kmTimelinePage(cursor){
-  let query=client.from('kimetomo_timeline_posts').select('*');
+  // 固定投稿は先頭ページだけで並べ替え、続きは通常の日時順で取得する。
+  let query=client.from(cursor?'kimetomo_timeline_posts':'kimetomo_timeline_feed').select('*');
+  if(!cursor)query=query.order('is_pinned',{ascending:false});
   if(cursor){
     const {created_at,id}=cursor;
     query=query.or('created_at.lt.'+created_at+',and(created_at.eq.'+created_at+',id.lt.'+id+')');
@@ -908,6 +910,34 @@ async function kmTimelinePage(cursor){
   if(error)throw error;
   const posts=data.slice(0,KM_TIMELINE_PAGE);
   return {posts,next:data.length>KM_TIMELINE_PAGE?posts.at(-1):null};
+}
+function kmPostPinControls(post,meta){
+ if(post.is_pinned){
+  const label=document.createElement('span');
+  label.className='small km-post-pinned';
+  label.textContent='📌 ピン留め';
+  meta.append(label);
+ }
+ if(!window.kmIsAdmin||post.author_id!==current?.id||post.anonymous||post.women_only||post.expires_at)return;
+ const button=document.createElement('button');
+ button.type='button';
+ button.className='ghost';
+ button.textContent=post.is_pinned?'ピン留めを外す':'ピン留めする';
+ button.onclick=async()=>{
+  if(button.disabled||!kmConfirmTimelineRefresh())return;
+  button.disabled=true;
+  const uid=current?.id;
+  try{
+   const {error}=await client.rpc('kimetomo_set_timeline_pin',{p_post:post.id,p_pin:!post.is_pinned});
+   if(error)throw error;
+   if(current?.id!==uid)return;
+   await loadTimeline();
+   if(current?.id===uid)$('timeline-feed').scrollIntoView({block:'start'});
+  }catch(error){
+   kmTimelineActionError('ピン留めの変更に失敗しました: '+safeError(error));
+  }finally{button.disabled=false}
+ };
+ meta.append(button);
 }
 async function loadTimelineOnce(older){
   const uid=current?.id,cursor=older?kmTimelineCursor:null;
@@ -996,6 +1026,7 @@ async function loadTimelineOnce(older){
     if(post.body.length>200||post.body.split('\n').length>6){body.classList.add('km-clamp');const moreBtn=document.createElement('button');moreBtn.type='button';moreBtn.className='km-readmore';moreBtn.textContent='…続きを読む';moreBtn.onclick=()=>{body.classList.remove('km-clamp');moreBtn.remove()};queueMicrotask(()=>body.after(moreBtn))}
       const actions=document.createElement('div');actions.className='timeline-actions';
       
+      kmPostPinControls(post,kmMeta);
       if(post.author_id===current.id&&!kmMediaOnly(post)){const ed=document.createElement('button');ed.type='button';ed.className='ghost km-post-edit';ed.textContent='編集';ed.onclick=()=>kmEditPost(post,body,ed);kmMeta.append(ed)}
       if(post.author_id===current.id||adminIds.has(current.id)){const del=document.createElement('button');del.type='button';del.className='ghost';const byAdmin=post.author_id!==current.id&&!(post.anonymous&&window.kmAnon?.mine.has(post.id));del.textContent=byAdmin?'🛡 削除':'削除';del.onclick=async()=>{const reason=kmConfirmDeletion('投稿',byAdmin,post.anonymous);if(reason===null)return;del.disabled=true;try{const result=await client.from('kimetomo_timeline_posts').delete().eq('id',post.id).match(adminIds.has(current.id)?{}:{author_id:current.id});if(result.error)throw result.error;if(post.image_path&&(adminIds.has(current.id)||post.author_id===current.id))await client.storage.from(KM_POST_IMAGES).remove([post.image_path]).catch(()=>{});await kmRemoveAttachment(post.video_path,KM_POST_VIDEOS);const done=await kmDeletionNotice(byAdmin,post.anonymous,post.author_id,'投稿',reason,post.video_path&&post.body===KM_VIDEO_ONLY?'（動画の投稿）':post.body===KM_IMAGE_ONLY?'（画像の投稿）':post.body);await loadTimeline();if(done)timelineStatus(done)}catch(e){timelineStatus('削除に失敗: '+safeError(e))}finally{del.disabled=false}};del.classList.add('km-post-del');kmMeta.append(del)}
       const savePost = savedPosts && window.kmSavedPosts.button(post.id, current.id, client, savedPosts.has(post.id));
