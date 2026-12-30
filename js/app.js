@@ -607,6 +607,7 @@ async function kmOpenMemberProfile(userId,initialProfile,admin){
   });
   overlay.addEventListener('click',event=>{if(event.target===overlay)kmCloseMemberProfile()});
   close.focus();
+  window.kmProfileSupport?.(client,userId,admin,bio);
   try{
     let {data,error}=await kmWithGender(await client.from('kimetomo_user_profiles')
       .select('display_name,bio,avatar_path,age_range,gender_hidden,prefecture').eq('user_id',userId).maybeSingle(),userId);

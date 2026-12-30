@@ -62,3 +62,6 @@ body { accent-color: var(--km-rose); }
 :where(input, textarea)::placeholder { color: var(--km-muted); opacity: 1; }
 
 ::selection { color: var(--km-ink); background: var(--km-surface-strong); }
+
+.km-support-btn{display:block;text-align:center;padding:14px;border-radius:14px;background:var(--km-danger);color:var(--km-on-accent);font-weight:800;font-size:16px;text-decoration:none;margin-top:6px}
+.km-profile-support:not([href]){display:none}
