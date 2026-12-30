@@ -1403,7 +1403,8 @@ window.addEventListener('pageshow',e=>{if(e.persisted)kmCheckUnread()});
 const KM_POST_IMAGES='kimetomo-post-images',KM_IMAGE_ONLY='📷';
 const KM_POST_VIDEOS='kimetomo-post-videos',KM_VIDEO_ONLY='🎬';
 const kmMediaOnly=post=>(post.image_path&&post.body===KM_IMAGE_ONLY)||(post.video_path&&post.body===KM_VIDEO_ONLY);
-const kmValidVideo=file=>file.type==='video/mp4'&&file.size>0&&file.size<=6*1024*1024;
+const KM_VIDEO_LIMIT=50*1024*1024,KM_VIDEO_CHUNK=6*1024*1024;
+const kmValidVideo=file=>file.type==='video/mp4'&&file.size>0&&file.size<=KM_VIDEO_LIMIT;
 function kmCanAttachVideo(){
  return window.kmIsAdmin&&!$('km-women-only').checked&&!$('km-anon-post').checked&&!$('km-expire-24h').checked;
 }
@@ -1432,7 +1433,7 @@ $('km-video-file').onchange=()=>{
  if(!file||!kmCanAttachVideo()){kmClearVideoPick();return}
  if(!kmValidVideo(file)){
   kmClearVideoPick();
-  timelineStatus('6MB以下のMP4動画を選んでください');
+  timelineStatus('50MB以下のMP4動画を選んでください');
   return;
  }
  kmClearImagePick();
@@ -1442,6 +1443,45 @@ $('km-video-file').onchange=()=>{
  $('km-video-preview').classList.remove('hide');
  timelineStatus('');
 };
+// 大きな動画を送るときだけ、分割アップロード用のライブラリを読み込む。
+async function kmUploadVideo(file,path){
+ if(file.size<=KM_VIDEO_CHUNK){
+  const {error}=await client.storage.from(KM_POST_VIDEOS).upload(path,file,{contentType:'video/mp4',upsert:false});
+  if(error)throw error;
+  return;
+ }
+ if(!window.tus?.Upload){
+  await new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   script.src='https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js';
+   script.integrity='sha384-UlHjK3F7TCQCEUpnoa1ohMbP2oaWB3Aypv4gMo511vaZ86uUZ0Zv7UzZ0J1zRUT1';
+   script.crossOrigin='anonymous';
+   script.onload=resolve;
+   script.onerror=()=>reject(Error('動画の送信準備に失敗しました。もう一度お試しください'));
+   document.head.append(script);
+  });
+ }
+ const {data,error}=await client.auth.getSession();
+ if(error||!data.session||data.session.user.id!==current?.id||!kmCanAttachVideo()){
+  throw Error('ログイン状態を確認して、もう一度お試しください');
+ }
+ const host=new URL(PUBLIC_SUPABASE_URL).hostname.replace('.supabase.co','.storage.supabase.co');
+ await new Promise((resolve,reject)=>{
+  const upload=new window.tus.Upload(file,{
+   endpoint:'https://'+host+'/storage/v1/upload/resumable',
+   headers:{authorization:'Bearer '+data.session.access_token},
+   metadata:{bucketName:KM_POST_VIDEOS,objectName:path,contentType:'video/mp4'},
+   chunkSize:KM_VIDEO_CHUNK,
+   uploadDataDuringCreation:true,
+   retryDelays:[0,3000,5000,10000,20000],
+   storeFingerprintForResuming:false,
+   onProgress:sent=>timelineStatus('動画を送信中… '+Math.floor(sent/file.size*100)+'%'),
+   onError:()=>reject(Error('動画を送信できませんでした。通信環境を確認して、もう一度お試しください')),
+   onSuccess:resolve
+  });
+  upload.start();
+ });
+}
 function kmPostVideoEl(path){
  if(!path)return null;
  const button=document.createElement('button');
@@ -1490,7 +1530,11 @@ function kmPostImageEl(url){if(!url)return null;const a=document.createElement('
 $('timeline-submit').onclick=async()=>{
   const imgFile=(window.kmIsAdmin||(window.kmWomenMember&&$('km-women-only')?.checked))?$('km-img-file').files?.[0]:null;
   const videoFile=$('km-video-file').files[0];
-  if(videoFile&&(!kmCanAttachVideo()||imgFile||!kmValidVideo(videoFile))){
+  if(videoFile&&!kmValidVideo(videoFile)){
+   timelineStatus('50MB以下のMP4動画を選んでください');
+   return;
+  }
+  if(videoFile&&(!kmCanAttachVideo()||imgFile)){
    timelineStatus('動画は管理者の一般投稿に1本だけ添付できます');
    return;
   }
@@ -1521,9 +1565,12 @@ $('timeline-submit').onclick=async()=>{
    if(videoFile){
     timelineStatus('動画を送信中…');
     const path=current.id+'/'+crypto.randomUUID()+'.mp4';
-    const {error}=await client.storage.from(KM_POST_VIDEOS).upload(path,videoFile,{contentType:'video/mp4',upsert:false});
-    if(error)throw error;
+    await kmUploadVideo(videoFile,path);
     video_path=path;
+    if(!kmCanAttachVideo()||$('km-video-file').files[0]!==videoFile||!path.startsWith(current?.id+'/')){
+     await kmRemoveAttachment(video_path,KM_POST_VIDEOS);
+     throw Error('動画の選択や投稿条件が変わりました。もう一度お試しください');
+    }
    }
    const row={author_id:current.id,body};
    if(video_path)row.video_path=video_path;
