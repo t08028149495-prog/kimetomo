@@ -1001,7 +1001,7 @@ async function loadTimelineOnce(older){
       if (savePost) kmMeta.append(savePost);
       {const qb=window.kmQuoteButton?.(post,profile.name);if(qb)kmMeta.append(qb)}
       if(window.kmReportButton&&!adminIds.has(current.id)&&post.author_id!==current.id&&!window.kmAnon?.mine.has(post.id))kmMeta.append(window.kmReportButton({kind:'post',id:post.id,userId:post.anonymous?null:post.author_id,who:post.anonymous?null:profile.name}));const quoteEl=window.kmQuoteEmbed?.(post,quoted,profiles);
-      kmAttachLinkPreview(body,post.body);const pollEl=kmRenderPoll(post,polls.get(String(post.id)),votes.get(String(post.id))||[]);const attachment=kmPostImageEl(kmImgUrls.get(post.image_path))||kmPostVideoEl(post.video_path);card.append(header,...(kmMediaOnly(post)?[]:[body]),...(quoteEl?[quoteEl]:[]),...(attachment?[attachment]:[]),...(pollEl?[pollEl]:[]),actions);
+      kmAttachLinkPreview(body,post.body);const pollEl=kmRenderPoll(post,polls.get(String(post.id)),votes.get(String(post.id))||[]);const attachment=kmPostImageEl(kmImgUrls.get(post.image_path))||kmPostVideoEl(post.video_path,post.video_thumbnail);card.append(header,...(kmMediaOnly(post)?[]:[body]),...(quoteEl?[quoteEl]:[]),...(attachment?[attachment]:[]),...(pollEl?[pollEl]:[]),actions);
       window.kmAddResponseIntent?.(post,header);
       await kmRenderDiscussion(post,card,commentsByPost.get(String(post.id))||[],reactions.get(String(post.id))||[],profiles,adminIds);
       cards.append(card);
@@ -1501,12 +1501,67 @@ async function kmUploadVideo(file,path,contentType){
   upload.start();
  });
 }
-function kmPostVideoEl(path){
+// プレビューの再生位置を変えず、投稿時に端末内で動画の1秒目を切り出す。
+function kmVideoThumbnail(file){
+ return new Promise(resolve=>{
+  const video=document.createElement('video');
+  const url=URL.createObjectURL(file);
+  const finish=thumbnail=>{
+   clearTimeout(timeout);
+   video.onloadedmetadata=video.onseeked=video.onerror=null;
+   video.removeAttribute('src');
+   video.load();
+   URL.revokeObjectURL(url);
+   resolve(thumbnail);
+  };
+  const timeout=setTimeout(()=>finish(null),5000);
+  video.muted=true;
+  video.playsInline=true;
+  video.preload='auto';
+  video.onerror=()=>finish(null);
+  video.onloadedmetadata=()=>{
+   const time=Number.isFinite(video.duration)?Math.min(1,video.duration/2):1;
+   video.currentTime=time;
+  };
+  video.onseeked=()=>{
+   try{
+    const canvas=document.createElement('canvas');
+    const scale=Math.min(1,480/Math.max(video.videoWidth,video.videoHeight));
+    canvas.width=Math.max(1,Math.round(video.videoWidth*scale));
+    canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
+    canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+    for(const quality of [.8,.6,.4]){
+     const jpeg=canvas.toDataURL('image/jpeg',quality).split(',')[1];
+     if(jpeg?.startsWith('/9j/')&&jpeg.length<=32768)return finish(jpeg);
+    }
+   }catch(error){console.warn('動画のサムネイル作成:',error)}
+   finish(null);
+  };
+  video.src=url;
+ });
+}
+function kmPostVideoEl(path,thumbnail){
  if(!path)return null;
  const button=document.createElement('button');
  button.type='button';
  button.className='ghost full';
  button.textContent='▶ 動画を再生';
+ if(thumbnail){
+  button.classList.add('km-video-thumb');
+  button.setAttribute('aria-label','動画を再生');
+  const poster=document.createElement('img');
+  poster.alt='';
+  poster.decoding='async';
+  poster.onerror=()=>{
+   button.classList.remove('km-video-thumb');
+   button.textContent='▶ 動画を再生';
+  };
+  poster.src='data:image/jpeg;base64,'+thumbnail;
+  const play=document.createElement('span');
+  play.textContent='▶';
+  play.setAttribute('aria-hidden','true');
+  button.replaceChildren(poster,play);
+ }
  let fallback;
  button.onclick=async()=>{
   if(fallback){
@@ -1519,10 +1574,12 @@ function kmPostVideoEl(path){
    if(error)throw error;
    const player=document.createElement('video');
    player.className='km-post-video';
+   if(thumbnail)player.poster='data:image/jpeg;base64,'+thumbnail;
    player.controls=true;
    player.playsInline=true;
    player.setAttribute('aria-label','投稿動画');
    player.onerror=()=>{
+    button.classList.remove('km-video-thumb');
     button.textContent='動画を再読み込み';
     button.disabled=false;
     fallback=document.createElement('div');
@@ -1539,6 +1596,7 @@ function kmPostVideoEl(path){
    button.replaceWith(player);
    await player.play().catch(()=>{});
   }catch{
+   button.classList.remove('km-video-thumb');
    button.textContent='動画を読み込めませんでした。再試行';
    button.disabled=false;
   }
@@ -1669,14 +1727,16 @@ $('timeline-submit').onclick=async()=>{
    catch(e){timelineStatus('相談できませんでした: '+safeError(e))}finally{busy('timeline-submit',false)}
    return}
   if(imgFile&&$('km-expire-24h')?.checked){timelineStatus('画像付きの投稿は、24時間で消える投稿にできません');busy('timeline-submit',false);return}
-  let image_path=null,video_path=null;
+  let image_path=null,video_path=null,video_thumbnail=null;
   try{
    if(imgFile){timelineStatus('画像を送信中…');const blob=await (kmPreparedImage?.file===imgFile?kmPreparedImage.jpeg:kmMakePostImage(imgFile));image_path=current.id+'/'+crypto.randomUUID()+'.jpg';const {error:ue}=await client.storage.from(KM_POST_IMAGES).upload(image_path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(ue){image_path=null;throw ue}}
    if(videoFile){
     timelineStatus('動画を送信中…');
     const extension=videoType==='video/quicktime'?'.mov':'.mp4';
     const path=current.id+'/'+crypto.randomUUID()+extension;
+    const thumbnail=kmVideoThumbnail(videoFile).catch(()=>null);
     await kmUploadVideo(videoFile,path,videoType);
+    video_thumbnail=await thumbnail;
     video_path=path;
     if(!kmCanAttachVideo()||$('km-video-file').files[0]!==videoFile||!path.startsWith(current?.id+'/')){
      await kmRemoveAttachment(video_path,KM_POST_VIDEOS);
@@ -1685,6 +1745,7 @@ $('timeline-submit').onclick=async()=>{
    }
    const row={author_id:current.id,body};
    if(video_path)row.video_path=video_path;
+   if(video_thumbnail)row.video_thumbnail=video_thumbnail;
    if(responseIntent)row.response_intent=responseIntent;
    if(image_path)row.image_path=image_path;
    if($('km-comments-off')?.checked)row.comments_off=true;

@@ -85,6 +85,16 @@ html.km-ptr-active{overscroll-behavior-y:contain}
 .km-opts #km-img-compose{display:contents}
 #km-video-player,.timeline-post .km-post-video{display:block;width:100%;max-height:60vh;background:#000;border-radius:10px;margin:10px 0 4px}
 #km-video-player{max-height:260px}
+.timeline-post button.km-video-thumb{
+ position:relative;display:block;width:100%;padding:0;margin:10px 0 4px;
+ overflow:hidden;border:0;border-radius:10px;background:#111;
+}
+.timeline-post .km-video-thumb img{display:block;width:100%;max-height:60vh;object-fit:contain}
+.timeline-post .km-video-thumb span{
+ position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);
+ display:grid;place-items:center;width:48px;height:48px;border-radius:50%;
+ background:rgba(0,0,0,.68);color:white;font-size:20px;
+}
 .km-opts #km-img-compose.hide{display:none}
 .km-opt{position:relative;display:inline-flex;align-items:center;gap:4px;width:auto;margin:0;padding:7px 11px;border-radius:999px;background:var(--km-surface);border:1px solid var(--km-line);color:var(--km-ink);font-size:13px;font-weight:600;line-height:1.2;cursor:pointer;white-space:nowrap}
 .km-opt.hide{display:none!important}
