@@ -96,7 +96,7 @@ function kmPlaceAccountActions(status){
  if(target){if(panel.parentElement!==target)target.append(panel)}
  else{const home=$('km-logout-home');if(home.nextElementSibling!==panel)home.after(panel)}
 }
-async function kmSyncNow(user){if(user&&await kmMfaGate(user))return;show('km-mfa',false);if(current?.id!==user?.id){window.kmDC?.clearAvatars();window.kmResetParticipation?.();window.kmResetInvites?.();window.kmResetWroom?.()}current=user;show('auth',!user);show('member',!!user);if(!user){kmPlaceAccountActions(null);show('pending',false);show('rejected',false);window.kmDC?.clearAll();kmBlocked.clear();window.kmMuted?.clear();kmCaptcha.load();kmStopNotifications();kmSetNavReady(false);window.kmIsAdmin=false;document.querySelectorAll('[data-km-presence="me"]').forEach(w=>w.classList.remove('km-admin-ring','km-manager-ring'));kmPaintImagePicker();if(new URLSearchParams(location.search).get('invite')){authMode('signup');requestAnimationFrame(()=>$('auth').scrollIntoView({block:'start'}));}show('timeline',false);show('my-profile',false);myProfileLoaded=false;kmProfileClean();kmCloseMemberProfile();$('my-avatar').textContent='友';$('my-avatar-preview').removeAttribute('src');$('timeline-feed').replaceChildren();kmTimelineCursor=null;kmEmailInput.value='';delete kmEmailInput.dataset.kmDirty;await leaveChat();return;}$('account').textContent=current.user_metadata?.display_name||'メンバー';try{const {data,error}=await client.from('circle_profiles').select('status,is_admin').eq('user_id',user.id).single();if(error)throw error;kmHideOffline();show('pending',data.status==='pending');show('rejected',data.status==='rejected');kmPlaceAccountActions(data.status);show('chat',data.status==='approved');show('timeline',data.status==='approved');if(data.status!=='approved'){window.kmDC?.clearAll();kmStopNotifications();await leaveChat();}$('km-session-loading')?.classList.add('hide');if(data.status==='approved'){
+async function kmSyncNow(user){if(user&&await kmMfaGate(user))return;show('km-mfa',false);if(current?.id!==user?.id){kmClearVideoPick();window.kmDC?.clearAvatars();window.kmResetParticipation?.();window.kmResetInvites?.();window.kmResetWroom?.()}current=user;show('auth',!user);show('member',!!user);if(!user){kmPlaceAccountActions(null);show('pending',false);show('rejected',false);window.kmDC?.clearAll();kmBlocked.clear();window.kmMuted?.clear();kmCaptcha.load();kmStopNotifications();kmSetNavReady(false);window.kmIsAdmin=false;document.querySelectorAll('[data-km-presence="me"]').forEach(w=>w.classList.remove('km-admin-ring','km-manager-ring'));kmPaintImagePicker();if(new URLSearchParams(location.search).get('invite')){authMode('signup');requestAnimationFrame(()=>$('auth').scrollIntoView({block:'start'}));}show('timeline',false);show('my-profile',false);myProfileLoaded=false;kmProfileClean();kmCloseMemberProfile();$('my-avatar').textContent='友';$('my-avatar-preview').removeAttribute('src');$('timeline-feed').replaceChildren();kmTimelineCursor=null;kmEmailInput.value='';delete kmEmailInput.dataset.kmDirty;await leaveChat();return;}$('account').textContent=current.user_metadata?.display_name||'メンバー';try{const {data,error}=await client.from('circle_profiles').select('status,is_admin').eq('user_id',user.id).single();if(error)throw error;kmHideOffline();show('pending',data.status==='pending');show('rejected',data.status==='rejected');kmPlaceAccountActions(data.status);show('chat',data.status==='approved');show('timeline',data.status==='approved');if(data.status!=='approved'){window.kmDC?.clearAll();kmStopNotifications();await leaveChat();}$('km-session-loading')?.classList.add('hide');if(data.status==='approved'){
  kmStartNotifications();
  const visibility=kmLoadBlocks();
  loadTimeline({visibility});
@@ -991,17 +991,17 @@ async function loadTimelineOnce(older){
       if(post.first_post){card.classList.add('km-first-post');const f=document.createElement('span');f.className='small km-post-first';f.textContent='🔰 はじめての投稿';f.title='キメ友ではじめての投稿です。リアクションやコメントで迎えてあげてね';kmMeta.append(f)}
       if(post.women_only){const w=document.createElement('span');w.className='small km-post-women';w.textContent='🌷 女性だけに公開';w.title='女性だけの部屋のメンバーにだけ見えています';kmMeta.append(w)}
       if(post.expires_at){const left=Math.max(0,new Date(post.expires_at)-Date.now()),x=document.createElement('span');x.className='small km-post-expire';x.textContent=left<3600000?'⏳ まもなく消えます':'⏳ あと'+Math.floor(left/3600000)+'時間で消えます';x.title='24時間で消える投稿';kmMeta.append(x)}
-      const body=document.createElement('div');body.className='timeline-post-body';kmLinkify(body,post.image_path&&post.body===KM_IMAGE_ONLY?'':post.body);
+      const body=document.createElement('div');body.className='timeline-post-body';kmLinkify(body,kmMediaOnly(post)?'':post.body);
     if(post.body.length>200||post.body.split('\n').length>6){body.classList.add('km-clamp');const moreBtn=document.createElement('button');moreBtn.type='button';moreBtn.className='km-readmore';moreBtn.textContent='…続きを読む';moreBtn.onclick=()=>{body.classList.remove('km-clamp');moreBtn.remove()};queueMicrotask(()=>body.after(moreBtn))}
       const actions=document.createElement('div');actions.className='timeline-actions';
       
-      if(post.author_id===current.id&&!(post.image_path&&post.body===KM_IMAGE_ONLY)){const ed=document.createElement('button');ed.type='button';ed.className='ghost km-post-edit';ed.textContent='編集';ed.onclick=()=>kmEditPost(post,body,ed);kmMeta.append(ed)}
-      if(post.author_id===current.id||adminIds.has(current.id)){const del=document.createElement('button');del.type='button';del.className='ghost';const byAdmin=post.author_id!==current.id&&!(post.anonymous&&window.kmAnon?.mine.has(post.id));del.textContent=byAdmin?'🛡 削除':'削除';del.onclick=async()=>{const reason=kmConfirmDeletion('投稿',byAdmin,post.anonymous);if(reason===null)return;del.disabled=true;try{const result=await client.from('kimetomo_timeline_posts').delete().eq('id',post.id).match(adminIds.has(current.id)?{}:{author_id:current.id});if(result.error)throw result.error;if(post.image_path&&(adminIds.has(current.id)||post.author_id===current.id))await client.storage.from(KM_POST_IMAGES).remove([post.image_path]).catch(()=>{});const done=await kmDeletionNotice(byAdmin,post.anonymous,post.author_id,'投稿',reason,post.body===KM_IMAGE_ONLY?'（画像の投稿）':post.body);await loadTimeline();if(done)timelineStatus(done)}catch(e){timelineStatus('削除に失敗: '+safeError(e))}finally{del.disabled=false}};del.classList.add('km-post-del');kmMeta.append(del)}
+      if(post.author_id===current.id&&!kmMediaOnly(post)){const ed=document.createElement('button');ed.type='button';ed.className='ghost km-post-edit';ed.textContent='編集';ed.onclick=()=>kmEditPost(post,body,ed);kmMeta.append(ed)}
+      if(post.author_id===current.id||adminIds.has(current.id)){const del=document.createElement('button');del.type='button';del.className='ghost';const byAdmin=post.author_id!==current.id&&!(post.anonymous&&window.kmAnon?.mine.has(post.id));del.textContent=byAdmin?'🛡 削除':'削除';del.onclick=async()=>{const reason=kmConfirmDeletion('投稿',byAdmin,post.anonymous);if(reason===null)return;del.disabled=true;try{const result=await client.from('kimetomo_timeline_posts').delete().eq('id',post.id).match(adminIds.has(current.id)?{}:{author_id:current.id});if(result.error)throw result.error;if(post.image_path&&(adminIds.has(current.id)||post.author_id===current.id))await client.storage.from(KM_POST_IMAGES).remove([post.image_path]).catch(()=>{});await kmRemoveAttachment(post.video_path,KM_POST_VIDEOS);const done=await kmDeletionNotice(byAdmin,post.anonymous,post.author_id,'投稿',reason,post.video_path&&post.body===KM_VIDEO_ONLY?'（動画の投稿）':post.body===KM_IMAGE_ONLY?'（画像の投稿）':post.body);await loadTimeline();if(done)timelineStatus(done)}catch(e){timelineStatus('削除に失敗: '+safeError(e))}finally{del.disabled=false}};del.classList.add('km-post-del');kmMeta.append(del)}
       const savePost = savedPosts && window.kmSavedPosts.button(post.id, current.id, client, savedPosts.has(post.id));
       if (savePost) kmMeta.append(savePost);
       {const qb=window.kmQuoteButton?.(post,profile.name);if(qb)kmMeta.append(qb)}
       if(window.kmReportButton&&!adminIds.has(current.id)&&post.author_id!==current.id&&!window.kmAnon?.mine.has(post.id))kmMeta.append(window.kmReportButton({kind:'post',id:post.id,userId:post.anonymous?null:post.author_id,who:post.anonymous?null:profile.name}));const quoteEl=window.kmQuoteEmbed?.(post,quoted,profiles);
-      kmAttachLinkPreview(body,post.body);const pollEl=kmRenderPoll(post,polls.get(String(post.id)),votes.get(String(post.id))||[]);const imgEl=kmPostImageEl(kmImgUrls.get(post.image_path));card.append(header,...(post.image_path&&post.body===KM_IMAGE_ONLY?[]:[body]),...(quoteEl?[quoteEl]:[]),...(imgEl?[imgEl]:[]),...(pollEl?[pollEl]:[]),actions);
+      kmAttachLinkPreview(body,post.body);const pollEl=kmRenderPoll(post,polls.get(String(post.id)),votes.get(String(post.id))||[]);const attachment=kmPostImageEl(kmImgUrls.get(post.image_path))||kmPostVideoEl(post.video_path);card.append(header,...(kmMediaOnly(post)?[]:[body]),...(quoteEl?[quoteEl]:[]),...(attachment?[attachment]:[]),...(pollEl?[pollEl]:[]),actions);
       window.kmAddResponseIntent?.(post,header);
       await kmRenderDiscussion(post,card,commentsByPost.get(String(post.id))||[],reactions.get(String(post.id))||[],profiles,adminIds);
       cards.append(card);
@@ -1401,16 +1401,100 @@ window.addEventListener('online',()=>{if(!document.hidden)kmCheckUnread()});
 window.addEventListener('pageshow',e=>{if(e.persisted)kmCheckUnread()});
 /* ===== 画像投稿（管理者だけ。データベース側でも管理者以外は拒否） ===== */
 const KM_POST_IMAGES='kimetomo-post-images',KM_IMAGE_ONLY='📷';
-function kmPaintImagePicker(){const box=$('km-img-compose');if(!box)return;const ok=window.kmIsAdmin||(window.kmWomenMember&&$('km-women-only')?.checked);box.classList.toggle('hide',!ok);if(!ok)kmClearImagePick()}
+const KM_POST_VIDEOS='kimetomo-post-videos',KM_VIDEO_ONLY='🎬';
+const kmMediaOnly=post=>(post.image_path&&post.body===KM_IMAGE_ONLY)||(post.video_path&&post.body===KM_VIDEO_ONLY);
+const kmValidVideo=file=>file.type==='video/mp4'&&file.size>0&&file.size<=6*1024*1024;
+function kmCanAttachVideo(){
+ return window.kmIsAdmin&&!$('km-women-only').checked&&!$('km-anon-post').checked&&!$('km-expire-24h').checked;
+}
+function kmClearVideoPick(){
+ if(!$('km-video-file').files.length&&!$('km-video-player').hasAttribute('src'))return;
+ const player=$('km-video-player');
+ if(player.src?.startsWith('blob:'))URL.revokeObjectURL(player.src);
+ player.removeAttribute('src');
+ player.load();
+ $('km-video-file').value='';
+ $('km-video-preview').classList.add('hide');
+}
+function kmPaintVideoPicker(){
+ const allowed=kmCanAttachVideo();
+ $('km-video-pick').classList.toggle('hide',!allowed);
+ if(!allowed&&$('km-video-file').files.length){
+  kmClearVideoPick();
+  timelineStatus('動画を外しました。動画は一般タイムラインの通常の投稿に添付できます');
+ }
+}
+for(const id of ['km-anon-post','km-expire-24h'])$(id).addEventListener('change',kmPaintVideoPicker);
+$('km-video-pick').onclick=()=>$('km-video-file').click();
+$('km-video-remove').onclick=kmClearVideoPick;
+$('km-video-file').onchange=()=>{
+ const file=$('km-video-file').files[0];
+ if(!file||!kmCanAttachVideo()){kmClearVideoPick();return}
+ if(!kmValidVideo(file)){
+  kmClearVideoPick();
+  timelineStatus('6MB以下のMP4動画を選んでください');
+  return;
+ }
+ kmClearImagePick();
+ const player=$('km-video-player');
+ if(player.src?.startsWith('blob:'))URL.revokeObjectURL(player.src);
+ player.src=URL.createObjectURL(file);
+ $('km-video-preview').classList.remove('hide');
+ timelineStatus('');
+};
+function kmPostVideoEl(path){
+ if(!path)return null;
+ const button=document.createElement('button');
+ button.type='button';
+ button.className='ghost full';
+ button.textContent='▶ 動画を再生';
+ button.onclick=async()=>{
+  button.disabled=true;
+  try{
+   const {data,error}=await client.storage.from(KM_POST_VIDEOS).createSignedUrl(path,3600);
+   if(error)throw error;
+   const player=document.createElement('video');
+   player.className='km-post-video';
+   player.controls=true;
+   player.playsInline=true;
+   player.setAttribute('aria-label','投稿動画');
+   player.onerror=()=>{
+    button.textContent='動画を読み込めませんでした。再試行';
+    button.disabled=false;
+    player.replaceWith(button);
+   };
+   player.src=data.signedUrl;
+   button.replaceWith(player);
+   await player.play().catch(()=>{});
+  }catch{
+   button.textContent='動画を読み込めませんでした。再試行';
+   button.disabled=false;
+  }
+ };
+ return button;
+}
+async function kmRemoveAttachment(path,bucket){
+ if(!path)return;
+ try{
+  const {error}=await client.storage.from(bucket).remove([path]);
+  if(error)throw error;
+ }catch(error){console.warn('添付ファイルの削除:',error)}
+}
+function kmPaintImagePicker(){kmPaintVideoPicker();const box=$('km-img-compose');if(!box)return;const ok=window.kmIsAdmin||(window.kmWomenMember&&$('km-women-only')?.checked);box.classList.toggle('hide',!ok);if(!ok)kmClearImagePick()}
 function kmClearImagePick(){const f=$('km-img-file');if(f)f.value='';const pv=$('km-img-preview'),img=$('km-img-preview-img');if(img?.src?.startsWith('blob:'))URL.revokeObjectURL(img.src);if(img)img.removeAttribute('src');pv?.classList.add('hide')}
-$('km-img-file').addEventListener('change',()=>{const f=$('km-img-file').files?.[0];const pv=$('km-img-preview'),img=$('km-img-preview-img');if(img.src?.startsWith('blob:'))URL.revokeObjectURL(img.src);if(!f){pv.classList.add('hide');return}if(!f.type.startsWith('image/')){timelineStatus('画像ファイルを選んでください');kmClearImagePick();return}img.src=URL.createObjectURL(f);pv.classList.remove('hide')});
+$('km-img-file').addEventListener('change',()=>{const f=$('km-img-file').files?.[0];const pv=$('km-img-preview'),img=$('km-img-preview-img');if(img.src?.startsWith('blob:'))URL.revokeObjectURL(img.src);if(!f){pv.classList.add('hide');return}if(!f.type.startsWith('image/')){timelineStatus('画像ファイルを選んでください');kmClearImagePick();return}kmClearVideoPick();img.src=URL.createObjectURL(f);pv.classList.remove('hide')});
 $('km-img-remove').onclick=e=>{e.stopPropagation();kmClearImagePick()};
 async function kmMakePostImage(file){if(!file.type.startsWith('image/'))throw Error('画像ファイルを選んでください');if(!file.size||file.size>50*1024*1024)throw Error('写真は50MB以下にしてください');const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(img.width*img.height>100000000)throw Error('画像が大きすぎます');const scale=Math.min(1,1600/img.width,1600/img.height);const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);let blob=null;for(const q of [.82,.7,.55]){blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('画像変換に失敗しました')),'image/jpeg',q));if(blob.size<=3*1024*1024)break}if(blob.type!=='image/jpeg')throw Error('このブラウザではJPEG画像に変換できません');if(blob.size>3*1024*1024)throw Error('圧縮しても3MBを超えました');return blob}finally{URL.revokeObjectURL(url)}}
 const kmPostImageUrls=posts=>window.kmDC.photoUrls(client,current?.id,KM_POST_IMAGES,posts?.map(p=>p.image_path));
 function kmPostImageEl(url){if(!url)return null;const a=document.createElement('a');a.className='km-post-img';a.href=url;a.target='_blank';a.rel='noopener';const img=document.createElement('img');img.src=url;img.alt='投稿画像';img.loading='lazy';img.decoding='async';a.append(img);return a}
 $('timeline-submit').onclick=async()=>{
   const imgFile=(window.kmIsAdmin||(window.kmWomenMember&&$('km-women-only')?.checked))?$('km-img-file').files?.[0]:null;
-  const body=$('timeline-body').value.trim()||(imgFile?KM_IMAGE_ONLY:'');
+  const videoFile=$('km-video-file').files[0];
+  if(videoFile&&(!kmCanAttachVideo()||imgFile||!kmValidVideo(videoFile))){
+   timelineStatus('動画は管理者の一般投稿に1本だけ添付できます');
+   return;
+  }
+  const body=$('timeline-body').value.trim()||(imgFile?KM_IMAGE_ONLY:videoFile?KM_VIDEO_ONLY:'');
   if(!current||!body){timelineStatus('投稿内容を入力してください');return}
   if(/^【お題】[^\n]+$/.test(body)){timelineStatus('お題への回答を入力してください');return}
   const responseIntent=window.kmResponseIntent?.()||null;
@@ -1431,11 +1515,30 @@ $('timeline-submit').onclick=async()=>{
    catch(e){timelineStatus('相談できませんでした: '+safeError(e))}finally{busy('timeline-submit',false)}
    return}
   if(imgFile&&$('km-expire-24h')?.checked){timelineStatus('画像付きの投稿は、24時間で消える投稿にできません');busy('timeline-submit',false);return}
-  let image_path=null;
+  let image_path=null,video_path=null;
   try{
    if(imgFile){timelineStatus('画像を送信中…');const blob=await kmMakePostImage(imgFile);image_path=current.id+'/'+crypto.randomUUID()+'.jpg';const {error:ue}=await client.storage.from(KM_POST_IMAGES).upload(image_path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(ue){image_path=null;throw ue}}
-   const row={author_id:current.id,body};if(responseIntent)row.response_intent=responseIntent;if(image_path)row.image_path=image_path;if($('km-comments-off')?.checked)row.comments_off=true;if($('km-expire-24h')?.checked)row.expires_at=new Date(Date.now()+864e5).toISOString();if($('km-women-only')?.checked&&!$('km-women-only-row')?.classList.contains('hide'))row.women_only=true;if(window.kmQuoteId?.())row.quote_post_id=window.kmQuoteId();
-   const {data:created,error}=await client.from('kimetomo_timeline_posts').insert(row).select('id').single();if(error){if(image_path)await client.storage.from(KM_POST_IMAGES).remove([image_path]).catch(()=>{});throw error}
+   if(videoFile){
+    timelineStatus('動画を送信中…');
+    const path=current.id+'/'+crypto.randomUUID()+'.mp4';
+    const {error}=await client.storage.from(KM_POST_VIDEOS).upload(path,videoFile,{contentType:'video/mp4',upsert:false});
+    if(error)throw error;
+    video_path=path;
+   }
+   const row={author_id:current.id,body};
+   if(video_path)row.video_path=video_path;
+   if(responseIntent)row.response_intent=responseIntent;
+   if(image_path)row.image_path=image_path;
+   if($('km-comments-off')?.checked)row.comments_off=true;
+   if($('km-expire-24h')?.checked)row.expires_at=new Date(Date.now()+864e5).toISOString();
+   if($('km-women-only')?.checked&&!$('km-women-only-row')?.classList.contains('hide'))row.women_only=true;
+   if(window.kmQuoteId?.())row.quote_post_id=window.kmQuoteId();
+   const {data:created,error}=await client.from('kimetomo_timeline_posts').insert(row).select('id').single();
+   if(error){
+    await kmRemoveAttachment(image_path,KM_POST_IMAGES);
+    await kmRemoveAttachment(video_path,KM_POST_VIDEOS);
+    throw error;
+   }
    if(pollOn){
     const {error:pe}=await client.from('kimetomo_timeline_polls').insert({post_id:created.id,options});
     if(pe){
@@ -1446,16 +1549,12 @@ $('timeline-submit').onclick=async()=>{
       timelineStatus('アンケートを保存できませんでした。タイムラインに投稿が残っている場合は、投稿の「⋯」から削除できます。');
       return;
      }
-     if(image_path){
-      try{
-       const removed=await client.storage.from(KM_POST_IMAGES).remove([image_path]);
-       if(removed.error)console.warn('取り消した投稿の画像の削除:',removed.error);
-      }catch(error){console.warn('取り消した投稿の画像の削除:',error)}
-     }
+     await kmRemoveAttachment(image_path,KM_POST_IMAGES);
+     await kmRemoveAttachment(video_path,KM_POST_VIDEOS);
      throw pe;
     }
    }
-   $('timeline-body').value='';window.kmResetResponseIntent?.();if($('km-comments-off'))$('km-comments-off').checked=false;if($('km-expire-24h'))$('km-expire-24h').checked=false;if($('km-women-only'))$('km-women-only').checked=false;window.kmCloseCompose?.();document.querySelectorAll('.km-poll-opt').forEach(i=>i.value='');$('km-poll-compose').classList.add('hide');$('km-poll-toggle').textContent='📊 アンケート';kmClearImagePick();window.kmQuoteClear?.();
+   $('timeline-body').value='';window.kmResetResponseIntent?.();if($('km-comments-off'))$('km-comments-off').checked=false;if($('km-expire-24h'))$('km-expire-24h').checked=false;if($('km-women-only'))$('km-women-only').checked=false;window.kmCloseCompose?.();document.querySelectorAll('.km-poll-opt').forEach(i=>i.value='');$('km-poll-compose').classList.add('hide');$('km-poll-toggle').textContent='📊 アンケート';kmClearImagePick();kmClearVideoPick();kmPaintVideoPicker();window.kmQuoteClear?.();
    await loadTimeline();window.kmRefreshTopicAnswers?.();timelineStatus('投稿しました');window.kmNotifyNudge?.()}
   catch(e){timelineStatus('投稿できません: '+safeError(e))}
   finally{busy('timeline-submit',false)}

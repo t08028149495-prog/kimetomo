@@ -10,6 +10,7 @@
  if(topic){topic.classList.add('km-topic-card');row.before(topic);if(omi)row.before(omi)}
  submit.textContent='投稿';
  const grow=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,220)+'px'};
+ const hasAttachment=()=>[...extras.querySelectorAll('input[type=file]')].some(input=>input.files.length);
  const openExtras=()=>extras.classList.remove('hide');
  ta.addEventListener('input',grow);
  // パソコン：Ctrl + Enter（Macは ⌘ + Enter）で投稿。コメント・投稿の編集欄でも送信・保存する
@@ -36,9 +37,9 @@
  ta.addEventListener('focus',openExtras);
  window.kmCloseCompose=()=>{extras.classList.add('hide');extras.querySelector('.km-opts')?.classList.remove('km-more-open');document.getElementById('km-opt-more')?.setAttribute('aria-expanded','false');ta.style.height='';ta.blur()};
  // 入力欄の外をタップして、何も書いていなければたたむ
- document.addEventListener('click',e=>{if(!extras.classList.contains('hide')&&!ta.value.trim()&&!document.getElementById('km-img-file')?.files?.length&&!e.target.closest('#timeline .km-quick,#km-compose,#km-topic,#km-omikuji-result'))window.kmCloseCompose()});
+ document.addEventListener('click',e=>{if(!extras.classList.contains('hide')&&!ta.value.trim()&&!hasAttachment()&&!e.target.closest('#timeline .km-quick,#km-compose,#km-topic,#km-omikuji-result'))window.kmCloseCompose()});
  // 入力欄をタップしたあと何も書かずにキーボードを閉じ、タイムラインをスクロールしたらたたむ（オプションを選んだ・画像やアンケートを付けたときはそのまま）
- const untouched=()=>!ta.value.trim()&&!document.getElementById('km-img-file')?.files?.length&&!extras.querySelector('input[type=checkbox]:checked')&&document.getElementById('km-poll-compose')?.classList.contains('hide')!==false;
+ const untouched=()=>!ta.value.trim()&&!hasAttachment()&&!extras.querySelector('input[type=checkbox]:checked')&&document.getElementById('km-poll-compose')?.classList.contains('hide')!==false;
  window.addEventListener('scroll',()=>{if(!extras.classList.contains('hide')&&document.activeElement!==ta&&untouched())window.kmCloseCompose()},{passive:true});
  // お題を使ったときは入力欄の高さも合わせる
  document.getElementById('km-topic-use')?.addEventListener('click',()=>{openExtras();setTimeout(grow,0)});
