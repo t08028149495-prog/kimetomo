@@ -1,6 +1,6 @@
 -- DMの送りすぎを防ぐ制限（2026-11-09）
 --  1. 相手から一度も返事が来ていない会話では、3通までしか送れない
---  2. まだ話したことのない人に自分から最初のDMを送れるのは、24時間で5人まで
+--  2. まだ話したことのない人に自分から最初のDMを送れるのは、24時間で30人まで
 --  ・相手が先に送ってくれた会話への返信は、どちらの制限も受けない
 --  ・管理者（運営からのお知らせDM）は対象外
 
@@ -48,8 +48,13 @@ begin
       using errcode = 'P0001';
   end if;
 
-  -- 2. 新しい相手は24時間で5人まで
+  -- 2. 新しい相手は24時間で30人まで
   if sent_count = 0 then
+    -- 同じ送信者が同時に複数の会話を始めても、1件ずつ人数を確認する
+    perform pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtext('kimetomo_dm_limits:' || new.sender_id::text)
+    );
+
     select count(*) into new_people
       from (
         select distinct on (m.conversation_id) m.sender_id, m.created_at
@@ -63,8 +68,8 @@ begin
      where first_msg.sender_id = new.sender_id
        and first_msg.created_at > now() - interval '24 hours';
 
-    if new_people >= 5 then
-      raise exception '新しい相手に送れるDMは、24時間で5人までです。時間をおいてから送ってください。'
+    if new_people >= 30 then
+      raise exception '新しい相手に送れるDMは、24時間で30人までです。時間をおいてから送ってください。'
         using errcode = 'P0001';
     end if;
   end if;
