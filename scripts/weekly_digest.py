@@ -39,13 +39,22 @@ def short(text, n=40):
     return text if len(text) <= n else text[: n - 1] + "…"
 
 
-# 日曜の夜に実行し、その週の月曜 0:00 〜 実行した時点までをまとめる
+def digest_period(now, scheduled):
+    """定期実行は直近の日曜の週、手動実行は実行日の週を集計する。"""
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    target = today
+    if scheduled:
+        target -= dt.timedelta(days=(today.weekday() + 1) % 7)
+    start = target - dt.timedelta(days=target.weekday())
+    end = min(now, start + dt.timedelta(days=7))
+    return start, end
+
+
 now = dt.datetime.now(JST)
-today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-start = today - dt.timedelta(days=today.weekday())
-end = now
+start, end = digest_period(now, scheduled=os.getenv("GITHUB_EVENT_NAME") == "schedule")
 since, until = start.isoformat(), end.isoformat()
-period = f"{start:%-m/%-d}〜{now:%-m/%-d}"
+last_day = min(now, start + dt.timedelta(days=6))
+period = f"{start.month}/{start.day}〜{last_day.month}/{last_day.day}"
 window = {"and": f"(created_at.gte.{since},created_at.lt.{until})"}
 
 posts = [p for p in get("kimetomo_timeline_posts", {"select": "id,author_id,body,created_at,women_only,anonymous", **window})
@@ -60,13 +69,14 @@ if not posts and not chat_total:
 ids = [p["id"] for p in posts]
 reactions, comments, polls, votes = [], [], [], []
 if ids:
-    reactions = get("kimetomo_timeline_reactions", {"select": "post_id", "post_id": in_list(ids)})
-    comments = get("kimetomo_timeline_comments", {"select": "post_id", "post_id": in_list(ids)})
+    activity = {"post_id": in_list(ids), **window}
+    reactions = get("kimetomo_timeline_reactions", {"select": "post_id", **activity})
+    comments = get("kimetomo_timeline_comments", {"select": "post_id", **activity})
     try:
         polls = get("kimetomo_timeline_polls", {"select": "post_id,options", "post_id": in_list(ids)})
         if polls:
             votes = get("kimetomo_timeline_poll_votes",
-                        {"select": "post_id,option_index", "post_id": in_list([p["post_id"] for p in polls])})
+                        {"select": "post_id,option_index", "post_id": in_list([p["post_id"] for p in polls]), **window})
     except requests.HTTPError:
         polls, votes = [], []
 
