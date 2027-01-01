@@ -109,6 +109,7 @@ function kmPlaceAccountActions(status){
  else{const home=$('km-logout-home');if(home.nextElementSibling!==panel)home.after(panel)}
 }
 function kmHideMember(){
+ window.kmDC?.clearVideo();
  show('member',false);
  show('timeline',false);
  show('chat',false);
@@ -1721,47 +1722,71 @@ function kmPostVideoEl(path,thumbnail){
  }
  let fallback;
  button.onclick=async()=>{
+  const uid=current?.id;
+  if(!uid||button.disabled)return;
   if(fallback){
    fallback.replaceWith(button);
    fallback=null;
   }
   button.disabled=true;
+  button.setAttribute('aria-busy','true');
+  button.classList.remove('km-video-thumb');
+  button.setAttribute('aria-label','動画を読み込み中');
+  button.textContent='動画を読み込み中…';
   try{
-   const {data,error}=await client.storage.from(KM_POST_VIDEOS).createSignedUrl(path,3600);
-   if(error)throw error;
+   const blob=await window.kmDC.videoBlob(client,uid,path,KM_VIDEO_LIMIT);
+   if(current?.id!==uid||!button.isConnected)return;
+   const source=URL.createObjectURL(blob);
    const player=document.createElement('video');
    player.className='km-post-video';
    if(thumbnail)player.poster='data:image/jpeg;base64,'+thumbnail;
    player.controls=true;
    player.playsInline=true;
    player.setAttribute('aria-label','投稿動画');
+   const release=()=>{
+    observer.disconnect();
+    URL.revokeObjectURL(source);
+   };
+   const observer=new MutationObserver(()=>{if(!player.isConnected)release()});
    player.onerror=()=>{
+    release();
+    if(current?.id!==uid||!player.isConnected)return;
     button.classList.remove('km-video-thumb');
     button.textContent='動画を再読み込み';
     button.disabled=false;
     fallback=document.createElement('div');
     const save=document.createElement('a');
-    const url=new URL(data.signedUrl);
-    url.searchParams.set('download',path.split('/').pop());
-    save.href=url.href;
+    save.href=URL.createObjectURL(blob);
+    save.download=path.split('/').pop();
+    const cleanup=new MutationObserver(()=>{
+     if(save.isConnected)return;
+     URL.revokeObjectURL(save.href);
+     cleanup.disconnect();
+    });
+    cleanup.observe($('timeline-feed'),{childList:true,subtree:true});
     save.textContent='動画を保存';
     fallback.append('この端末で再生できない場合は、保存して動画アプリで開いてください。',document.createElement('br'),save);
     player.replaceWith(fallback);
     fallback.append(button);
    };
-   player.src=data.signedUrl;
+   player.src=source;
    button.replaceWith(player);
+   observer.observe($('timeline-feed'),{childList:true,subtree:true});
    await player.play().catch(()=>{});
   }catch{
    button.classList.remove('km-video-thumb');
    button.textContent='動画を読み込めませんでした。再試行';
    button.disabled=false;
+  }finally{
+   button.removeAttribute('aria-busy');
+   button.removeAttribute('aria-label');
   }
  };
  return button;
 }
 async function kmRemoveAttachment(path,bucket){
  if(!path)return;
+ if(bucket===KM_POST_VIDEOS)window.kmDC.clearVideo();
  try{
   const {error}=await client.storage.from(bucket).remove([path]);
   if(error)throw error;

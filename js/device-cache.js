@@ -10,6 +10,34 @@
  const avatarCache=new Map(), avatarTargets=new WeakMap();
  let avatarOwner=null;
  const avatarThumbPath=path=>path+'.small.webp';
+ // 再生中のシークは端末内で行う。非公開の動画は直近の1本だけ、メモリに置く。
+ let recentVideo=null;
+ function clearVideo(){
+  if(!recentVideo)return;
+  clearTimeout(recentVideo.timer);
+  recentVideo.controller.abort();
+  recentVideo=null;
+ }
+ async function videoBlob(api,uid,path,limit){
+  if(!uid||!path)throw Error('video');
+  if(recentVideo?.uid===uid&&recentVideo.path===path)return recentVideo.promise;
+  clearVideo();
+  const entry={uid,path,controller:new AbortController()};
+  recentVideo=entry;
+  entry.promise=(async()=>{
+   const {data,error}=await api.storage.from('kimetomo-post-videos').download(
+    path,{},{cache:'no-store',signal:entry.controller.signal}
+   );
+   if(error||!data?.size||data.size>limit||recentVideo!==entry)throw Error('video');
+   entry.timer=setTimeout(()=>{if(recentVideo===entry)clearVideo()},5*60000);
+   return data;
+  })();
+  try{return await entry.promise}
+  catch(error){
+   if(recentVideo===entry)clearVideo();
+   throw error;
+  }
+ }
  function removeAvatar(key,entry){
   avatarCache.delete(key);
   clearTimeout(entry.timer);
@@ -143,6 +171,7 @@
  };
  removeSavedPhotoUrls();
  const clearPhotos=()=>{
+  clearVideo();
   photoStores.clear();photoOwner=null;photoGeneration++;
   clearAvatars();
   removeSavedPhotoUrls();
@@ -210,6 +239,6 @@
  // アプリの設定（固定のお知らせ・応援のリンク）：みんな同じ値なので10分覚える
  // 管理者が保存したときは del('set-キー') で消して、すぐ読み直す（ほかの人には最大10分遅れて届く）
  const setting=async(key,fetch,ttl=600e3)=>{const k='set-'+key,c=get(k,ttl);if(c&&'d' in c)return {data:c.d,error:null};const r=await fetch();if(r&&!r.error)set(k,{d:r.data??null});return r};
- window.kmDC={get,set,del,clearAll,photoUrls,authors,mine,setting,paintAvatar,avatarThumbPath,clearAvatars,
+ window.kmDC={get,set,del,clearAll,photoUrls,authors,mine,setting,paintAvatar,avatarThumbPath,clearAvatars,videoBlob,clearVideo,
   originalAvatar:(api,uid,path)=>avatarUrl(api,uid,path,{original:true}),resetAvatarMode:()=>{avatarMode.until=0;del(avatarModeKey)}};
 })();
