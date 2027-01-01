@@ -1,5 +1,6 @@
 
 /* キメ友SNS メインナビゲーション */
+body:not(.km-nav-ready) :is(#member,#timeline,#chat,#admin,#my-profile,#km-notify-panel){display:none!important}
 body.km-nav-ready main {padding-bottom:calc(112px + env(safe-area-inset-bottom));}
 .km-bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:900;display:none;justify-content:space-around;align-items:stretch;gap:2px;background:var(--km-paper);border-top:1px solid var(--km-control-line);box-shadow:0 -8px 28px #0007;padding:8px max(8px,env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-right));backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);}
 body.km-nav-ready .km-bottom-nav{display:flex}

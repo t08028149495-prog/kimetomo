@@ -76,7 +76,7 @@ body.km-nav-ready[data-km-tab="profile"] #admin:not(.hide){display:block!importa
 <main class="shell">
 <div class="topline"><div><h1 style="font-size:24px;margin:6px 0 14px">個人チャット</h1></div></div>
 
-<section id="auth-section" class="card hidden"><h2>ログインしてください</h2><p class="muted">個人チャットを使うには、キメ友SNSのトップページでログインしてください。</p><a href="./" class="primary full" style="display:block;text-align:center;text-decoration:none;padding:12px;border-radius:12px">ログイン画面へ</a></section>
+<section id="auth-section" class="card hidden"><h2>ログインしてください</h2><p class="muted">個人チャットを見るには、会員登録とログインが必要です。</p><a href="./" class="primary full" style="display:block;text-align:center;text-decoration:none;padding:12px;border-radius:12px">ログイン画面へ</a></section>
 <section id="pending-section" class="card hidden"><h2>利用できません</h2><p class="muted">このアカウントでは個人チャットを利用できません。詳しくは管理者に確認してください。</p><button id="pending-refresh" class="secondary full">もう一度確認する</button></section>
 <div id="app-section" class="hidden"><section id="recent-section" class="card hidden"><h2 style="margin:0 0 4px">最近のやりとり</h2><div id="recent-list"></div></section><section class="card"><div class="topline"><div><h2 style="margin:0">メンバーを探す</h2><p id="km-member-count" class="muted" style="margin:6px 0 0"></p></div><button id="refresh-members" class="secondary mini">更新</button></div><input id="km-member-search" type="search" aria-label="メンバーを名前で探す" placeholder="🔍 名前で探す" autocomplete="off" style="margin-top:10px"><div id="member-list" class="empty">読み込み中…</div></section><section id="profile-section" class="card hidden"><button id="profile-close" class="secondary">← 戻る</button><div class="profile"><span id="km-profile-av-wrap" class="km-presence-wrap"><div id="profile-avatar" class="avatar"></div></span><div><h2 id="profile-name"></h2></div></div><button id="profile-chat" class="primary full">この人と個人チャット</button><button id="profile-post-invite" type="button" class="secondary full hidden" style="margin-top:8px">投稿の案内をDMで送る</button></section><section id="chat-section" class="card hidden"><div class="chat-head"><button id="chat-close" class="secondary">←</button><div id="chat-who" class="km-chat-who" role="button" tabindex="0" aria-label="相手のプロフィールを見る"><span id="km-chat-av-wrap" class="km-presence-wrap sm"><span id="chat-avatar" class="avatar"></span></span><div><h2 id="chat-title">個人チャット</h2><span class="muted">プロフィールを見る ›</span></div></div></div><div id="message-list" class="messages"></div><p id="km-dm-closed" class="muted hidden" style="margin:10px 0;line-height:1.6">🔕 この人は「自分から送った相手からだけ受け取る」設定にしているため、個人チャットを送れません。</p><form id="message-form" class="compose"><textarea id="message-input" rows="1" maxlength="4000" placeholder="メッセージを入力" aria-label="メッセージを入力" autocomplete="off"></textarea><button id="message-send" class="primary" type="submit">送信</button></form><button id="km-dm-ai-draft" class="secondary mini km-ai-draft-link" type="button">AIでDMの文面を考える</button><button id="reload-messages" class="secondary full hidden" style="margin-top:10px">メッセージを再取得</button></section></div>
 <dialog id="km-dm-ai-dialog" class="km-dm-ai-dialog" aria-label="キメ友AI"><div id="km-ai-faq-home"></div></dialog>
@@ -99,7 +99,7 @@ body.km-nav-ready[data-km-tab="profile"] #admin:not(.hide){display:block!importa
 const kmDmParams=new URLSearchParams(location.search);
 const kmDmTarget=kmDmParams.get('to'),kmDmInviteRequested=kmDmParams.get('draft')==='post-invite';
 let kmDmTargetHandled=false;
-const $=id=>document.getElementById(id);Object.defineProperty(window,'kmDb',{get:()=>db,configurable:true});Object.defineProperty(window,'kmMe',{get:()=>me,configurable:true});let db=null,me=null,member=null,conversation=null,channel=null,channelVersion=0,sessionBusy=false,loadVersion=0;const hide=(id,yes)=>$(id).classList.toggle('hidden',yes);const notice=t=>$('notice').textContent=t||'';const error=e=>$('error').textContent=e?((e.message||String(e)).includes('管理者になりすます事はできません')?'管理者になりすます事はできません。':(e.message||String(e))):'';const escapeName=s=>(s||'メンバー').trim()||'メンバー';
+const $=id=>document.getElementById(id);Object.defineProperty(window,'kmDb',{get:()=>db,configurable:true});Object.defineProperty(window,'kmMe',{get:()=>me,configurable:true});let db=null,me=null,member=null,conversation=null,channel=null,channelVersion=0,loadVersion=0;const hide=(id,yes)=>$(id).classList.toggle('hidden',yes);const notice=t=>$('notice').textContent=t||'';const error=e=>$('error').textContent=e?((e.message||String(e)).includes('管理者になりすます事はできません')?'管理者になりすます事はできません。':(e.message||String(e))):'';const escapeName=s=>(s||'メンバー').trim()||'メンバー';
 async function fetchMemberPhotos(members){
   const map=new Map();
   if(!members.length)return map;
@@ -155,47 +155,72 @@ function kimetomoBadge(id,admins){if(admins?.has(id))return kmBadgeLine(kimetomo
 function show(section){hide('profile-section',section!=='profile');hide('chat-section',section!=='chat');}
 function config(){try{return JSON.parse(localStorage.getItem('kimetomo_supabase')||'null')}catch{return null}}
 let kmApprovedAt=Date.now();
-function createClient(c){if(!window.supabase)throw Error('Supabaseライブラリを読み込めませんでした。通信環境を確認してください。');if(!c?.url||!c?.key)throw Error('Supabase接続設定が不足しています。');db=window.supabase.createClient(c.url,c.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});db.auth.onAuthStateChange((event,session)=>{if(me&&(event==='SIGNED_OUT'||(session?.user?.id&&session.user.id!==me.id)))kmResetMembers();/* 同じ人のまま戻ってきただけなら、画面はそのまま */if((event==='SIGNED_IN'||event==='TOKEN_REFRESHED')&&me&&session?.user?.id===me.id&&!$('app-section').classList.contains('hidden')){/* 承認の取り消しだけは、5分に1回まで裏で確かめる */if(Date.now()-kmApprovedAt>300000){kmApprovedAt=Date.now();setTimeout(async()=>{const r=await db.rpc('kimetomo_is_approved',{p_user:me?.id});if(!r.error&&r.data===false){hide('app-section',true);checkSession()}},0)}return}if(event==='SIGNED_IN'||event==='SIGNED_OUT'||event==='TOKEN_REFRESHED')setTimeout(checkSession,0)});}
+function createClient(c){
+ if(!window.supabase)throw Error('Supabaseライブラリを読み込めませんでした。通信環境を確認してください。');
+ if(!c?.url||!c?.key)throw Error('Supabase接続設定が不足しています。');
+ db=window.supabase.createClient(c.url,c.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+ db.auth.onAuthStateChange((event,session)=>{
+  if(!['SIGNED_IN','SIGNED_OUT','TOKEN_REFRESHED'].includes(event))return;
+  if(event==='SIGNED_OUT'||!session?.user||session.user.is_anonymous){
+   kmShowDmLogin();
+   return;
+  }
+  if(me?.id===session.user.id&&Date.now()-kmApprovedAt<=300000)return;
+  if(me&&me.id!==session.user.id)kmHideDm();
+  const version=kmSessionVersion;
+  setTimeout(()=>{if(version===kmSessionVersion)checkSession()},0);
+ });
+}
 async function stopChannel(){++channelVersion;kmDmLive=false;const old=channel;channel=null;if(old&&db){try{await db.removeChannel(old)}catch(e){console.warn(e)}}}
+let kmSessionVersion=0;
+function kmHideDm(){
+  ++kmSessionVersion;
+  me=null;
+  document.body.classList.remove('km-nav-ready');
+  hide('app-section',true);
+  if($('km-dm-ai-dialog').open)$('km-dm-ai-dialog').close();
+  kmDmBlockOwner=null;kmDmOwnBlocks.clear();
+  window.kmDC?.clearAvatars();
+  kmResetMembers();
+  ++kmOpenSeq;conversation=null;member=null;kmDraftConv=null;kmCloseDmProfile?.();
+  kmSetDmDraft();
+  show('list');
+  for(const x of ['message-list','recent-list'])$(x).replaceChildren();
+  stopChannel();
+}
+function kmShowDmLogin(){
+  kmHideDm();
+  window.kmDC?.clearAll();
+  hide('auth-section',false);
+  hide('pending-section',true);
+}
 async function checkSession(){
-  if(!db||sessionBusy)return;
-  sessionBusy=true;error('');
+  if(!db)return;
+  const version=++kmSessionVersion;
+  error('');
   try{
-    let {data,error:e}=await db.auth.getUser();
-    if(e){
-      // 一時的な通信エラーなら保存済みのログイン状態を使う
-      if(e.status===401||e.status===403){data={user:null}}
-      else{
-        const ses=await db.auth.getSession();
-        if(!ses.data?.session&&ses.error)throw e;
-        data={user:ses.data?.session?.user||null};
-      }
-    }
-    if(me?.id!==data.user?.id){window.kmDC?.clearAvatars();kmResetMembers()}
-    me=data.user||null;
-    if(!me){
-      kmDmBlockOwner=null;kmDmOwnBlocks.clear();window.kmDC?.clearAll();
-      ++kmOpenSeq;conversation=null;member=null;kmDraftConv=null;kmCloseDmProfile?.();
-      kmSetDmDraft();
-      for(const x of ['message-list','recent-list'])$(x).replaceChildren();
-      document.body.classList.remove('km-nav-ready');
-      hide('auth-section',false);hide('pending-section',true);hide('app-section',true);
-      await stopChannel();return;
-    }
+    const {data,error:e}=await db.auth.getUser();
+    if(version!==kmSessionVersion)return;
+    if(e&&e.name!=='AuthSessionMissingError'&&![401,403].includes(e.status))throw e;
+    const user=e?null:data?.user;
+    if(!user||user.is_anonymous){kmShowDmLogin();return;}
     hide('auth-section',true);
-    const {data:approved,error:approvalError}=await db.rpc('kimetomo_is_approved',{p_user:me.id});
+    if(me&&me.id!==user.id){kmHideDm();return checkSession()}
+    const {data:approved,error:approvalError}=await db.rpc('kimetomo_is_approved',{p_user:user.id});
+    if(version!==kmSessionVersion)return;
     if(approvalError)throw approvalError;
-    hide('pending-section',!!approved);hide('app-section',!approved);
-    document.body.classList.toggle('km-nav-ready',!!approved);
-    if(!approved){window.kmDC?.clearAll();kmResetMembers();await stopChannel();return;}
+    hide('pending-section',!!approved);
+    if(!approved){kmHideDm();window.kmDC?.clearAll();return;}
+    me=user;
+    kmApprovedAt=Date.now();
+    hide('app-section',false);
+    document.body.classList.add('km-nav-ready');
     await loadMembers();
   }catch(e){
-    const kmNet=e?.name==='AuthRetryableFetchError'||!e?.status||e.status>=500;
-    if(me&&!$('app-section').classList.contains('hidden')&&kmNet){
-      notice('通信が不安定です。少し待ってから、もう一度お試しください。');return;
-    }
-    document.body.classList.remove('km-nav-ready');error(e);hide('app-section',true);
-  }finally{sessionBusy=false}
+    if(version!==kmSessionVersion)return;
+    kmHideDm();
+    error('ログイン状態を確認できませんでした。通信状況を確認して、もう一度開いてください。');
+  }
 }
 // メンバー一覧：名前で探せるようにし、20人ずつ表示する（画像は表示する分だけ読み込む）
 let kmAllMembers=[],kmMemberShown=0,kmAdminIds=new Set(),kmPhotoCache=new Map();
@@ -227,7 +252,7 @@ function kmOrderAdminMembers(people,now=Date.now()){
 function kmResetMembers(){
   ++kmMembersLoadSeq;++kmRenderSeq;
   clearInterval(kmMemberLoginTimer);kmMemberLoginTimer=null;
-  kmAllMembers=[];kmPhotoCache.clear();
+  kmAllMembers=[];kmPhotoCache.clear();kmAdminIds.clear();
   $('member-list').replaceChildren();$('km-member-count').textContent='';
 }
 function kmNameOf(person){const p=kmPhotoCache.get(person.user_id);return escapeName(p?.name||person.display_name)}
