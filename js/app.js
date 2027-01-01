@@ -50,29 +50,32 @@ function configure(url,key){
  if(key.startsWith('sb_secret_') || key.startsWith('eyJ') && key.includes('service_role'))throw Error('秘密キーは使用できません');
  client=window.supabase.createClient(url.replace(/\/$/,''),key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  const finishLoading=()=>{const el=$('km-session-loading');if(el)el.classList.add('hide')};
- // ログイン済みセッションを優先。ログアウト時だけログイン画面へ戻す。
+ // ログアウトやアカウントの切り替えが起きたら、先に始めた確認結果を破棄する。
+ let authVersion=0;
  client.auth.onAuthStateChange((event,session)=>{
-   if(event==='SIGNED_OUT')setTimeout(async()=>{await sync(null);finishLoading()},0);
+   if(event==='SIGNED_OUT'){++authVersion;sync(null);finishLoading()}
    else if((event==='SIGNED_IN'||(kmOfflineWait&&event==='TOKEN_REFRESHED')) && session?.user && current?.id!==session.user.id){
+     const version=++authVersion;
      kmHideOffline();
-     setTimeout(async()=>{await sync(session.user);finishLoading()},0);
+     if(current)sync(null);
+     setTimeout(async()=>{
+       if(version!==authVersion)return;
+       await sync(session.user);
+       finishLoading();
+     },0);
    }
  });
  client.auth.getSession().then(async ({data,error})=>{
-   if(error){if(kmOfflineError(error)){kmShowOffline();return}note('ログイン状態を確認できませんでした。再度ログインしてください。','error');await sync(null);return;}
+   if(authVersion)return;
+   if(error){if(kmOfflineError(error)){kmShowOffline();return}await sync(null);note('ログイン状態を確認できませんでした。再度ログインしてください。','error');return;}
    if(!data?.session){await sync(null);return;}
-   // 保存済みのログイン状態ですぐに表示し、サーバーでの確認は裏で行う（表示を速くするため）
-   const pending=sync(data.session.user);
-   client.auth.getUser().then(async userResult=>{
-     const st=userResult.error?.status;
-     if(st===401||st===403){await sync(null);}
-   }).catch(()=>{});
-   await pending;
- }).catch(async(e)=>{console.warn('セッション復元:',e);if(kmOfflineError(e)){kmShowOffline();return}await sync(null)}).finally(finishLoading);
+   await sync(data.session.user);
+ }).catch(async(e)=>{if(authVersion)return;console.warn('セッション復元:',e);if(kmOfflineError(e)){kmShowOffline();return}await sync(null)}).finally(finishLoading);
 }
 // 起動時は「保存済みのログイン」と「ログインした合図」の両方から同時に呼ばれることがある。
 // 同じ人の確認が進行中なら1回にまとめる（2回走ると、起動時の問い合わせがほぼ全部2倍になるため）
-var kmSyncP=null,kmSyncKey=null;
+var kmSyncP=null,kmSyncKey=null,kmSyncVersion=0;
+let kmPendingUser=null;
 // 電波が不安定なまま開いたとき：ログイン画面には戻さず、知らせと「もう一度読み込む」を出す（つながったら自分で読み込み直す）
 var kmOfflineWait=false;
 function kmOfflineError(e){
@@ -90,20 +93,140 @@ function kmReloadBox(text){
 }
 function kmShowOffline(){kmOfflineWait=true;kmReloadBox('📶 一時的に接続できませんでした。少し待って、もう一度読み込んでください。');addEventListener('online',()=>{if(kmOfflineWait)location.reload()},{once:true})}
 function kmHideOffline(){kmOfflineWait=false;$('km-offline')?.remove()}
-function sync(user){const k=user?.id||'';if(kmSyncP&&kmSyncKey===k)return kmSyncP;kmSyncKey=k;const p=kmSyncNow(user).finally(()=>{if(kmSyncP===p){kmSyncP=null;kmSyncKey=null}});kmSyncP=p;return p}
+function sync(user){
+ const key=user?.id||'';
+ if(kmSyncP&&kmSyncKey===key)return kmSyncP;
+ kmSyncKey=key;
+ const pending=kmSyncNow(user,++kmSyncVersion).finally(()=>{
+  if(kmSyncP===pending){kmSyncP=null;kmSyncKey=null}
+ });
+ kmSyncP=pending;
+ return pending;
+}
 function kmPlaceAccountActions(status){
  const panel=$('logout-panel'),target=status==='pending'||status==='rejected'?$(status):null;
  if(target){if(panel.parentElement!==target)target.append(panel)}
  else{const home=$('km-logout-home');if(home.nextElementSibling!==panel)home.after(panel)}
 }
-async function kmSyncNow(user){if(user&&await kmMfaGate(user))return;show('km-mfa',false);if(current?.id!==user?.id){kmClearVideoPick();window.kmDC?.clearAvatars();window.kmResetParticipation?.();window.kmResetInvites?.();window.kmResetWroom?.()}current=user;show('auth',!user);show('member',!!user);if(!user){kmPlaceAccountActions(null);show('pending',false);show('rejected',false);window.kmDC?.clearAll();kmBlocked.clear();window.kmMuted?.clear();kmCaptcha.load();kmStopNotifications();kmSetNavReady(false);window.kmIsAdmin=false;document.querySelectorAll('[data-km-presence="me"]').forEach(w=>w.classList.remove('km-admin-ring','km-manager-ring'));kmPaintImagePicker();if(new URLSearchParams(location.search).get('invite')){authMode('signup');requestAnimationFrame(()=>$('auth').scrollIntoView({block:'start'}));}show('timeline',false);show('my-profile',false);myProfileLoaded=false;kmProfileClean();kmCloseMemberProfile();$('my-avatar').textContent='友';$('my-avatar-preview').removeAttribute('src');$('timeline-feed').replaceChildren();kmTimelineCursor=null;kmEmailInput.value='';delete kmEmailInput.dataset.kmDirty;await leaveChat();return;}$('account').textContent=current.user_metadata?.display_name||'メンバー';try{const {data,error}=await client.from('circle_profiles').select('status,is_admin').eq('user_id',user.id).single();if(error)throw error;kmHideOffline();show('pending',data.status==='pending');show('rejected',data.status==='rejected');kmPlaceAccountActions(data.status);show('chat',data.status==='approved');show('timeline',data.status==='approved');if(data.status!=='approved'){window.kmDC?.clearAll();kmStopNotifications();await leaveChat();}$('km-session-loading')?.classList.add('hide');if(data.status==='approved'){
- kmStartNotifications();
- const visibility=kmLoadBlocks();
- loadTimeline({visibility});
- visibility.then(()=>{if(current?.id===user.id)loadRooms()}).catch(e=>console.warn('ルームの読み込み:',e));
- if(!myProfileLoaded)loadMyProfile();
+function kmHideMember(){
+ show('member',false);
+ show('timeline',false);
+ show('chat',false);
+ show('admin',false);
+ show('my-profile',false);
+ kmSetNavReady(false);
+ window.kmIsAdmin=false;
+ kmStopNotifications();
+ $('km-notify-list').replaceChildren();
+ kmCloseMemberProfile();
+ $('timeline-feed').replaceChildren();
+ $('chat-feed').replaceChildren();
+ kmTimelineCursor=null;
+ myProfileLoaded=false;
+ kmProfileClean();
+ $('my-avatar').textContent='友';
+ $('my-avatar-preview').removeAttribute('src');
+ kmEmailInput.value='';
+ delete kmEmailInput.dataset.kmDirty;
+ leaveChat();
 }
-kmSetNavReady(data.status==='approved');show('admin',data.status==='approved'&&data.is_admin);window.kmIsAdmin=data.status==='approved'&&!!data.is_admin;document.querySelectorAll('[data-km-presence="me"]').forEach(w=>{w.classList.toggle('km-admin-ring',window.kmIsAdmin);w.classList.toggle('km-manager-ring',!window.kmIsAdmin&&!!window.kmManagers?.has(user.id))});$('km-nav-admin')?.classList.toggle('hide',!window.kmIsAdmin);if(!window.kmIsAdmin&&window.kmActiveTab==='admin'){window.kmActiveTab='timeline';kmSetNavReady(true);const u=new URL(location.href);u.searchParams.delete('tab');history.replaceState(null,'',u.pathname+u.search+u.hash)}kmPaintImagePicker();if(data.status==='approved'&&data.is_admin)loadRequests();}catch(e){kmSetNavReady(false);if(kmOfflineError(e)){kmShowOffline();return}note('プロフィール取得エラー: '+safeError(e),'error');kmReloadBox('📶 読み込めませんでした。電波のよい場所で、もう一度読み込んでください。')}}
+async function kmSyncNow(user,version){
+ const isLatest=()=>version===kmSyncVersion;
+ if(current?.id!==user?.id||user?.is_anonymous){
+  current=null;
+  kmClearVideoPick();
+  window.kmDC?.clearAvatars();
+  window.kmResetParticipation?.();
+  window.kmResetInvites?.();
+  window.kmResetWroom?.();
+  kmHideMember();
+ }
+ kmPendingUser=null;
+ show('km-mfa',false);
+ if(!user||user.is_anonymous){
+  kmMfaUser=null;
+  show('auth',true);
+  kmPlaceAccountActions(null);
+  show('pending',false);
+  show('rejected',false);
+  window.kmDC?.clearAll();
+  kmBlocked.clear();
+  window.kmMuted?.clear();
+  kmCaptcha.load();
+  document.querySelectorAll('[data-km-presence="me"]').forEach(w=>w.classList.remove('km-admin-ring','km-manager-ring'));
+  kmPaintImagePicker();
+  if(new URLSearchParams(location.search).get('invite')){
+   authMode('signup');
+   requestAnimationFrame(()=>$('auth').scrollIntoView({block:'start'}));
+  }
+  return;
+ }
+ try{
+  // 端末のセッションは本人確認の手がかりに使い、会員画面はサーバーの確認後に開く。
+  const verified=await client.auth.getUser();
+  if(!isLatest())return;
+  if(verified.error&&kmOfflineError(verified.error))throw verified.error;
+  if(verified.error||!verified.data?.user||verified.data.user.id!==user.id||verified.data.user.is_anonymous){
+   await sync(null);
+   note('ログイン状態を確認できませんでした。もう一度ログインしてください。','error');
+   return;
+  }
+  user=verified.data.user;
+  const {data:level,error:mfaError}=await client.auth.mfa.getAuthenticatorAssuranceLevel();
+  if(!isLatest())return;
+  if(mfaError)throw mfaError;
+  if(level?.nextLevel==='aal2'&&level.currentLevel!=='aal2'){kmMfaGate(user);return}
+  const {data,error}=await client.from('circle_profiles').select('status,is_admin').eq('user_id',user.id).single();
+  if(!isLatest())return;
+  if(error)throw error;
+  kmHideOffline();
+  show('auth',false);
+  show('pending',data.status==='pending');
+  show('rejected',data.status==='rejected');
+  kmPlaceAccountActions(data.status);
+  $('km-session-loading')?.classList.add('hide');
+  if(data.status!=='approved'){
+   current=null;
+   kmPendingUser=user;
+   kmHideMember();
+   window.kmDC?.clearAll();
+   return;
+  }
+  current=user;
+  $('account').textContent=user.user_metadata?.display_name||'メンバー';
+  show('member',true);
+  show('chat',true);
+  show('timeline',true);
+  window.kmIsAdmin=!!data.is_admin;
+  show('admin',window.kmIsAdmin);
+  document.querySelectorAll('[data-km-presence="me"]').forEach(w=>{
+   w.classList.toggle('km-admin-ring',window.kmIsAdmin);
+   w.classList.toggle('km-manager-ring',!window.kmIsAdmin&&!!window.kmManagers?.has(user.id));
+  });
+  $('km-nav-admin')?.classList.toggle('hide',!window.kmIsAdmin);
+  if(!window.kmIsAdmin&&window.kmActiveTab==='admin'){
+   window.kmActiveTab='timeline';
+   const u=new URL(location.href);
+   u.searchParams.delete('tab');
+   history.replaceState(null,'',u.pathname+u.search+u.hash);
+  }
+  kmSetNavReady(true);
+  kmPaintImagePicker();
+  kmStartNotifications();
+  const visibility=kmLoadBlocks();
+  loadTimeline({visibility});
+  visibility.then(()=>{if(current?.id===user.id)loadRooms()}).catch(e=>console.warn('ルームの読み込み:',e));
+  if(!myProfileLoaded)loadMyProfile();
+  if(window.kmIsAdmin)loadRequests();
+ }catch(e){
+  if(!isLatest())return;
+  current=null;
+  kmHideMember();
+  if(kmOfflineError(e)){kmShowOffline();return}
+  note('プロフィール取得エラー: '+safeError(e),'error');
+  kmReloadBox('📶 読み込めませんでした。電波のよい場所で、もう一度読み込んでください。');
+ }
+}
 // ブロックしたメンバー（自分の画面から投稿・コメント・チャットを隠す）
 let kmBlocked=new Set();
 window.kmIsBlocked=id=>kmBlocked.has(id);
@@ -470,7 +593,7 @@ async function submit(){
   if(!password){note('パスワードを入力してください。','error');return}
   if(!kmCaptcha.ready()){note(kmCaptcha.message(),'error');return}
   busy('auth-submit',true);
-  try{const {data,error}=await client.auth.signInWithPassword({email:username,password,options:{captchaToken:kmCaptcha.token()}});if(error)throw error;if(data?.user)await sync(data.user);note('ログインしました','success')}
+  try{const {data,error}=await client.auth.signInWithPassword({email:username,password,options:{captchaToken:kmCaptcha.token()}});if(error)throw error;if(data?.user)await sync(data.user);if(current)note('ログインしました','success')}
   catch(e){note(kmAuthMessage(e),'error')}finally{busy('auth-submit',false);kmCaptcha.reset()}
   return;
  }
@@ -499,7 +622,7 @@ async function submit(){
    const {data,error}=await client.auth.signInWithPassword({email,password,options:{captchaToken:kmCaptcha.token()}});
    if(error)throw error;
    if(data?.user){kmRememberName(data.user.user_metadata?.username||username);await sync(data.user);}
-   note('ログインしました','success');
+   if(current)note('ログインしました','success');
   }
  }catch(e){note(kmAuthMessage(e),'error')}
  finally{busy('auth-submit',false);kmCaptcha.reset()}
@@ -509,7 +632,7 @@ $('km-legacy-login').onclick=async()=>{
  if(!email||!password){note('登録済みメールアドレスとパスワードを入力してください。','error');return}
  if(!kmCaptcha.ready()){note(kmCaptcha.message(),'error');return}
  busy('km-legacy-login',true);note('');
- try{const {data,error}=await client.auth.signInWithPassword({email,password,options:{captchaToken:kmCaptcha.token()}});if(error)throw error;if(data?.user)await sync(data.user);note('ログインしました','success')}
+ try{const {data,error}=await client.auth.signInWithPassword({email,password,options:{captchaToken:kmCaptcha.token()}});if(error)throw error;if(data?.user)await sync(data.user);if(current)note('ログインしました','success')}
  catch(e){note(kmAuthMessage(e),'error')}finally{busy('km-legacy-login',false);kmCaptcha.reset()}
 };
 
@@ -1226,6 +1349,7 @@ const kmAdminNoticeItems=new Map([
  ['waitlist','km-waitlist-fold'],['waitlist_auto','km-waitlist-fold'],['support_paypay','km-support-fold']
 ]);
 async function kmOpenNoticePost(id,comments=false,commentId=null){
+ if(!current||!document.body.classList.contains('km-nav-ready'))return;
  window.kmActiveTab='timeline';window.kmSetNavReady(true);
  const url=new URL(location.href);url.searchParams.delete('tab');history.replaceState(null,'',url.pathname+url.search+url.hash);
  if(id)await window.kmOpenPost(id,{comments,commentId});
@@ -1289,16 +1413,16 @@ async function kmLoadNotifications(){
 }
 // ===== 2段階認証（認証アプリ） =====
 let kmMfaUser=null;
-async function kmMfaGate(user){
- try{
-  const {data,error}=await client.auth.mfa.getAuthenticatorAssuranceLevel();
-  if(!error&&data?.nextLevel==='aal2'&&data.currentLevel!=='aal2'){
-   kmMfaUser=user;current=null;show('auth',false);show('member',false);show('km-mfa',true);
-   $('km-session-loading')?.classList.add('hide');$('km-mfa-status').textContent='';$('km-mfa-code').value='';
-   setTimeout(()=>$('km-mfa-code').focus(),150);return true;
-  }
- }catch(e){console.warn('2段階認証の確認:',e)}
- return false;
+function kmMfaGate(user){
+ kmMfaUser=user;
+ current=null;
+ kmHideMember();
+ show('auth',false);
+ show('km-mfa',true);
+ $('km-session-loading')?.classList.add('hide');
+ $('km-mfa-status').textContent='';
+ $('km-mfa-code').value='';
+ setTimeout(()=>$('km-mfa-code').focus(),150);
 }
 async function kmMfaVerified(){
  const {data,error}=await client.auth.mfa.listFactors();if(error)throw error;
@@ -1314,7 +1438,8 @@ $('km-mfa-submit').onclick=async()=>{
   const {error}=await client.auth.mfa.challengeAndVerify({factorId:factor.id,code});
   if(error){st.textContent='確認コードが違うか、時間切れです。認証アプリに出ている新しいコードを入力してください。';$('km-mfa-code').value='';return}
   st.textContent='';const u=kmMfaUser;kmMfaUser=null;show('km-mfa',false);
-  await sync((await client.auth.getUser()).data?.user||u);note('ログインしました','success');
+  if(u)await sync(u);
+  if(current)note('ログインしました','success');
  }catch(e){st.textContent='確認できませんでした: '+safeError(e)}
  finally{busy('km-mfa-submit',false)}
 };
@@ -2340,7 +2465,7 @@ $('chat-room').onchange=async()=>{activeRoom=$('chat-room').value;clearTimeout(k
   note('ログアウトしました');
  }catch(e){status.textContent='ログアウトの処理を完了できませんでした: '+safeError(e)}
  finally{button.disabled=false}
-};$('refresh').onclick=()=>sync(current);
+};$('refresh').onclick=()=>sync(kmPendingUser);
 // 公開用の接続情報だけで自動接続。DM画面との設定共有も維持する。
 const PUBLIC_SUPABASE_URL='https://hazcwbczsswjptvblpwt.supabase.co';
 const PUBLIC_SUPABASE_KEY='sb_publishable_48ekGbMoWNgl7Wx9ehUYGQ_INqlWzv4';
