@@ -114,6 +114,55 @@ test('visible avatars share one private request and an older avatar falls back t
   ]);
 });
 
+test('private video downloads are shared, expire and cannot cross account changes', async () => {
+  const window = {};
+  const timers = [];
+  vm.runInNewContext(source('device-cache.js'), {
+    window, AbortController,
+    document: { documentElement: {}, addEventListener() {} },
+    MutationObserver: class { observe() {} },
+    setTimeout(fn, delay) { timers.push({fn, delay}); },
+    clearTimeout() {},
+  });
+  const calls = [];
+  let finish;
+  const api = { storage: { from(bucket) {
+    assert.equal(bucket, 'kimetomo-post-videos');
+    return { download(path, _, options) {
+      calls.push({path, signal: options.signal});
+      return new Promise(resolve => { finish = resolve; });
+    } };
+  } } };
+  const read = uid => window.kmDC.videoBlob(api, uid, 'post.mp4', 50);
+  const first = read('alice');
+  const second = read('alice');
+  assert.equal(calls.length, 1);
+  const data = new Blob(['video']);
+  finish({data});
+  assert.equal(await first, data);
+  assert.equal(await second, data);
+  assert.equal(await read('alice'), data);
+  assert.equal(timers[0].delay, 300000);
+  timers[0].fn();
+  const expired = read('alice');
+  const finishExpired = finish;
+  const bob = read('bob');
+  assert.equal(calls[1].signal.aborted, true);
+  finishExpired({data});
+  await assert.rejects(expired);
+  finish({data});
+  assert.equal(await bob, data);
+  window.kmDC.clearAll();
+  const retry = read('bob');
+  finish({error: {status: 403}});
+  await assert.rejects(retry);
+  const recovered = read('bob');
+  finish({data});
+  assert.equal(await recovered, data);
+  assert.equal(calls.length, 5);
+  window.kmDC.clearVideo();
+});
+
 test('bell events merge with an in-flight unread snapshot and update it by id', async () => {
   const app = source('app.js');
   const section = app.slice(app.indexOf('let kmNotifyTimer='), app.indexOf('// 下の「DM」タブの赤い数字'));

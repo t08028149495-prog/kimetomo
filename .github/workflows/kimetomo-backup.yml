@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: kimetomo-backup
@@ -69,9 +70,31 @@ jobs:
 
           test -s backup/database.dump
 
+      - name: Retrieve the last successful encrypted backup
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_id=$(gh run list --workflow kimetomo-backup.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          test -n "$run_id"
+          gh run download "$run_id" -n kimetomo-full-backup -D "$RUNNER_TEMP/previous"
+          cd "$RUNNER_TEMP/previous"
+          sha256sum -c kimetomo-backup.sha256
+          printf '%s' "$BACKUP_PASSWORD" | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in kimetomo-backup.tar.gz.enc -pass stdin | gzip -dc > previous.tar
+          mv previous.tar "$RUNNER_TEMP/previous-storage.tar"
+
       - name: Export Storage objects
         run: |
           python scripts/backup_storage.py
+
+      - name: Remove the decrypted previous archive
+        if: always()
+        run: rm -f "$RUNNER_TEMP/previous-storage.tar" "$RUNNER_TEMP/previous/previous.tar"
 
       - name: Export source repository
         shell: bash

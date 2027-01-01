@@ -9,7 +9,7 @@
     <p class="small">無料枠はキャッシュあり・なしで各5GBです。以下は通信ログから集計した直近30日間の概算です。</p>
     <div data-usage></div>
     <p class="small" data-note></p>
-    <p class="small">自動節約中は写真を画面内で再利用します。常時節約をオンにすると、一覧は名前の頭文字になり、プロフィールを開くと写真を見られます。</p>
+    <p class="small">動画は再生時に読み込み、早送りや巻き戻しには端末のメモリを使います。自動節約中はプロフィール写真の再利用時間を延ばします。常時節約中は一覧に名前の頭文字を表示し、プロフィールを開くと写真を見られます。</p>
     <div class="row" style="flex-wrap:wrap;gap:8px">
       <button type="button" class="ghost" data-refresh>更新</button>
       <button type="button" data-force disabled>節約モードを常時オンにする</button>
@@ -41,12 +41,18 @@
     forced = data.forced === true;
     mode.textContent = forced ? '常時節約中' : data.automatic ? '自動節約中' : '通常モード';
     usage.replaceChildren();
-    for (const [label, value] of [
-      ['キャッシュなし', data.uncached_30d],
-      ['キャッシュあり', data.cached_30d],
+    const hasRecent = !data.stale && Number(data.recent_days) === 3;
+    for (const [label, value, average] of [
+      ['キャッシュなし', data.uncached_30d, data.uncached_3d_average],
+      ['キャッシュあり', data.cached_30d, data.cached_3d_average],
     ]) {
       const row = document.createElement('p');
       row.textContent = `${label}：${gb(value)} GB / 5 GB`;
+      if (hasRecent && average != null) {
+        const projection = Number(average) * 30;
+        row.textContent += `（直近3日間のペースで30日換算 ${gb(projection)} GB）`;
+        if (projection >= 5e9) row.textContent += ' 無料枠を超えるペースです。';
+      }
       usage.append(row);
     }
     const days = Number(data.days_recorded);

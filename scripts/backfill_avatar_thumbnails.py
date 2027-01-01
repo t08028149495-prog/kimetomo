@@ -34,6 +34,28 @@ def active_paths(session):
         offset += len(rows)
 
 
+def existing_thumbnails(session):
+    """List object keys once instead of downloading every existing thumbnail."""
+    keys = set()
+    options = {"limit": 1000, "with_delimiter": False}
+    while True:
+        response = session.post(
+            f"{BASE}/storage/v1/object/list-v2/{BUCKET}", json=options, timeout=30,
+        )
+        response.raise_for_status()
+        page = response.json()
+        for item in page["objects"]:
+            key = item.get("key") or item["name"]
+            if key.endswith(".small.webp"):
+                keys.add(key)
+        if not page.get("hasNext"):
+            return keys
+        cursor = page["nextCursor"]
+        if not cursor or cursor == options.get("cursor"):
+            raise ValueError("Invalid storage cursor")
+        options["cursor"] = cursor
+
+
 def thumbnail(content):
     with Image.open(io.BytesIO(content)) as image:
         picture = ImageOps.exif_transpose(image).convert("RGB")
@@ -49,16 +71,19 @@ def object_missing(response):
     return response.status_code == 400 and str(response.json().get("statusCode")) == "404"
 
 
-def ensure_thumbnail(session, path):
+def ensure_thumbnail(session, path, existing):
+    if existing is not None and f"{path}.small.webp" in existing:
+        return "present"
     object_path = quote(path, safe="/")
     objects = f"{BASE}/storage/v1/object"
     source = f"{objects}/authenticated/{BUCKET}/{object_path}"
     variant = f"{source}.small.webp"
-    check = session.get(variant, timeout=30)
-    if check.ok:
-        return "present"
-    if not object_missing(check):
-        check.raise_for_status()
+    if existing is None:
+        check = session.get(variant, timeout=30)
+        if check.ok:
+            return "present"
+        if not object_missing(check):
+            check.raise_for_status()
     original = session.get(source, timeout=30)
     if object_missing(original):
         return "missing"
@@ -82,9 +107,14 @@ def main():
     totals = dict.fromkeys(("created", "present", "small", "missing", "failed"), 0)
     with requests.Session() as session:
         session.headers.update({"apikey": KEY, "Authorization": f"Bearer {KEY}"})
+        try:
+            existing = existing_thumbnails(session)
+        except (KeyError, ValueError, TypeError, requests.RequestException):
+            print("Storage listing unavailable, checking thumbnails individually")
+            existing = None
         for path in set(active_paths(session)):
             try:
-                totals[ensure_thumbnail(session, path)] += 1
+                totals[ensure_thumbnail(session, path, existing)] += 1
             except (OSError, ValueError, requests.RequestException):
                 totals["failed"] += 1
     for result, count in totals.items():
